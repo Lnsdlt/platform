@@ -18,10 +18,19 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 8. Agenten arbeiten nur gegen lokal und Test, nie gegen Produktion.
 9. Zusammenführen und Freigeben für Produktion macht nur der Inhaber des Repositorys.
 
+## Regeln zum Geld
+
+10. Der Geldzähler wird immer aus den Teilnahme-Datensätzen berechnet und nie als eigenes Feld hochgezählt.
+11. Ein Bestätigungslink zählt auch bei mehrfachem Klick genau einmal.
+12. Die Auszahlungsgrundlage wird am Stichtag eingefroren. Korrekturen sind neue Einträge mit Grund, bestehende Einträge werden nicht verändert.
+13. Bankverbindungen stehen nie in Logs, Tests, Fehlermeldungen oder KI-Aufrufen.
+14. Geldbeträge werden in ganzen Cent als Ganzzahl gespeichert und gerechnet.
+15. Die Prüfung auf doppelte Teilnahme läuft je Aktion über einen Prüfwert der Adresse. Kein Verein erhält dabei Einblick in Daten eines anderen.
+
 ## Arbeitsweise
 
 - Kleine Pull Requests, ein Thema je Pull Request, Beschreibung auf Deutsch.
-- Tests zuerst für Einwilligung, Double-Opt-in, Widerruf, Löschen, Export und Mandantentrennung.
+- Tests zuerst für Einwilligung, Double-Opt-in, Widerruf, Löschen, Auskunft an die betroffene Person, Zählung und Mandantentrennung.
 - Vor jedem Pull Request lokal: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 - Neue Abhängigkeiten nur mit Begründung im Pull Request. Fremde Pakete mit Skripten vor der Übernahme durchsehen.
 - Bei Unklarheit nachfragen statt annehmen. Nichts bauen, was in der Produktdefinition unter Stufe 2 oder "bewusst nie" steht.
@@ -31,7 +40,7 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 ## Technik
 
 - Next.js mit App Router und TypeScript, Code unter `src/`, Importe über `@/`.
-- Tailwind CSS. Das Designsystem folgt in Schritt 3b, bis dahin keine Gestaltungsentscheidungen im Code.
+- Tailwind CSS. Ein Designsystem gibt es noch nicht. Bis der Inhaber eines freigibt, keine eigenen Gestaltungsentscheidungen im Code.
 - Tests mit Vitest, Dateien `*.test.ts` neben dem Code.
 - Hosting auf Vercel, Region `fra1` in `vercel.json`. Nicht ändern.
 - Umgebungen: lokal, test, produktion. Siehe `docs/umgebungen.md`.
@@ -39,7 +48,7 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 
 ## Fachbegriffe im Code
 
-Deutsch und einheitlich: Sponsor, Verein, Aktion, AktionJeVerein, Kampagnentyp, Teilnahme, Fan, Einwilligungstext, Einwilligung, Vorlage, Auszahlung. Kampagnentypen sind austauschbare Bausteine mit fester Schnittstelle. Der erste ist "Geld je Teilnahme": ein fester Betrag je bestätigter Teilnahme für den Verein, mit Obergrenze und ohne Schwelle.
+Deutsch und einheitlich: Betreiber, Sponsor, Verein, Aktion, AktionJeVerein, Kampagnentyp, Teilnahme, Fan, Einwilligungstext, Einwilligung, Vorlage, Auszahlung, Bankverbindung. Kampagnentypen sind austauschbare Bausteine mit fester Schnittstelle. Der erste ist "Geld je Teilnahme": ein fester Betrag je bestätigter Teilnahme für den Verein, mit Obergrenze und ohne Schwelle.
 
 ## Bauschritte
 
