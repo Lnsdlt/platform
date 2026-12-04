@@ -1,6 +1,8 @@
 # Hometurf Plattform
 
-Sponsoring-Plattform für kleine Sportvereine, erste Ausbaustufe. Ein Sponsor bucht eine fertige Aktion über viele Vereine einer Region. Fans machen für ihren Verein mit und geben dabei eine Einwilligung. Der Sponsor erhält Zahlen und einen Abschlussbericht, keine Kontakte.
+Zielbild: ein Werkzeug, mit dem kleine Sportvereine digitales Sponsoring anbieten können. Gebaut wird nur Stufe 1, die gebündelte Startaktion: Ein regionaler Sponsor bezahlt eine Aktion über rund 30 Vereine einer Region. Jeder Verein bekommt einen festen Geldbetrag je bestätigter Teilnahme, bis zu einer Obergrenze. Fans machen für ihren Verein mit und können dabei eine Einwilligung geben. Der Sponsor erhält Zahlen und einen Abschlussbericht, keine Kontakte.
+
+Maßgeblich ist die Produktdefinition (https://claude.ai/artifact/DVM7quuL2MXZJRi24j32Aa). Wo sie dem älteren Bauplan widerspricht, gilt die Definition. Stufe 2 (Vereine verschicken eigene Kampagnen) wird nicht gebaut, bevor der Inhaber es ausdrücklich beauftragt.
 
 Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 
@@ -12,7 +14,7 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 4. Jede Tabelle mit Personen- oder Mandantenbezug hat Row Level Security. Eine Tabelle ohne RLS-Regel und ohne Test dafür wird nicht zusammengeführt.
 5. Personendaten liegen nur bei Diensten in der EU mit Auftragsverarbeitungsvertrag.
 6. Einwilligungstexte sind versioniert und unveränderlich. Eine Änderung ist immer eine neue Version.
-7. Der Sponsor bekommt keine Kontaktdaten und keinen Kontaktexport. Vereine sehen in Stufe 1 nur Zahlen.
+7. Kein Sponsor bekommt Kontaktdaten oder einen Kontaktexport. Vereine sehen in Stufe 1 nur Zahlen. Bestehende Mitgliederlisten der Vereine werden nicht importiert, jeder Kontakt meldet sich selbst an und bestätigt per Mail.
 8. Agenten arbeiten nur gegen lokal und Test, nie gegen Produktion.
 9. Zusammenführen und Freigeben für Produktion macht nur der Inhaber des Repositorys.
 
@@ -22,7 +24,9 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 - Tests zuerst für Einwilligung, Double-Opt-in, Widerruf, Löschen, Export und Mandantentrennung.
 - Vor jedem Pull Request lokal: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 - Neue Abhängigkeiten nur mit Begründung im Pull Request. Fremde Pakete mit Skripten vor der Übernahme durchsehen.
-- Bei Unklarheit im Plan nachfragen statt annehmen. Nichts bauen, was im Bauplan geparkt ist.
+- Bei Unklarheit nachfragen statt annehmen. Nichts bauen, was in der Produktdefinition unter Stufe 2 oder "bewusst nie" steht.
+- Offene Produktwerte sind Einstellungen je Aktion und nie fest im Code: Betrag je Teilnahme, Obergrenze je Verein, Zeitraum, Pflicht oder Kür der Werbe-Einwilligung, Altersabfrage, Löschfristen.
+- Geld hängt an jeder Teilnahme. Gezählt wird nur eine bestätigte Teilnahme im Zeitraum, je E-Mail-Adresse und Aktion einmal. Schutz gegen erfundene Teilnahmen gehört zu jedem Schritt, der zählt oder auszahlt.
 
 ## Technik
 
@@ -35,8 +39,8 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 
 ## Fachbegriffe im Code
 
-Deutsch und einheitlich: Sponsor, Verein, Aktion, AktionJeVerein, Mechanik, Teilnahme, Fan, Einwilligungstext, Einwilligung, Beitrag, Vorlage, Leistung. Mechaniken sind austauschbare Bausteine mit fester Schnittstelle, die erste ist "Vereinsziel".
+Deutsch und einheitlich: Sponsor, Verein, Aktion, AktionJeVerein, Kampagnentyp, Teilnahme, Fan, Einwilligungstext, Einwilligung, Vorlage, Auszahlung. Kampagnentypen sind austauschbare Bausteine mit fester Schnittstelle. Der erste ist "Geld je Teilnahme": ein fester Betrag je bestätigter Teilnahme für den Verein, mit Obergrenze und ohne Schwelle.
 
 ## Bauschritte
 
-1 Grundgerüst · 2 Datenmodell, Anmeldung, Mandantentrennung · 3 Mechanik Vereinsziel · 3b Designgrundlage · 4 Aktionsseite und Double-Opt-in · 5 Widerruf, Löschen, Export · 6 Vereinsmaterial · 7 Textvorschläge mit KI · 8 Sponsor-Auswertung und Web-Analyse · 9 Abnahme und Start.
+1 Grundgerüst · 2 Durchstich Fan: Datenmodell mit Mandantentrennung, Aktionsseite speichert echt, Bestätigungs-Mail, Geldzähler, Abmelden und Löschen · 3 Durchstich Verein: Zusage, Wappen und Farbe, Bankverbindung, Materialpaket mit KI-Textvorschlägen · 4 Durchstich Betreiber und Sponsor: Aktion einmal anlegen und je Verein erzeugen, Überblick, Abschlussbericht, Auszahlungsliste · 5 Abnahme: unabhängige Sicherheitsprüfung und Anwaltsfreigabe, erst danach echte Daten.
