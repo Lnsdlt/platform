@@ -38,7 +38,8 @@ describe("normalisiereAdresse [P2]", () => {
 
   it("weist unsichtbare Formatzeichen und Kompatibilitätszeichen ab", () => {
     expect(normalisiereAdresse("x\u200b@beispiel.invalid")).toBeNull();
-    expect(normalisiereAdresse("\u212Aim@beispiel.invalid")).toBeNull();
+    // Das Kelvin-Zeichen wird schon durch NFC zum gewöhnlichen K.
+    expect(normalisiereAdresse("\u212Aim@beispiel.invalid")).toBe("kim@beispiel.invalid");
     expect(normalisiereAdresse("kim@\uFF42eispiel.invalid")).toBeNull();
   });
 

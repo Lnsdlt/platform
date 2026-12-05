@@ -19,7 +19,11 @@ const MAX_LABEL = 63;
  */
 export function normalisiereAdresse(roh: string): string | null {
   // NFC, damit gleich aussehende Zeichen in derselben Form verglichen werden.
-  const adresse = roh.trim().normalize("NFC").toLowerCase();
+  const nfc = roh.trim().normalize("NFC");
+  // Kompatibilitätszeichen (etwa Kelvin-Zeichen, Vollbreite) und unsichtbare Formatzeichen
+  // sehen aus wie andere Zeichen. Solche Adressen werden abgewiesen statt umgedeutet.
+  if (nfc !== nfc.normalize("NFKC") || /\p{Cf}/u.test(nfc)) return null;
+  const adresse = nfc.toLowerCase();
   if (adresse.length > MAX_LAENGE || !FORM.test(adresse)) return null;
   const at = adresse.lastIndexOf("@");
   let lokal = adresse.slice(0, at);

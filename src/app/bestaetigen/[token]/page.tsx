@@ -12,16 +12,17 @@ import { BestaetigenFormular } from "./formular";
 async function Inhalt({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   if (fanVorgaengeGesperrt()) return <p>{ERGEBNIS_TEXT.gesperrt}</p>;
-  const d = serverAbhaengigkeiten();
-  if (!d) return <p>Die Datenbank ist noch nicht eingerichtet.</p>;
-  let gueltig: boolean;
+  let stand: "gueltig" | "ungueltig" | "ohne_datenbank" | "fehler";
   try {
-    gueltig = await istBestaetigungslink(d, token);
+    const d = serverAbhaengigkeiten();
+    stand = !d ? "ohne_datenbank" : (await istBestaetigungslink(d, token)) ? "gueltig" : "ungueltig";
   } catch (fehler) {
     protokolliereFehler("bestaetigungsseite", fehler);
-    return <p>{ERGEBNIS_TEXT.fehler}</p>;
+    stand = "fehler";
   }
-  if (!gueltig) return <p>{ERGEBNIS_TEXT.ungueltig}</p>;
+  if (stand === "ohne_datenbank") return <p>Die Datenbank ist noch nicht eingerichtet.</p>;
+  if (stand === "fehler") return <p>{ERGEBNIS_TEXT.fehler}</p>;
+  if (stand === "ungueltig") return <p>{ERGEBNIS_TEXT.ungueltig}</p>;
   return <BestaetigenFormular aktion={bestaetigenAktion.bind(null, token)} />;
 }
 

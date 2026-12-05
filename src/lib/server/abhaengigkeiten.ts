@@ -39,7 +39,7 @@ export function serverAbhaengigkeiten(): ServerAbhaengigkeiten | null {
   const umgebung = wirksameUmgebung(process.env);
   return {
     sql: datenbank(url),
-    schluessel: leseSchluessel(process.env),
+    schluessel: leseSchluessel(process.env, umgebung),
     umgebung,
     basisUrl: pruefeBasisUrl(process.env.APP_BASIS_URL ?? ""),
     versand: mailVersandFuer(process.env.MAIL_VERSAND, umgebung),

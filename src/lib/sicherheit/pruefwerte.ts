@@ -37,8 +37,9 @@ export function neuesToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
-export function istTokenForm(token: string): boolean {
-  return TOKEN_FORM.test(token);
+export function istTokenForm(token: unknown): token is string {
+  // Server Actions lassen sich direkt mit beliebigen Werten aufrufen, nicht nur mit Text.
+  return typeof token === "string" && TOKEN_FORM.test(token);
 }
 
 /** Alle acht Gruppen einer gültigen IPv6-Adresse, ohne führende Nullen. */

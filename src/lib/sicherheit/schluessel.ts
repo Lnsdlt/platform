@@ -9,6 +9,8 @@ export interface Schluessel {
 }
 
 const MINDESTLAENGE = 32;
+/** So beginnen die öffentlich bekannten Beispielwerte aus .env.example. */
+const BEISPIEL = "nur-lokal";
 
 function lies(umgebung: Record<string, string | undefined>, name: string): string {
   const wert = umgebung[name];
@@ -19,7 +21,21 @@ function lies(umgebung: Record<string, string | undefined>, name: string): strin
   return wert;
 }
 
-export function leseSchluessel(umgebung: Record<string, string | undefined>): Schluessel {
+/**
+ * Liest die drei Schlüssel. Außerhalb von "lokal" werden die Beispielwerte aus .env.example
+ * abgewiesen, damit nie mit öffentlich bekannten Schlüsseln gearbeitet wird (Regel 1).
+ */
+export function leseSchluessel(
+  umgebung: Record<string, string | undefined>,
+  art: "lokal" | "test" | "produktion" = "lokal",
+): Schluessel {
+  if (art !== "lokal") {
+    for (const name of ["PRUEFWERT_SCHLUESSEL", "TOKEN_SCHLUESSEL", "RATEN_SCHLUESSEL"]) {
+      if (umgebung[name]?.startsWith(BEISPIEL)) {
+        throw new Error(`${name} ist ein Beispielwert und gilt nur lokal.`);
+      }
+    }
+  }
   const schluessel: Schluessel = {
     pruefwert: lies(umgebung, "PRUEFWERT_SCHLUESSEL"),
     token: lies(umgebung, "TOKEN_SCHLUESSEL"),

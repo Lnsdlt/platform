@@ -29,10 +29,11 @@ export async function anmeldenAktion(
   formData: FormData,
 ): Promise<FormularAntwort> {
   if (fanVorgaengeGesperrt()) return { art: "gesperrt" };
-  const d = serverAbhaengigkeiten();
-  if (!d) return { art: "nicht_offen" };
+  let d;
   let ergebnis;
   try {
+    d = serverAbhaengigkeiten();
+    if (!d) return { art: "nicht_offen" };
     ergebnis = await anmelden(d, {
       kennung,
       vorname: text(formData, "vorname"),

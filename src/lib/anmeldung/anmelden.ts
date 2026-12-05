@@ -83,7 +83,8 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
   }
 
   // Form der Kennung wie in der Tabelle aktion_je_verein. Alles andere gibt es nicht.
-  if (!KENNUNG.test(e.kennung)) return { art: "nicht_offen" };
+  // Server Actions lassen sich direkt mit beliebigen Werten aufrufen, nicht nur mit Text.
+  if (typeof e.kennung !== "string" || !KENNUNG.test(e.kennung)) return { art: "nicht_offen" };
 
   const seite = await imVorgang(d.sql, async (tx) => {
     const [treffer] = await tx`select * from intern.aktionsseite(${e.kennung})`;
