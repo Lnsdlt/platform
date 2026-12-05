@@ -259,6 +259,14 @@ describe("anmelden", () => {
     });
   });
 
+  it("weist unsichtbare Steuer- und Formatzeichen in Namen ab", async () => {
+    const s = await seite();
+    expect(await anmelden(abh(), eingabe(s.kennung, { vorname: "Erika\u202E", nachname: "Bei\u0085spiel" }))).toEqual({
+      art: "eingabe_fehler",
+      felder: ["vorname", "nachname"],
+    });
+  });
+
   it("begrenzt auch Anfragen ohne erkennbare IP gemeinsam", async () => {
     const s = await seite();
     const mitMail = [];

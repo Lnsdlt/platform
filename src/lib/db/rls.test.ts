@@ -346,6 +346,24 @@ describe("Mandantentrennung", () => {
     ]);
   });
 
+  it("legt alle Funktionen in intern mit leerem search_path an, SECURITY DEFINER nur die vorgesehenen", async () => {
+    const funktionen = await db.sql`
+      select p.proname, p.prosecdef, p.proconfig from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'intern' order by 1`;
+    for (const f of funktionen) {
+      expect(f.proconfig, f.proname).toEqual(['search_path=""']);
+    }
+    expect(funktionen.filter((f) => f.prosecdef).map((f) => f.proname)).toEqual([
+      "aktionsseite",
+      "anmelden",
+      "bestaetigen",
+      "bestaetigungslink_verein",
+      "formular_zeiten",
+      "rate_zaehlen",
+    ]);
+  });
+
   it("gibt fan_vorgang genau die vorgesehenen Rechte, nicht mehr", async () => {
     const rechte = await db.sql`
       select c.relname as tabelle, p.recht

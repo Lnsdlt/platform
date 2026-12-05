@@ -255,7 +255,7 @@ describe("Anmelden", () => {
       where aktion_je_verein_id = ${f.avId}`;
     const zweite = await anmelden(f, { email: erste.email, werbung: false });
     expect(zweite.ergebnis).toBe("mail");
-    expect(await bestaetigen(f, erste.links.bestaetigen, testPruefwert())).toBe("ungueltig");
+    expect(await bestaetigen(f, erste.links.bestaetigen, testPruefwert())).toBe("abgelaufen");
     expect(await bestaetigen(f, zweite.links.bestaetigen, testPruefwert())).toBe("bestaetigt");
     const [{ n }] = await db.sql`
       select count(*)::int as n from teilnahme
@@ -301,6 +301,46 @@ describe("Anmelden", () => {
       select (select count(*)::int from fan where verein_id = ${f.vereinId}) as fans,
              (select count(*)::int from teilnahme where aktion_je_verein_id = ${f.avId}) as teilnahmen`;
     expect({ fans, teilnahmen }).toEqual({ fans: 1, teilnahmen: 1 });
+  });
+
+  it("bleibt bestätigbar, wenn die früher begonnene von zwei Anmeldungen als zweite schreibt", async () => {
+    const f = await legeFassungAn();
+    const email = neueAdresse();
+    const erste = await anmelden(f, { email });
+    const spaet = { bestaetigen: testPruefwert(), abmelden: testPruefwert(), loeschen: testPruefwert() };
+    let mitte: Anmeldung | undefined;
+    await imVereinsvorgang(db.appSql, f.vereinId, async (tx) => {
+      // Die Transaktion beginnt jetzt (now() steht fest), schreibt aber erst nach einer
+      // anderen, später begonnenen Anmeldung.
+      await tx`select now()`;
+      await new Promise((fertig) => setTimeout(fertig, 30));
+      mitte = await anmelden(f, { email });
+      await tx`
+        select intern.anmelden(
+          ${f.avId}, 'Erika', 'Beispiel', ${email}, ${email}, false, null,
+          'beispiel.invalid', false, ${testPruefwert()},
+          ${spaet.bestaetigen}, ${spaet.abmelden}, ${spaet.loeschen}
+        )`;
+    });
+    const adresse = testPruefwert();
+    expect(await bestaetigen(f, mitte!.links.bestaetigen, adresse)).toBe("bestaetigt");
+    expect(await bestaetigen(f, spaet.bestaetigen, adresse)).toBe("bestaetigt");
+    expect(await bestaetigen(f, erste.links.bestaetigen, adresse)).toBe("bestaetigt");
+    const [{ n }] = await db.sql`
+      select count(*)::int as n from teilnahme
+      where aktion_je_verein_id = ${f.avId} and bestaetigt_am is not null`;
+    expect(n).toBe(1);
+  });
+
+  it("bestätigt nach zwei gleichzeitigen Anmeldungen derselben Adresse über jeden Link genau einmal", async () => {
+    for (let runde = 0; runde < 10; runde++) {
+      const f = await legeFassungAn();
+      const email = neueAdresse();
+      const [a, b] = await Promise.all([anmelden(f, { email }), anmelden(f, { email })]);
+      const adresse = testPruefwert();
+      expect(await bestaetigen(f, a.links.bestaetigen, adresse)).toBe("bestaetigt");
+      expect(await bestaetigen(f, b.links.bestaetigen, adresse)).toBe("bestaetigt");
+    }
   });
 
   it("schickt bei einem unbestätigten Fan an die neu eingegebene Adresse und übernimmt sie erst mit dem Klick", async () => {
