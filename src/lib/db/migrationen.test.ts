@@ -188,6 +188,10 @@ describe("Rollen in Migrationen", () => {
   });
 
   it("scheitern ohne das Muster in der zweiten Datenbank", async () => {
+    // Unabhängig von der Reihenfolge: Erst legt eine Datenbank die Rolle nach dem Muster an.
+    const erste = await erzeugeTestdatenbank({ ohneMigrationen: true });
+    datenbanken.push(erste);
+    await wendeMigrationenAn(erste.migrationsSql, muster);
     const d = await erzeugeTestdatenbank({ ohneMigrationen: true });
     datenbanken.push(d);
     await expect(wendeMigrationenAn(d.migrationsSql, ohneMuster)).rejects.toThrow(/already exists/);

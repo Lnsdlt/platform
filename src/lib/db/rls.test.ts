@@ -265,14 +265,26 @@ describe("Mandantentrennung", () => {
   });
 
   it("zeigt nur Aktionen, Einstellungen und Sponsoren, an denen der eigene Verein teilnimmt", async () => {
-    const aktionenA = await alsVerein(a.vereinId, "select id::text from public.aktion");
-    const aktionenB = await alsVerein(b.vereinId, "select id::text from public.aktion");
-    expect(aktionenA).toHaveLength(1);
-    expect(aktionenB.map((z) => z.id)).toContain(aktionNurB);
-    expect(aktionenA.map((z) => z.id)).not.toContain(aktionNurB);
+    // Unabhängig von der Reihenfolge: Andere Tests legen für A weitere Aktionen an.
+    // Entscheidend ist, dass jede sichtbare Aktion eine Fassung des eigenen Vereins hat.
+    const sichtbar = (vereinId: string, abfrage: string) =>
+      alsVerein(vereinId, abfrage).then((z) => new Set(z.map((r) => r.id as string)));
+    const aktionenA = await sichtbar(a.vereinId, "select id::text as id from public.aktion");
+    const aktionenB = await sichtbar(b.vereinId, "select id::text as id from public.aktion");
+    expect(aktionenA).toContain(a.aktionId);
+    expect(aktionenB).toContain(aktionNurB);
+    expect(aktionenA).not.toContain(aktionNurB);
+    const [{ ohne }] = await db.sql`
+      select count(*)::int as ohne from unnest(${[...aktionenA]}::uuid[]) as x(id)
+      where not exists (
+        select 1 from aktion_je_verein av where av.aktion_id = x.id and av.verein_id = ${a.vereinId})`;
+    expect(ohne).toBe(0);
 
-    const geldA = await alsVerein(a.vereinId, "select aktion_id::text as id from public.aktion_geld_je_teilnahme");
-    expect(geldA.map((z) => z.id)).toEqual(aktionenA.map((z) => z.id));
+    const geldA = await sichtbar(
+      a.vereinId,
+      "select aktion_id::text as id from public.aktion_geld_je_teilnahme",
+    );
+    expect(geldA).toEqual(aktionenA);
 
     const sponsorenA = await alsVerein(a.vereinId, "select id::text from public.sponsor");
     expect(sponsorenA.map((z) => z.id)).not.toContain(sponsorNurB);
@@ -536,6 +548,31 @@ describe("Mandantentrennung", () => {
       "teilnahme:select",
       "verein:select",
     ]);
+  });
+
+  it("gibt fan_vorgang Spaltenrechte zum Anlegen nur für die Spalten einer neuen Anmeldung", async () => {
+    const spalten = await db.sql`
+      select c.relname as tabelle, a.attname as spalte, p.recht
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+      cross join unnest(array['insert', 'update', 'references']) as p(recht)
+      where n.nspname in ('public', 'intern') and c.relkind in ('r', 'p')
+        and has_column_privilege(${VORGANGSROLLE}, c.oid, a.attnum, p.recht)
+      order by 1, 3, 2`;
+    expect(spalten.map((s) => `${s.tabelle}.${s.spalte}:${s.recht}`)).toEqual(
+      [
+        ...["alter_bestaetigt", "art", "einwilligungstext_id", "fan_id", "teilnahme_id", "verein_id"]
+          .map((s) => `einwilligung_ereignis.${s}:insert`),
+        ...["email", "email_normalisiert", "nachname", "verein_id", "vorname"]
+          .map((s) => `fan.${s}:insert`),
+        ...["ablauf", "fan_id", "pruefwert", "teilnahme_id", "verein_id", "zweck"]
+          .map((s) => `link_token.${s}:insert`),
+        ...["aktion_id", "aktion_je_verein_id", "fan_id", "nachname_vorlaeufig", "pruef_domain",
+          "pruef_ip_wert", "pruef_wegwerf", "verein_id", "vorname_vorlaeufig"]
+          .map((s) => `teilnahme.${s}:insert`),
+      ],
+    );
   });
 
   it("erlaubt fan_vorgang weder Ändern noch Löschen", async () => {
