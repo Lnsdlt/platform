@@ -104,8 +104,10 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
 
   // Pflichtangaben der Aktion vor der Ratenbegrenzung, damit ein Fehler beim Ausfüllen kein
   // Kontingent verbraucht. Die Datenbank prüft sie in intern.anmelden noch einmal.
-  if (seite.treffer.werbung_pflicht && !e.werbung) return { art: "eingabe_fehler", felder: ["werbung"] };
-  if (seite.treffer.altersabfrage && !e.alter) return { art: "eingabe_fehler", felder: ["alter"] };
+  const fehlend: Feld[] = [];
+  if (seite.treffer.werbung_pflicht && !e.werbung) fehlend.push("werbung");
+  if (seite.treffer.altersabfrage && !e.alter) fehlend.push("alter");
+  if (fehlend.length > 0) return { art: "eingabe_fehler", felder: fehlend };
 
   // Ratenbegrenzung je IP und je Adresse, nur über Prüfwerte [P10]. Anfragen ohne erkennbare
   // IP teilen sich einen Zähler, damit eine fehlende IP die Grenze nicht aufhebt.

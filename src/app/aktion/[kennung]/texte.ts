@@ -86,3 +86,17 @@ export function datenschutzSatz(): string {
 export function abschluss(kopf: Kopf): string {
   return `Die Aktion ist beendet. Danke an ${kopf.sponsor} und an alle, die für ${kopf.verein} mitgemacht haben!`;
 }
+
+/** Einleitung der Aktionsseite. Bei erreichter Obergrenze kein Versprechen von Geld je Teilnahme [H G1]. */
+export function einleitung(kopf: Kopf, stand: GeldJeTeilnahmeStand): string {
+  if (stand.obergrenzeErreicht) {
+    return `${kopf.sponsor} hat ${kopf.verein} bis zu ${euro(stand.obergrenzeCent)} für bestätigte Teilnahmen zugesagt. Dieser Betrag ist erreicht.`;
+  }
+  return `${kopf.sponsor} gibt ${kopf.verein} ${euro(stand.betragJeTeilnahmeCent)} für jede bestätigte Teilnahme, bis zu ${euro(stand.obergrenzeCent)}.`;
+}
+
+export function teilenSatz(stand: GeldJeTeilnahmeStand): string {
+  return stand.obergrenzeErreicht
+    ? "Teil die Aktion trotzdem gern."
+    : "Erzähl anderen davon, jede bestätigte Teilnahme zählt.";
+}

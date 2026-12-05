@@ -70,7 +70,7 @@ Bekannte Grenzen bis zum Einrichten von Vercel und Brevo:
 - Die Migration von Abschnitt C setzt das Höchstalter der Formularmarke in schon vorhandenen Betriebseinstellungen auf 60 Minuten. Auf Supabase setzt der Inhaber den Wert bewusst.
 - Das Token eines Links steht im Pfad (`/bestaetigen/<token>`). Hosting-Anbieter wie Vercel schreiben Pfade vermutlich in ihre Zugriffsprotokolle. Personendaten sind das nicht, das Token aber im Klartext außerhalb der Mail. Vor echten Daten prüfen, ob es in ein Fragment (`#…`) wandern soll.
 - Die Formularmarke gilt höchstens so lange wie in `betrieb_einstellung` eingestellt (60 Minuten) und frühestens nach der Mindestzeit. Wer die Seite länger offen lässt oder schneller absendet, etwa per Autofill, bekommt die neutrale Antwort, aber keine Mail. Vor echten Daten entscheiden, ob die Seite die Marke erneuert oder einen Hinweis zeigt.
-- Eine unbekannte Kennung zeigt auf `/aktion/<kennung>` die Seite „nicht gefunden“, aber mit Status 200: Die Seite wird gestreamt, bevor die Kennung geprüft ist. Suchmaschinen sind für die ganze Anwendung ausgeschlossen (`robots: noindex`).
+- Eine unbekannte Kennung zeigt auf `/aktion/<kennung>` die Seite „nicht gefunden“, aber mit Status 200 und nur mit JavaScript: Die Seite wird gestreamt, bevor die Kennung geprüft ist. Ohne JavaScript bleibt der Ladehinweis stehen. Suchmaschinen sind für die ganze Anwendung ausgeschlossen (`robots: noindex`).
 - Die IP für Ratenbegrenzung und Prüfmerkmale kommt aus `x-forwarded-for`. Das ist nur hinter Vercel vertrauenswürdig, weil Vercel den Kopf setzt. Lokal kann jeder ihn fälschen.
 
 | Variable | Zweck |

@@ -18,10 +18,11 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
   const [werbung, setWerbung] = useState(false);
   const [alter, setAlter] = useState(false);
 
-  if (antwort && antwort.art !== "eingabe_fehler") {
+  // Bei einem unerwarteten Fehler bleibt das Formular mit den Eingaben stehen.
+  if (antwort && antwort.art !== "eingabe_fehler" && antwort.art !== "fehler") {
     return <p role="status">{ANTWORT_TEXT[antwort.art]}</p>;
   }
-  const fehler = new Set(antwort?.felder ?? []);
+  const fehler = new Set(antwort?.art === "eingabe_fehler" ? antwort.felder : []);
   const feld = (name: "vorname" | "nachname" | "email") => ({
     name: FELD[name],
     value: werte[name],
@@ -69,7 +70,13 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
             required={formular.werbungPflicht}
             checked={werbung}
             onChange={(e) => setWerbung(e.target.checked)}
-            aria-describedby={fehler.has("werbung") ? "werbung-hinweis werbung-fehler" : "werbung-hinweis"}
+            aria-describedby={[
+              "werbung-hinweis",
+              formular.verlosung?.anWerbungGekoppelt ? "werbung-verlosung" : null,
+              fehler.has("werbung") ? "werbung-fehler" : null,
+            ]
+              .filter(Boolean)
+              .join(" ")}
             aria-invalid={fehler.has("werbung") || undefined}
           />{" "}
           {formular.texte.werbung}
@@ -81,7 +88,7 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
         {fehler.has("werbung") && <span id="werbung-fehler"> {FELD_TEXT.werbung}</span>}
       </p>
       {/* Bei Kopplung steht direkt an der Checkbox, dass sie auch die Verlosung auslöst. */}
-      {formular.verlosung?.anWerbungGekoppelt && <p>{verlosungSatz(formular.verlosung)}</p>}
+      {formular.verlosung?.anWerbungGekoppelt && <p id="werbung-verlosung">{verlosungSatz(formular.verlosung)}</p>}
 
       {formular.mindestalter !== null && (
         <p>
@@ -110,6 +117,7 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
       )}
 
       {antwort?.art === "eingabe_fehler" && <p role="alert">Bitte prüf deine Angaben.</p>}
+      {antwort?.art === "fehler" && <p role="alert">{ANTWORT_TEXT.fehler}</p>}
       {/* Ohne Kopplung nimmt jede Anmeldung teil. Das steht direkt am Knopf. */}
       {formular.verlosung && !formular.verlosung.anWerbungGekoppelt && <p>{verlosungSatz(formular.verlosung)}</p>}
       <p>{datenschutzSatz()}</p>
