@@ -17,6 +17,12 @@ describe("normalisiereAdresse [P2]", () => {
     expect(normalisiereAdresse("e.rika+x@googlemail.com")).toBe("erika@gmail.com");
   });
 
+  it("schreibt die Domain in ASCII und ohne Punkt am Ende, damit dieselbe Domain nur einmal zählt", () => {
+    expect(normalisiereAdresse("erika@Müller.de")).toBe("erika@xn--mller-kva.de");
+    expect(normalisiereAdresse("erika@xn--mller-kva.de")).toBe("erika@xn--mller-kva.de");
+    expect(normalisiereAdresse("erika@beispiel.invalid.")).toBe("erika@beispiel.invalid");
+  });
+
   it("lässt Punkte bei anderen Anbietern stehen", () => {
     expect(normalisiereAdresse("e.rika@beispiel.invalid")).toBe("e.rika@beispiel.invalid");
   });

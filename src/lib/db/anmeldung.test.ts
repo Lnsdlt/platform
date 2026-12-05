@@ -269,6 +269,16 @@ describe("Anmelden", () => {
     expect(bestaetigt.map((z) => z.art)).toEqual(["datenschutz"]);
   });
 
+  it("lässt den Bestätigungslink mit Ende plus Nachfrist ablaufen, wenn das früher ist als die Frist", async () => {
+    const f = await legeFassungAn({ ende: new Date(Date.now() + 24 * 3600 * 1000) });
+    const a = await anmelden(f);
+    const [{ gleich }] = await db.sql`
+      select l.ablauf = a.ende + make_interval(hours => a.nachfrist_stunden) as gleich
+      from link_token l join aktion a on a.id = ${f.aktionId}
+      where l.pruefwert = ${a.links.bestaetigen}`;
+    expect(gleich).toBe(true);
+  });
+
   it("beginnt die Frist bei jeder erneuten Anmeldung neu, auch kurz vor ihrem Ablauf", async () => {
     const f = await legeFassungAn();
     const erste = await anmelden(f);

@@ -228,6 +228,19 @@ describe("anmelden", () => {
     });
   });
 
+  it("zählt Unicode- und ASCII-Schreibweise derselben Domain in einer Aktion nur einmal (Regel 15)", async () => {
+    const a = await seite();
+    const b = await seite({}, a.aktion);
+    const lokal = `erika${++nummer}`;
+    const beiA = await anmelden(abh(), eingabe(a.kennung, { email: `${lokal}@müller.invalid` }));
+    const beiB = await anmelden(abh(), eingabe(b.kennung, { email: `${lokal}@xn--mller-kva.invalid.` }));
+    if (beiA.art !== "angenommen" || !beiA.mail || beiB.art !== "angenommen" || !beiB.mail) {
+      throw new Error("Mail fehlt");
+    }
+    expect(await bestaetigeTeilnahme(abh(), tokenAus(beiA.mail.text, "bestaetigen"))).toBe("bestaetigt");
+    expect(await bestaetigeTeilnahme(abh(), tokenAus(beiB.mail.text, "bestaetigen"))).toBe("schon_dabei");
+  });
+
   it("begrenzt auch Anfragen ohne erkennbare IP gemeinsam", async () => {
     const s = await seite();
     const mitMail = [];
