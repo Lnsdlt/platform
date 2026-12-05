@@ -60,6 +60,7 @@ Bekannte Grenzen bis zum Einrichten von Vercel und Brevo:
 - Die Bestätigungsmail wird nach der Antwort mit `after()` verschickt. Auf Vercel ist das nicht dauerhaft verlässlich: Bricht die Funktion ab, geht die Mail verloren, und der Fan muss sich neu anmelden. Mit Brevo kommt eine Warteschlange oder ein erneuter Versuch.
 - `MAIL_VERSAND=datei` schreibt in das Dateisystem und funktioniert auf Vercel nicht. Für die Testumgebung braucht es Brevo oder `speicher`.
 - Die neutralen Antworten der Anmeldung lesen in jedem Fall dieselben Daten. Ein kleiner Zeitunterschied bleibt, weil nur eine neue Anmeldung schreibt (lokal etwa 1 ms). Die Ratenbegrenzung von 3 Anfragen je Adresse und Zeitfenster macht das Ausforschen über das Netz praktisch unmöglich.
+- Wer eine fremde Adresse dreimal im Zeitfenster absendet, sperrt für sie bis zum Ende des Fensters jede weitere Mail. Der Fan bekommt dann eine neutrale Antwort, aber keine Mail. Das folgt aus P10 und lässt sich ohne Captcha kaum vermeiden.
 - Das Zeitfenster der Ratenbegrenzung ist fest. An der Grenze zweier Fenster sind bis zu doppelt so viele Anfragen möglich.
 - Die Migration von Abschnitt C setzt das Höchstalter der Formularmarke in schon vorhandenen Betriebseinstellungen auf 60 Minuten. Auf Supabase setzt der Inhaber den Wert bewusst.
 - Die IP für Ratenbegrenzung und Prüfmerkmale kommt aus `x-forwarded-for`. Das ist nur hinter Vercel vertrauenswürdig, weil Vercel den Kopf setzt. Lokal kann jeder ihn fälschen.

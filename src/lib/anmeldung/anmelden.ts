@@ -169,16 +169,18 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
 
   switch (ergebnis.art) {
     case "mail":
+      // Sollte nie vorkommen: Die Datenbank meldet eine Mail, aber es fehlt die Adresse.
+      if (!ergebnis.daten) return NEUTRAL;
       return {
         art: "angenommen",
         mail: baueBestaetigungsmail({
-          an: ergebnis.daten!.an,
-          verein: ergebnis.daten!.verein,
-          sponsor: ergebnis.daten!.sponsor,
-          aktion: ergebnis.daten!.aktion,
+          an: ergebnis.daten.an,
+          verein: ergebnis.daten.verein,
+          sponsor: ergebnis.daten.sponsor,
+          aktion: ergebnis.daten.aktion,
           basisUrl: d.basisUrl,
           links,
-          einwilligungen: ergebnis.daten!.einwilligungen,
+          einwilligungen: ergebnis.daten.einwilligungen,
           angemeldetAls: { vorname, nachname },
         }),
       };
