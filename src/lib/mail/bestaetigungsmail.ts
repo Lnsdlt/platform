@@ -15,7 +15,7 @@ export interface BestaetigungsmailDaten {
 }
 
 /** Eine Zeile ohne Steuerzeichen, damit Namen keine Kopfzeilen der Mail einschleusen. */
-function einzeilig(wert: string): string {
+export function einzeilig(wert: string): string {
   return wert.replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim();
 }
 
