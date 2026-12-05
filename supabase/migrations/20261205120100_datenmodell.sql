@@ -47,7 +47,8 @@ create table public.aktion (
 
   -- Einwilligung und Altersabfrage
   werbe_einwilligung text not null check (werbe_einwilligung in ('pflicht', 'kuer')),
-  mindestalter integer check (mindestalter between 1 and 99),  -- leer: Altersabfrage aus
+  altersabfrage boolean not null,
+  mindestalter integer check (mindestalter between 1 and 99),
 
   -- Verlosung
   verlosung boolean not null,
@@ -66,6 +67,7 @@ create table public.aktion (
   check (ende > beginn),
   check (verlosung or not verlosung_an_werbung_gekoppelt),
   check (verlosung = (text_verlosung_id is not null)),
+  check (altersabfrage = (mindestalter is not null)),
   foreign key (text_datenschutz_id, text_datenschutz_art) references public.einwilligungstext (id, art),
   foreign key (text_werbung_id, text_werbung_art) references public.einwilligungstext (id, art),
   foreign key (text_verlosung_id, text_verlosung_art) references public.einwilligungstext (id, art)
@@ -170,6 +172,8 @@ create table public.link_token (
   verbraucht_am timestamptz,
   erstellt_am timestamptz not null default now(),
   check (teilnahme_id is not null or fan_id is not null),
+  -- Ein Bestätigungslink läuft ab und hängt am Fan, damit er beim Löschen des Fans verfällt.
+  check (zweck <> 'bestaetigen' or (fan_id is not null and ablauf is not null)),
   foreign key (teilnahme_id, verein_id) references public.teilnahme (id, verein_id) on delete cascade,
   foreign key (fan_id, verein_id) references public.fan (id, verein_id) on delete cascade
 );
@@ -251,8 +255,10 @@ begin
   if tg_op = 'TRUNCATE' then
     raise exception 'Einstellungen können nicht geleert werden.' using errcode = 'restrict_violation';
   end if;
+  -- Mit Sperre lesen: Eine gleichzeitige Freischaltung muss erst abgeschlossen sein.
   select a.status into aktion_status from public.aktion a
-    where a.id = case when tg_op = 'INSERT' then new.aktion_id else old.aktion_id end;
+    where a.id = case when tg_op = 'INSERT' then new.aktion_id else old.aktion_id end
+    for share;
   if aktion_status = 'freigeschaltet' then
     raise exception 'Die Aktion ist freigeschaltet. Ihre Einstellungen sind gesperrt.'
       using errcode = 'restrict_violation';

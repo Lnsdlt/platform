@@ -29,6 +29,36 @@ exception when duplicate_object or unique_violation then null;
 end
 $$;
 
+-- Gab es eine der Rollen schon, wurde sie oben nicht neu angelegt. Dann müssen ihre
+-- Merkmale trotzdem stimmen, sonst bricht die Migration ab.
+do $$
+begin
+  if exists (
+    select 1 from pg_roles
+    where rolname = 'fan_vorgang'
+      and (rolcanlogin or rolsuper or rolbypassrls or rolinherit or rolcreaterole or rolcreatedb)
+  ) then
+    raise exception 'Die Rolle fan_vorgang hat unzulässige Merkmale.';
+  end if;
+  if exists (
+    select 1 from pg_roles
+    where rolname = 'hometurf_server'
+      and (not rolcanlogin or rolsuper or rolbypassrls or rolinherit or rolcreaterole or rolcreatedb)
+  ) then
+    raise exception 'Die Rolle hometurf_server hat unzulässige Merkmale.';
+  end if;
+  if exists (
+    select 1 from pg_auth_members m
+    join pg_roles g on g.oid = m.roleid
+    join pg_roles u on u.oid = m.member
+    where (u.rolname = 'hometurf_server' and (g.rolname <> 'fan_vorgang' or m.admin_option))
+       or u.rolname = 'fan_vorgang'
+  ) then
+    raise exception 'Die Rollen fan_vorgang und hometurf_server haben unzulässige Mitgliedschaften.';
+  end if;
+end
+$$;
+
 -- Supabase gibt anon, authenticated und service_role von sich aus Rechte an allem Neuen
 -- in public. Das wird hier für alles abgeschaltet, was diese Migrationen anlegen.
 -- Zusätzlich entzieht jede Migration die Rechte ausdrücklich je Objekt.

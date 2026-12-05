@@ -29,12 +29,13 @@ $$;
 ```
 
 - Ändern sich die Eigenschaften einer Rolle, braucht es eine neue Migration mit `alter role`. Lokal hilft danach `docker compose down -v`.
-- Jede neue Tabelle bekommt in derselben Migration `enable` und `force row level security`, ein `revoke all` für `anon`, `authenticated`, `service_role` und `fan_vorgang` und danach nur die Rechte und Regeln, die sie braucht (Regel 4). Die Migration `grundlage` schaltet die Voreinstellung von Supabase ab, nach der neue Tabellen in `public` sofort für `anon` offen sind.
+- Jede neue Tabelle bekommt in derselben Migration `enable` und `force row level security`, ein `revoke all` für `public`, `anon`, `authenticated` und `service_role` und danach nur die Rechte und Regeln, die sie braucht (Regel 4). Die Migration `grundlage` schaltet die Voreinstellung von Supabase ab, nach der neue Tabellen in `public` sofort für `anon` offen sind.
 
 ### Rollen der Anwendung
 
 - `hometurf_server`: Login-Rolle der Anwendung. Kein Superuser, kein BYPASSRLS, kein eigenes Recht an Tabellen, nur Mitglied von `fan_vorgang` ohne Vererbung. Die Migration legt sie ohne Passwort an. Lokal setzen `npm run db:vorbereiten` und die Tests den unkritischen Beispielwert `hometurf_server_lokal`. Auf Supabase setzt der Inhaber das Passwort selbst im SQL-Editor (`alter role hometurf_server password '…'`) und hinterlegt die Verbindung nur in Vercel (Regel 1).
-- `fan_vorgang`: Jeder Vorgang wechselt mit `set local role fan_vorgang` in diese Rolle und setzt `app.verein_id` für die Transaktion (`src/lib/db/vereinsvorgang.ts`). Die RLS-Regeln lassen nur Zeilen dieses Vereins durch. Was über Vereine hinweg prüfen muss (etwa die doppelte Teilnahme, Regel 15), läuft später über eigens geprüfte Funktionen mit `security definer`.
+- `fan_vorgang`: Jeder Vorgang wechselt mit `set local role fan_vorgang` in diese Rolle und setzt `app.verein_id` für die Transaktion (`src/lib/db/vereinsvorgang.ts`). Die RLS-Regeln lassen nur Zeilen dieses Vereins durch. Was über Vereine hinweg prüfen muss (etwa die doppelte Teilnahme, Regel 15), läuft später über eigens geprüfte Funktionen mit `security definer`. Angelegt werden darf nur eine neue, unbestätigte Anmeldung: Spalten wie `bestaetigt_am`, `angemeldet_am`, `zeitpunkt` oder `verbraucht_am` sind für `fan_vorgang` gesperrt.
+- Grenze der Trennung: Innerhalb einer Transaktion könnte eingeschleustes SQL `app.verein_id` selbst umsetzen. RLS schützt also vor vergessenen Filtern und Programmfehlern, nicht vor eingeschleustem SQL. Dagegen helfen nur Abfragen mit Parametern (wie überall in `postgres`-Tagged-Templates) und keine Eingaben in `unsafe`.
 
 | Pfad | Inhalt |
 |---|---|

@@ -69,33 +69,66 @@ create policy einwilligungstext_im_vorgang on public.einwilligungstext
 
 -- Schreiben: Anmeldung im eigenen Verein. Ändern und Löschen gibt es für fan_vorgang nicht.
 -- Bestätigen, Abmelden und Löschen laufen über Funktionen, die mit C bis E kommen.
+-- Angelegt werden dürfen nur die Spalten einer neuen Anmeldung. Zeitpunkte, Bestätigung
+-- und Verbrauch setzt die Datenbank oder später eine geprüfte Funktion, nie der Vorgang.
 
-grant select, insert on public.fan to fan_vorgang;
-create policy fan_eigener_verein on public.fan
-  for all to fan_vorgang
-  using (verein_id = intern.verein_id())
+grant select on public.fan to fan_vorgang;
+grant insert (verein_id, vorname, nachname, email, email_normalisiert) on public.fan to fan_vorgang;
+create policy fan_lesen on public.fan
+  for select to fan_vorgang
+  using (verein_id = intern.verein_id());
+create policy fan_anlegen on public.fan
+  for insert to fan_vorgang
   with check (verein_id = intern.verein_id());
 
-grant select, insert on public.teilnahme to fan_vorgang;
-create policy teilnahme_eigener_verein on public.teilnahme
-  for all to fan_vorgang
-  using (verein_id = intern.verein_id())
+-- Eine Teilnahme entsteht nur mit Fan, unbestätigt und nur an einer freigeschalteten,
+-- vom Verein zugesagten Aktion in ihrem Zeitraum.
+grant select on public.teilnahme to fan_vorgang;
+grant insert (
+  aktion_je_verein_id, aktion_id, verein_id, fan_id,
+  vorname_vorlaeufig, nachname_vorlaeufig, pruef_domain, pruef_wegwerf, pruef_ip_wert
+) on public.teilnahme to fan_vorgang;
+create policy teilnahme_lesen on public.teilnahme
+  for select to fan_vorgang
+  using (verein_id = intern.verein_id());
+create policy teilnahme_anlegen on public.teilnahme
+  for insert to fan_vorgang
+  with check (
+    verein_id = intern.verein_id()
+    and fan_id is not null
+    and exists (
+      select 1 from public.aktion_je_verein av
+      join public.aktion a on a.id = av.aktion_id
+      where av.id = teilnahme.aktion_je_verein_id
+        and av.zugesagt_am is not null
+        and a.status = 'freigeschaltet'
+        and now() >= a.beginn and now() < a.ende
+    )
+  );
+
+grant select on public.link_token to fan_vorgang;
+grant insert (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
+  on public.link_token to fan_vorgang;
+create policy link_token_lesen on public.link_token
+  for select to fan_vorgang
+  using (verein_id = intern.verein_id());
+create policy link_token_anlegen on public.link_token
+  for insert to fan_vorgang
   with check (verein_id = intern.verein_id());
 
-grant select, insert on public.link_token to fan_vorgang;
-create policy link_token_eigener_verein on public.link_token
-  for all to fan_vorgang
-  using (verein_id = intern.verein_id())
-  with check (verein_id = intern.verein_id());
-
--- Einwilligungen: nur anfügen und lesen, nie ändern oder löschen.
-grant select, insert on public.einwilligung_ereignis to fan_vorgang;
+-- Einwilligungen: nur anfügen und lesen, nie ändern oder löschen. Der Vorgang darf nur
+-- eine erteilte Einwilligung anfügen, mit dem Zeitpunkt der Datenbank. Bestätigt und
+-- widerrufen kommen über geprüfte Funktionen (Abschnitte C bis E).
+grant select on public.einwilligung_ereignis to fan_vorgang;
+grant insert (
+  verein_id, fan_id, teilnahme_id, adress_pruefwert, einwilligungstext_id, art, alter_bestaetigt
+) on public.einwilligung_ereignis to fan_vorgang;
 create policy einwilligung_ereignis_lesen on public.einwilligung_ereignis
   for select to fan_vorgang
   using (verein_id = intern.verein_id());
 create policy einwilligung_ereignis_anfuegen on public.einwilligung_ereignis
   for insert to fan_vorgang
-  with check (verein_id = intern.verein_id());
+  with check (verein_id = intern.verein_id() and art = 'erteilt');
 
 -- adress_pruefwert, anfrage_zaehler und betrieb_einstellung: keine Rechte und keine Regel
 -- für fan_vorgang. Zugriff nur über SECURITY-DEFINER-Funktionen (Abschnitte C bis E).
