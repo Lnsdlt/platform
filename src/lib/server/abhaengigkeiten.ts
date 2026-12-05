@@ -3,6 +3,7 @@ import type { Abhaengigkeiten } from "@/lib/anmeldung/anmelden";
 import { pruefeBasisUrl } from "@/lib/mail/bestaetigungsmail";
 import { mailVersandFuer, type MailVersand } from "@/lib/mail/versand";
 import { leseSchluessel } from "@/lib/sicherheit/schluessel";
+import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { wirksameUmgebung } from "@/lib/umgebung";
 
 // Nur auf dem Server. Liest die Einstellungen aus der Umgebung (.env.local lokal, Vercel sonst).
@@ -14,6 +15,14 @@ function datenbank(url: string): Sql {
   // hometurf_server, nie als postgres oder service_role.
   verbindung ??= postgres(url, { prepare: false, max: 5, onnotice: () => {} });
   return verbindung;
+}
+
+/**
+ * Ob Fan-Vorgänge in dieser Umgebung gesperrt sind. Wird vor allem anderen geprüft, damit
+ * die Sperre auch greift, wenn sonst noch etwas fehlt (etwa ein Mailversand in Produktion).
+ */
+export function fanVorgaengeGesperrt(): boolean {
+  return istGesperrt(wirksameUmgebung(process.env));
 }
 
 export interface ServerAbhaengigkeiten extends Abhaengigkeiten {

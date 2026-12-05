@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { anmelden } from "@/lib/anmeldung/anmelden";
 import { antwortFuerFormular, type FormularAntwort } from "@/lib/anmeldung/antwort";
-import { serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
+import { fanVorgaengeGesperrt, serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
 
 function text(formData: FormData, feld: string): string {
   const wert = formData.get(feld);
@@ -27,6 +27,7 @@ export async function anmeldenAktion(
   _vorher: FormularAntwort | null,
   formData: FormData,
 ): Promise<FormularAntwort> {
+  if (fanVorgaengeGesperrt()) return { art: "gesperrt" };
   const d = serverAbhaengigkeiten();
   if (!d) return { art: "nicht_offen" };
   const ergebnis = await anmelden(d, {

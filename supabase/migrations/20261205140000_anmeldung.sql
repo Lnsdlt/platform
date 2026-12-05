@@ -37,6 +37,13 @@ alter table public.link_token
   add column vorname_neu text check (length(vorname_neu) between 1 and 100),
   add column nachname_neu text check (length(nachname_neu) between 1 and 100);
 
+-- Ebenso eine abweichende Schreibweise der Adresse bei einem noch unbestätigten Fan: An sie
+-- geht die Mail, und erst der Klick auf genau diesen Link macht sie zur Adresse des Fans. So
+-- kann niemand mit einer Variante (etwa "+zusatz") festlegen, wohin die Mails eines anderen
+-- gehen. Bei einem bestätigten Fan bleibt die bestätigte Adresse.
+alter table public.link_token
+  add column email_neu text check (length(email_neu) between 3 and 254);
+
 -- Höchstalter der Formularmarke: Eine Marke gilt nur begrenzte Zeit [P3]. Bestehende Zeilen
 -- erhalten 60 Minuten, danach muss der Wert beim Anlegen angegeben werden.
 alter table public.betrieb_einstellung
@@ -116,6 +123,10 @@ declare
   v_fan_vorname text;
   v_fan_nachname text;
   v_teilnahme uuid;
+  v_fan_email text;
+  v_email_neu text;
+  v_versuch integer := 0;
+  v_abgelaufen boolean;
   v_bestaetigt timestamptz;
   v_angemeldet timestamptz;
   v_link uuid;
@@ -151,21 +162,33 @@ begin
   v_alter := case when v_altersabfrage then true end;
 
   -- Fan: neu anlegen oder den bekannten sperren. Bekannte Daten werden nie überschrieben.
-  insert into public.fan (verein_id, vorname, nachname, email, email_normalisiert)
-    values (v_verein, p_vorname, p_nachname, p_email, p_email_normalisiert)
-    on conflict (verein_id, email_normalisiert) do nothing
-    returning id into v_fan;
-  if v_fan is null then
-    select f.id, f.vorname, f.nachname into v_fan, v_fan_vorname, v_fan_nachname
+  -- Wird der bekannte Fan zwischen Einfügen und Sperren gelöscht (etwa durch eine Bestätigung
+  -- mit "schon_dabei"), wird es noch einmal versucht.
+  loop
+    v_versuch := v_versuch + 1;
+    insert into public.fan (verein_id, vorname, nachname, email, email_normalisiert)
+      values (v_verein, p_vorname, p_nachname, p_email, p_email_normalisiert)
+      on conflict (verein_id, email_normalisiert) do nothing
+      returning id into v_fan;
+    if v_fan is not null then
+      v_fan_neu := true;
+      exit;
+    end if;
+    select f.id, f.vorname, f.nachname, f.email into v_fan, v_fan_vorname, v_fan_nachname, v_fan_email
       from public.fan f
       where f.verein_id = v_verein and f.email_normalisiert = p_email_normalisiert
       for update;
-    if not found then
-      -- Der Fan wurde zwischen Einfügen und Sperren gelöscht. Neutral antworten.
+    exit when found;
+    if v_versuch >= 3 then
       return 'still';
     end if;
-  else
-    v_fan_neu := true;
+  end loop;
+
+  -- Abweichende Schreibweise der Adresse nur bei einem Fan ohne bestätigte Teilnahme.
+  if not v_fan_neu and p_email is distinct from v_fan_email and not exists (
+    select 1 from public.teilnahme t where t.fan_id = v_fan and t.bestaetigt_am is not null
+  ) then
+    v_email_neu := p_email;
   end if;
 
   -- Teilnahme: eine je Fassung und Fan. Nach der Bestätigung entsteht nichts Neues mehr.
@@ -176,14 +199,18 @@ begin
   if found and v_bestaetigt is not null then
     return 'still';
   end if;
-  if found and v_angemeldet + make_interval(days => v_frist_tage) <= now() then
-    -- Frist der unbestätigten Teilnahme abgelaufen: Die erneute Anmeldung beginnt die Frist
-    -- neu. Alte Bestätigungslinks gelten nicht mehr, ihre Einwilligungen bleiben unbestätigt.
+  if found then
+    -- Jede erneute Anmeldung beginnt die Frist der unbestätigten Teilnahme neu. War sie schon
+    -- abgelaufen, gelten die alten Bestätigungslinks nicht mehr, ihre Einwilligungen bleiben
+    -- unbestätigt.
+    v_abgelaufen := v_angemeldet + make_interval(days => v_frist_tage) <= now();
     update public.teilnahme t set angemeldet_am = now()
       where t.id = v_teilnahme
       returning t.angemeldet_am into v_angemeldet;
-    update public.link_token l set verbraucht_am = now()
-      where l.teilnahme_id = v_teilnahme and l.zweck = 'bestaetigen' and l.verbraucht_am is null;
+    if v_abgelaufen then
+      update public.link_token l set verbraucht_am = now()
+        where l.teilnahme_id = v_teilnahme and l.zweck = 'bestaetigen' and l.verbraucht_am is null;
+    end if;
   end if;
   if v_teilnahme is null then
     insert into public.teilnahme (
@@ -201,7 +228,7 @@ begin
   -- Ein abweichender Name eines bekannten Fans hängt nur an diesem Link und gilt erst,
   -- wenn genau dieser Link bestätigt wird.
   insert into public.link_token (
-    pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf, vorname_neu, nachname_neu
+    pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf, vorname_neu, nachname_neu, email_neu
   )
     values (
       p_link_bestaetigen, 'bestaetigen', v_verein, v_teilnahme, v_fan,
@@ -210,7 +237,8 @@ begin
       case when not v_fan_neu and (p_vorname, p_nachname) is distinct from (v_fan_vorname, v_fan_nachname)
            then p_vorname end,
       case when not v_fan_neu and (p_vorname, p_nachname) is distinct from (v_fan_vorname, v_fan_nachname)
-           then p_nachname end
+           then p_nachname end,
+      v_email_neu
     )
     returning id into v_link;
   insert into public.link_token (pruefwert, zweck, verein_id, fan_id)
@@ -256,6 +284,7 @@ declare
   v_bestaetigt timestamptz;
   v_vorname text;
   v_nachname text;
+  v_email_neu text;
   v_fan_neu boolean;
 begin
   -- Link zuerst nur lesen, um Fan und Teilnahme zu finden.
@@ -282,8 +311,8 @@ begin
     for update;
 
   -- Zustand des Links erst unter der Sperre prüfen.
-  select l.ablauf, l.verbraucht_am, l.vorname_neu, l.nachname_neu
-    into v_ablauf, v_verbraucht, v_vorname, v_nachname
+  select l.ablauf, l.verbraucht_am, l.vorname_neu, l.nachname_neu, l.email_neu
+    into v_ablauf, v_verbraucht, v_vorname, v_nachname, v_email_neu
     from public.link_token l
     where l.id = v_link;
   if not found then
@@ -321,6 +350,14 @@ begin
     where t.id = v_teilnahme;
   if v_vorname is not null then
     update public.fan f set vorname = v_vorname, nachname = v_nachname where f.id = v_fan;
+  end if;
+  -- Die Adresse, an die dieser Link ging, ist mit dem Klick nachgewiesen. Sie wird zur Adresse
+  -- des Fans, solange er sonst keine bestätigte Teilnahme hat.
+  if v_email_neu is not null and not exists (
+    select 1 from public.teilnahme t
+    where t.fan_id = v_fan and t.id <> v_teilnahme and t.bestaetigt_am is not null
+  ) then
+    update public.fan f set email = v_email_neu where f.id = v_fan;
   end if;
 
   -- Alle offenen Bestätigungslinks der Teilnahme sind damit verbraucht. Bestätigt werden nur

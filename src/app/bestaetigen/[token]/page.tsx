@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { istBestaetigungslink } from "@/lib/anmeldung/bestaetigen";
-import { serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
+import { fanVorgaengeGesperrt, serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
 import { bestaetigenAktion } from "../aktionen";
 import { ERGEBNIS_TEXT } from "../texte";
 import { BestaetigenFormular } from "./formular";
@@ -10,6 +10,7 @@ import { BestaetigenFormular } from "./formular";
 
 async function Inhalt({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  if (fanVorgaengeGesperrt()) return <p>{ERGEBNIS_TEXT.gesperrt}</p>;
   const d = serverAbhaengigkeiten();
   if (!d) return <p>Die Datenbank ist noch nicht eingerichtet.</p>;
   if (!(await istBestaetigungslink(d, token))) return <p>{ERGEBNIS_TEXT.ungueltig}</p>;

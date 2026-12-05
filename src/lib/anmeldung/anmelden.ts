@@ -50,6 +50,7 @@ export type AnmeldeErgebnis =
 const NEUTRAL: AnmeldeErgebnis = { art: "angenommen", mail: null };
 const MAX_NAME = 100;
 
+const KENNUNG = /^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/;
 const STEUERZEICHEN = /[\u0000-\u001f\u007f]/;
 
 function name(wert: string): string | null {
@@ -76,6 +77,9 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
   if (felder.length > 0 || !vorname || !nachname || !normalisiert) {
     return { art: "eingabe_fehler", felder };
   }
+
+  // Form der Kennung wie in der Tabelle aktion_je_verein. Alles andere gibt es nicht.
+  if (!KENNUNG.test(e.kennung)) return { art: "nicht_offen" };
 
   const seite = await imVorgang(d.sql, async (tx) => {
     const [treffer] = await tx`select * from intern.aktionsseite(${e.kennung})`;
@@ -127,11 +131,16 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
       ) as ergebnis`;
     // Die Daten für die Mail werden bei jedem Ergebnis gelesen, damit alle neutralen Antworten
     // gleich lange dauern und niemand an der Antwortzeit eine fremde Teilnahme erkennt.
-    // An die Adresse aus dem Datensatz, nicht an die Eingabe: Bestätigt wird für ihn.
+    // Die Mail geht an die Adresse am neuen Link (abweichende Schreibweise bei einem noch
+    // unbestätigten Fan), sonst an die Adresse des Fans.
     const [daten] = await tx`
       select v.name as verein, s.name as sponsor, a.titel as aktion,
-             (select f.email from fan f
-              where f.verein_id = av.verein_id and f.email_normalisiert = ${normalisiert}) as an
+             coalesce(
+               (select l.email_neu from link_token l
+                where l.pruefwert = ${tokenPruefwert(d.schluessel, links.bestaetigen)}),
+               (select f.email from fan f
+                where f.verein_id = av.verein_id and f.email_normalisiert = ${normalisiert})
+             ) as an
       from aktion_je_verein av
       join verein v on v.id = av.verein_id
       join aktion a on a.id = av.aktion_id

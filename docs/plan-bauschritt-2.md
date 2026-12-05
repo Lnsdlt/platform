@@ -18,6 +18,7 @@ Mit **[H Nr.]** markierte Stellen beruhen auf einer Hypothese aus der Checkliste
   - Jeder Vorgang läuft in einer Transaktion, die mit `SET LOCAL ROLE` in die Rolle `fan_vorgang` wechselt. Die Rolle hat kein BYPASSRLS und ist nicht Eigentümerin der Tabellen. Ein Test prüft genau das.
   - Der Mandant wird je Transaktion gesetzt: `set_config('app.verein_id', …, true)`. Der Server liest ihn aus der AktionJeVerein der aufgerufenen Seite, nie aus einer Eingabe des Fans. Die Regeln lassen nur Zeilen dieses Vereins zu. Für jede Tabelle gibt es einen Test, dass Verein A nichts von Verein B liest oder schreibt.
   - Sechs Vorgänge greifen absichtlich über alle Vereine: das Auflösen der Kennung einer Aktionsseite, das Auflösen eines Link-Tokens (beide liefern nur Verein und Bezug, danach wird der Mandant gesetzt), die Doppelprüfung über den Prüfwert, Löschen bei allen Vereinen, die Auskunft und die Fristen-Funktion. Sie laufen nur über benannte SECURITY-DEFINER-Funktionen mit festem `search_path` und schmaler Rückgabe. Jede bekommt einen Test, dass sie keine Daten eines anderen Vereins herausgibt. Diese Funktionen und ihre Tests entstehen mit dem Abschnitt, der sie braucht (C bis E), nicht schon in B.
+  - **Abweichung seit C:** Auch das Anlegen von Anmeldungen und das Bestätigen laufen über solche Funktionen (`intern.anmelden`, `intern.bestaetigen`, `intern.rate_zaehlen`). Nur so lassen sich Sperren, Zeitraum und Doppelprüfung in einem Schritt sicher halten. `fan_vorgang` darf seitdem nur noch lesen. Beim Schreiben schützt deshalb der Filter nach Verein in der Funktion, nicht RLS. Jede Funktion hat Tests mit fremdem Verein.
   - Offene Punkte aus der Prüfung von B, mit Test im jeweiligen Abschnitt:
     - C: Bestätigung und erneute Anmeldung sperren die Teilnahmezeile (`for update`), damit nach der Bestätigung kein "erteilt" und kein Bestätigungslink mehr entsteht.
     - C: Die Bestätigung gilt nur für die Einwilligungen derselben Anmeldung (desselben Links), nicht für später von jemand anderem angehängte.
@@ -96,7 +97,8 @@ Der Code kennt keine Standardwerte. Eine Gesamtobergrenze je Aktion [H W6: 15.00
 - Eine Schnittstelle `MailVersand`. Lokal schreibt sie Mails als Dateien in einen ignorierten Ordner, in Tests in den Speicher. Brevo kommt, wenn das Konto da ist.
 - Absender ist der Verein (W2): Der Name lautet „Verein x Sponsor“, die Adresse ist eine Hometurf-Adresse, die erst mit Brevo festgelegt wird.
 - Keine Mail-Inhalte und Adressen in Logs (Regel 2). Einwilligungstexte und Mails entstehen ohne KI. Die Texte sind als ungeprüfte Entwürfe gekennzeichnet, bis der Anwalt sie freigibt.
-- Die Bestätigungsmail nennt, was der Klick bestätigt: die Teilnahme und, nur falls erteilt, Werbung und Verlosung. Grundlage sind die zum Link gespeicherten Einwilligungen. Ob das für den Double-Opt-in-Nachweis reicht, klärt der Anwalt.
+- Die Bestätigungsmail nennt, was der Klick bestätigt: die Teilnahme und, nur falls erteilt, Werbung und Verlosung. Grundlage sind die zum Link gespeicherten Einwilligungen. Ob das für den Double-Opt-in-Nachweis reicht, klärt der Anwalt. Die Mail nennt auch den eingegebenen Namen. Weil jeder eine fremde Adresse eingeben kann, ist das freier Text in einer Mail an Fremde, begrenzt nur durch die Ratenbegrenzung. Ob der Name in die Mail gehört, bewertet der Anwalt mit.
+- Bei einem noch unbestätigten Fan geht die Mail an die zuletzt eingegebene Schreibweise der Adresse, und erst der Klick macht sie zur Adresse des Fans. Bei einem bestätigten Fan geht sie an die bestätigte Adresse.
 
 ## 6. Schutz gegen erfundene Teilnahmen [P3]
 
@@ -106,7 +108,7 @@ Der Code kennt keine Standardwerte. Eine Gesamtobergrenze je Aktion [H W6: 15.00
   - eine Mindestzeit zum Ausfüllen und ein Höchstalter der Formularmarke, Werte in `betrieb_einstellung`. Die Marke ist an die Aktionsseite gebunden. Innerhalb des Höchstalters lässt sie sich mehrfach verwenden, das begrenzt nur die Ratenbegrenzung;
   - eine Ratenbegrenzung je Adresse und je IP in der Datenbank, nur als Prüfwert gespeichert und nach 24 Stunden gelöscht. Das schützt auch fremde Adressen vor Massen-Mails. IPv6 zählt je /64. Anfragen ohne erkennbare IP teilen sich einen Zähler;
   - Wegwerf-Adressen werden nur markiert, nicht abgewiesen, damit Hometurf sie in Schritt 4 prüfen kann [H G6]. Die Liste der Domains liegt als Datei im Repository, du pflegst sie über Pull Requests.
-  - Prüfmerkmale je Teilnahme für die Prüfung in Schritt 4 [P7]: Domain der Adresse, Wegwerf-Hinweis, grober IP-Prüfwert und Zeitpunkt. Gelöscht werden sie zur Prüffrist.
+  - Prüfmerkmale je Teilnahme für die Prüfung in Schritt 4 [P7]: Domain der Adresse, Wegwerf-Hinweis, grober IP-Prüfwert und Zeitpunkt. Gelöscht werden sie zur Prüffrist. Bei einer erneuten Anmeldung bleiben die Merkmale der ersten stehen. Ob sie für die Prüfung je Link gebraucht werden, entscheidet sich in Schritt 4.
 
 ## 7. Oberfläche [P4]
 
