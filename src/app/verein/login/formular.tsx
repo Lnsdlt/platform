@@ -31,6 +31,15 @@ export function EinloeseFormular({ aktion }: { aktion: Aktion }) {
     }
   }, [token]);
 
+  // Beim Verlassen der Seite vergessen, damit ein späterer Aufruf ohne Fragment den alten,
+  // schon verbrauchten Link nicht wieder anbietet.
+  useEffect(
+    () => () => {
+      gemerkt = "";
+    },
+    [],
+  );
+
   if (token === null) return <p>Einen Moment …</p>;
   if (token === "") return <p>Dieser Link ist unvollständig. Fordere einen neuen an.</p>;
   if (antwort?.art === "ungueltig" || antwort?.art === "gesperrt") {
