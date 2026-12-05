@@ -6,6 +6,8 @@ import type { Sql } from "postgres";
 
 /** Nachbau der Rolle postgres von Supabase: kein Superuser. Migrationen laufen lokal unter ihr. */
 export const MIGRATIONSROLLE = "nachbau_postgres";
+/** Unkritischer Beispielwert aus db/lokal/supabase-nachbau.sql, gilt nur für localhost. */
+export const MIGRATIONSPASSWORT = "nachbau_postgres";
 
 const NACHBAU_DATEI = fileURLToPath(
   new URL("../../../db/lokal/supabase-nachbau.sql", import.meta.url),

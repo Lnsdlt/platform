@@ -1,6 +1,10 @@
 import postgres, { type Sql } from "postgres";
 import { MIGRATIONEN_ORDNER, wendeMigrationenAn } from "@/lib/db/migrationen";
-import { MIGRATIONSROLLE, wendeSupabaseNachbauAn } from "@/lib/db/supabase-nachbau";
+import {
+  MIGRATIONSPASSWORT,
+  MIGRATIONSROLLE,
+  wendeSupabaseNachbauAn,
+} from "@/lib/db/supabase-nachbau";
 import { STANDARD_ADMIN_URL, testdatenbankName } from "@/lib/db/test-vorbereitung";
 import { leseLokalesZiel, type LokalesZiel } from "@/lib/db/ziel";
 import { leseUmgebung } from "@/lib/umgebung";
@@ -8,7 +12,10 @@ import { leseUmgebung } from "@/lib/umgebung";
 export interface Testdatenbank {
   name: string;
   ziel: LokalesZiel;
+  /** Verbindung als Superuser, für Aufbau und Nachsehen in Tests. */
   sql: Sql;
+  /** Verbindung als nachgebaute Supabase-Rolle postgres, wie die Supabase-CLI bei Migrationen. */
+  migrationsSql: Sql;
   entfernen(): Promise<void>;
 }
 
@@ -35,7 +42,15 @@ export async function erzeugeTestdatenbank(optionen: Optionen = {}): Promise<Tes
 
   const ziel: LokalesZiel = { ...admin, database: name };
   const sql = postgres({ ...ziel, max: 4, onnotice: () => {} });
+  const migrationsSql = postgres({
+    ...ziel,
+    user: MIGRATIONSROLLE,
+    password: MIGRATIONSPASSWORT,
+    max: 4,
+    onnotice: () => {},
+  });
   const entfernen = async () => {
+    await migrationsSql.end();
     await sql.end();
     await mitAdmin(admin, (a) => a.unsafe(`drop database if exists ${name} with (force)`));
   };
@@ -43,14 +58,14 @@ export async function erzeugeTestdatenbank(optionen: Optionen = {}): Promise<Tes
   try {
     await wendeSupabaseNachbauAn(sql);
     if (!optionen.ohneMigrationen) {
-      await wendeMigrationenAn(sql, MIGRATIONEN_ORDNER, { rolle: MIGRATIONSROLLE });
+      await wendeMigrationenAn(migrationsSql, MIGRATIONEN_ORDNER);
     }
   } catch (fehler) {
     await entfernen();
     throw fehler;
   }
 
-  return { name, ziel, sql, entfernen };
+  return { name, ziel, sql, migrationsSql, entfernen };
 }
 
 async function mitAdmin<T>(ziel: LokalesZiel, arbeit: (admin: Sql) => Promise<T>): Promise<T> {

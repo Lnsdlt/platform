@@ -42,28 +42,15 @@ export function leseMigrationen(ordner: string): Migration[] {
   return migrationen.sort((a, b) => a.version.localeCompare(b.version));
 }
 
-export interface MigrationsOptionen {
-  /** Rolle, unter der die Migrationen laufen, lokal die nachgebaute Supabase-Rolle postgres. */
-  rolle?: string;
-}
-
-const ROLLENNAME = /^[a-z_][a-z0-9_]*$/;
-
 /**
  * Wendet ausstehende Migrationen an, jede in einer eigenen Transaktion.
+ * Sie laufen als die Rolle der Verbindung, lokal die nachgebaute Supabase-Rolle postgres.
  * Vermerkt werden sie in derselben Tabelle wie bei der Supabase-CLI.
  * Schlägt eine fehl, wird sie vollständig zurückgerollt und es geht nicht weiter.
  * Gibt die Versionen der angewendeten Migrationen zurück.
  */
-export async function wendeMigrationenAn(
-  sql: Sql,
-  ordner: string,
-  optionen: MigrationsOptionen = {},
-): Promise<string[]> {
+export async function wendeMigrationenAn(sql: Sql, ordner: string): Promise<string[]> {
   const migrationen = leseMigrationen(ordner);
-  if (optionen.rolle !== undefined && !ROLLENNAME.test(optionen.rolle)) {
-    throw new Error("Ungültiger Rollenname für Migrationen.");
-  }
 
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext('hometurf_migrationen'))`;
@@ -88,16 +75,7 @@ export async function wendeMigrationenAn(
       if (vorhanden.length > 0) return false;
 
       try {
-        if (optionen.rolle) await tx.unsafe(`set local role ${optionen.rolle}`);
         await tx.unsafe(migration.sql);
-        if (optionen.rolle) {
-          // Eine Migration darf die Rolle nicht wechseln, sonst liefe der Rest als Superuser.
-          const [{ rolle }] = await tx`select current_user::text as rolle`;
-          if (rolle !== optionen.rolle) {
-            throw new Error(`Die Migration hat die Rolle gewechselt (${rolle}).`);
-          }
-          await tx.unsafe("reset role");
-        }
       } catch (fehler) {
         throw new Error(
           `Migration ${migration.version}_${migration.name} ist fehlgeschlagen: ` +

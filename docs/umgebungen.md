@@ -10,7 +10,25 @@ Die Umgebung steht in der Variable `APP_UMGEBUNG` (`lokal`, `test`, `produktion`
 
 ## Lokale Datenbank
 
-Lokal und in der Prüfkette läuft Postgres 17 ohne Supabase. Was Supabase von sich aus mitbringt (Rollen `anon`, `authenticated`, `service_role`, Schema `auth`, Voreinstellungen für Rechte), bildet `db/lokal/supabase-nachbau.sql` nach. Diese Datei läuft nie gegen Supabase. Weil `postgres` auf Supabase kein Superuser ist, laufen die Migrationen lokal unter der nachgebauten Rolle `nachbau_postgres` (ohne Superuser, mit CREATEROLE, CREATEDB und BYPASSRLS).
+Lokal und in der Prüfkette läuft Postgres 17 ohne Supabase. Was Supabase von sich aus mitbringt (Rollen `anon`, `authenticated`, `service_role`, Schema `auth`, Voreinstellungen für Rechte), bildet `db/lokal/supabase-nachbau.sql` nach. Diese Datei läuft nie gegen Supabase. Weil `postgres` auf Supabase kein Superuser ist, laufen die Migrationen lokal über eine eigene Verbindung als nachgebaute Rolle `nachbau_postgres`: kein Superuser, mit CREATEROLE, CREATEDB und BYPASSRLS, Mitglied von `anon`, `authenticated` und `service_role` und Eigentümerin der Datenbank. `pgcrypto` und `uuid-ossp` liegen wie auf Supabase im Schema `extensions`, das im Suchpfad steht.
+
+Meldet der Nachbau, die Rolle `nachbau_postgres` stamme aus einer älteren Fassung, die lokale Datenbank neu aufsetzen: `docker compose down -v`, dann `docker compose up -d` und `npm run db:vorbereiten`.
+
+### Regeln für Migrationen
+
+- Funktionen aus Erweiterungen immer mit Schema ansprechen, etwa `extensions.digest(...)`.
+- Rollen gelten für den ganzen Postgres-Server. Lokal teilen sich alle Testdatenbanken einen Server, auf Supabase hat jedes Projekt seinen eigenen. Rollen deshalb immer so anlegen:
+
+```sql
+do $$
+begin
+  create role beispiel_rolle nologin;
+exception when duplicate_object or unique_violation then null;
+end
+$$;
+```
+
+- Ändern sich die Eigenschaften einer Rolle, braucht es eine neue Migration mit `alter role`. Lokal hilft danach `docker compose down -v`.
 
 | Pfad | Inhalt |
 |---|---|

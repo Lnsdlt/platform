@@ -3,7 +3,11 @@
 // Läuft direkt mit Node (Typen werden entfernt), deshalb relative Importe mit Endung.
 import postgres from "postgres";
 import { MIGRATIONEN_ORDNER, wendeMigrationenAn } from "../src/lib/db/migrationen.ts";
-import { MIGRATIONSROLLE, wendeSupabaseNachbauAn } from "../src/lib/db/supabase-nachbau.ts";
+import {
+  MIGRATIONSPASSWORT,
+  MIGRATIONSROLLE,
+  wendeSupabaseNachbauAn,
+} from "../src/lib/db/supabase-nachbau.ts";
 import { leseLokalesZiel } from "../src/lib/db/ziel.ts";
 import { leseUmgebung } from "../src/lib/umgebung.ts";
 
@@ -31,14 +35,26 @@ try {
 const sql = postgres({ ...ziel, database: DATENBANK, max: 1, onnotice: () => {} });
 try {
   await wendeSupabaseNachbauAn(sql);
-  const angewendet = await wendeMigrationenAn(sql, MIGRATIONEN_ORDNER, {
-    rolle: MIGRATIONSROLLE,
-  });
+} finally {
+  await sql.end();
+}
+
+// Migrationen laufen wie bei der Supabase-CLI als Rolle postgres, hier nachgebaut.
+const migrationsSql = postgres({
+  ...ziel,
+  database: DATENBANK,
+  user: MIGRATIONSROLLE,
+  password: MIGRATIONSPASSWORT,
+  max: 1,
+  onnotice: () => {},
+});
+try {
+  const angewendet = await wendeMigrationenAn(migrationsSql, MIGRATIONEN_ORDNER);
   console.log(
     angewendet.length === 0
       ? "Keine ausstehenden Migrationen."
       : `Angewendet: ${angewendet.join(", ")}`,
   );
 } finally {
-  await sql.end();
+  await migrationsSql.end();
 }

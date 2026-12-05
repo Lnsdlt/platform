@@ -19,27 +19,52 @@ begin
     create role service_role nologin noinherit bypassrls;
   exception when duplicate_object or unique_violation then null;
   end;
-  -- Auf Supabase ist postgres kein Superuser. Diese Rolle bildet es nach,
-  -- die Migrationen laufen lokal und in der Prüfkette unter ihr.
+  -- Auf Supabase ist postgres kein Superuser. Diese Rolle bildet es nach. Die Migrationen
+  -- laufen lokal und in der Prüfkette über eine eigene Verbindung als diese Rolle.
+  -- Das Passwort ist ein unkritischer Beispielwert und gilt nur für localhost.
   begin
-    create role nachbau_postgres nologin nosuperuser createrole createdb bypassrls;
+    create role nachbau_postgres login password 'nachbau_postgres'
+      nosuperuser createrole createdb bypassrls;
+  exception when duplicate_object or unique_violation then null;
+  end;
+  -- Rollen gelten für den ganzen Server und überdauern einzelne Datenbanken. Eine Rolle
+  -- aus einer älteren Fassung dieser Datei würde stillschweigend weiterverwendet.
+  if not exists (
+    select 1 from pg_roles where rolname = 'nachbau_postgres'
+      and rolcanlogin and not rolsuper and rolcreaterole and rolcreatedb and rolbypassrls
+  ) then
+    raise exception 'Die Rolle nachbau_postgres stammt aus einer älteren Fassung des Nachbaus.'
+      using hint = 'Lokale Datenbank neu aufsetzen: docker compose down -v, danach docker compose up -d.';
+  end if;
+  -- Wie postgres auf Supabase: Mitglied der API-Rollen.
+  begin
+    grant anon, authenticated, service_role to nachbau_postgres;
   exception when duplicate_object or unique_violation then null;
   end;
 end
 $$;
 
-grant usage, create on schema public to nachbau_postgres;
--- Wie postgres auf Supabase: eigene Schemas anlegen und Erweiterungen einrichten.
+-- Wie auf Supabase gehört die Datenbank der Rolle postgres, damit auch das Schema public.
 do $$
 begin
-  execute format('grant create on database %I to nachbau_postgres', current_database());
+  execute format('alter database %I owner to nachbau_postgres', current_database());
 end
 $$;
 
--- Supabase legt Erweiterungen im Schema extensions an.
-create schema if not exists extensions;
-grant usage, create on schema extensions to nachbau_postgres;
+-- Supabase stellt pgcrypto und uuid-ossp im Schema extensions bereit und nimmt es in den Suchpfad.
+-- Funktionen aus Erweiterungen in Migrationen immer mit extensions. ansprechen.
+create schema if not exists extensions authorization nachbau_postgres;
 grant usage on schema extensions to anon, authenticated, service_role;
+create extension if not exists pgcrypto schema extensions;
+create extension if not exists "uuid-ossp" schema extensions;
+do $$
+begin
+  execute format(
+    'alter database %I set search_path = "$user", public, extensions',
+    current_database()
+  );
+end
+$$;
 
 -- Voreinstellung von Supabase: Die API-Rollen bekommen Rechte an allem Neuen in public.
 -- Die Migrationen müssen das für jede Tabelle und Funktion ausdrücklich abfangen.
