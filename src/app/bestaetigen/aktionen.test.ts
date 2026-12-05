@@ -19,7 +19,7 @@ describe("Server Action Bestätigen bei fehlerhafter Einstellung", () => {
     vi.stubEnv("APP_BASIS_URL", "http://localhost:3000");
     vi.stubEnv("MAIL_VERSAND", "speicher");
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await bestaetigenAktion("A".repeat(43))).toBe("fehler");
+    expect(await bestaetigenAktion("A".repeat(43))).toEqual({ ergebnis: "fehler", danach: null });
     const geschrieben = JSON.stringify(log.mock.calls);
     expect(geschrieben).toContain("PRUEFWERT_SCHLUESSEL");
     expect(geschrieben).not.toContain(beispiel);

@@ -53,7 +53,7 @@ Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie dan
 - Werte aus `.env.example` nach `.env.local` übernehmen. Die Schlüssel dort sind unkritische Beispielwerte nur für lokal.
 - `npm run db:vorbereiten`, danach `npm run dev`.
 - Mails landen mit `MAIL_VERSAND=datei` als Dateien im Ordner `.mails/`, der nicht ins Repository kommt.
-- Die Anwendung schreibt nur über die Funktionen `intern.anmelden`, `intern.bestaetigen` und `intern.rate_zaehlen` (SECURITY DEFINER). Sie setzen voraus, dass die Eigentümerin der Migrationen BYPASSRLS hat (lokal `nachbau_postgres`, auf Supabase `postgres`). Die Migration bricht ab, wenn das nicht so ist. Beim Einrichten von Supabase trotzdem prüfen: `select rolbypassrls from pg_roles where rolname = 'postgres'`.
+- Die Anwendung schreibt nur über die Funktionen `intern.anmelden`, `intern.bestaetigen` und `intern.rate_zaehlen` (SECURITY DEFINER). Den Geldzähler liest sie nur über `intern.geldzaehler`, das eine Zahl zurückgibt. Sie setzen voraus, dass die Eigentümerin der Migrationen BYPASSRLS hat (lokal `nachbau_postgres`, auf Supabase `postgres`). Die Migration bricht ab, wenn das nicht so ist. Beim Einrichten von Supabase trotzdem prüfen: `select rolbypassrls from pg_roles where rolname = 'postgres'`.
 - In Produktion nimmt die Anwendung bis zur Abnahme keine Anmeldung und keine Bestätigung an (`src/lib/anmeldung/sperre.ts`). Aufheben kann das nur der Inhaber mit einer Änderung im Code. Auf Vercel gilt `VERCEL_ENV=production` immer als Produktion, auch wenn `APP_UMGEBUNG` fehlt.
 
 - Unerwartete Fehler in Seiten, Server Actions (auch fehlende Einstellungen) und beim Mailversand nach der Antwort werden abgefangen. Im Entwicklungsmodus schreibt Next.js die Argumente von Server Actions nicht ins Terminal (`logging.serverFunctions: false`).
@@ -69,6 +69,8 @@ Bekannte Grenzen bis zum Einrichten von Vercel und Brevo:
 - Das Zeitfenster der Ratenbegrenzung ist fest. An der Grenze zweier Fenster sind bis zu doppelt so viele Anfragen möglich.
 - Die Migration von Abschnitt C setzt das Höchstalter der Formularmarke in schon vorhandenen Betriebseinstellungen auf 60 Minuten. Auf Supabase setzt der Inhaber den Wert bewusst.
 - Das Token eines Links steht im Pfad (`/bestaetigen/<token>`). Hosting-Anbieter wie Vercel schreiben Pfade vermutlich in ihre Zugriffsprotokolle. Personendaten sind das nicht, das Token aber im Klartext außerhalb der Mail. Vor echten Daten prüfen, ob es in ein Fragment (`#…`) wandern soll.
+- Die Formularmarke gilt höchstens so lange wie in `betrieb_einstellung` eingestellt (60 Minuten) und frühestens nach der Mindestzeit. Wer die Seite länger offen lässt oder schneller absendet, etwa per Autofill, bekommt die neutrale Antwort, aber keine Mail. Vor echten Daten entscheiden, ob die Seite die Marke erneuert oder einen Hinweis zeigt.
+- Eine unbekannte Kennung zeigt auf `/aktion/<kennung>` die Seite „nicht gefunden“, aber mit Status 200 und nur mit JavaScript: Die Seite wird gestreamt, bevor die Kennung geprüft ist. Ohne JavaScript bleibt der Ladehinweis stehen, das gilt für jede Aktionsseite: Ihr Inhalt samt Formular wird gestreamt und braucht JavaScript. Ob das so bleiben darf, entscheidest du. Suchmaschinen sind für die ganze Anwendung ausgeschlossen (`robots: noindex`).
 - Die IP für Ratenbegrenzung und Prüfmerkmale kommt aus `x-forwarded-for`. Das ist nur hinter Vercel vertrauenswürdig, weil Vercel den Kopf setzt. Lokal kann jeder ihn fälschen.
 
 | Variable | Zweck |

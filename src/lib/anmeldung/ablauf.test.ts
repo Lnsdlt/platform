@@ -15,7 +15,9 @@ import type { Schluessel } from "@/lib/sicherheit/schluessel";
 import type { Umgebung } from "@/lib/umgebung";
 import { anmelden, type AnmeldeEingabe, type Abhaengigkeiten } from "./anmelden";
 import { antwortFuerFormular } from "./antwort";
-import { bestaetigeTeilnahme, istBestaetigungslink } from "./bestaetigen";
+import { ladeAktionsseite } from "@/lib/aktion/aktionsseite";
+import { standNachBestaetigung } from "@/lib/aktion/nach-bestaetigung";
+import { bestaetige, bestaetigeTeilnahme, istBestaetigungslink } from "./bestaetigen";
 
 // Ablauf der Anmeldung in der Anwendung, gegen eine echte Testdatenbank.
 const S: Schluessel = {
@@ -220,6 +222,12 @@ describe("anmelden", () => {
     expect(gut.art === "angenommen" && gut.mail !== null).toBe(true);
   });
 
+  it("meldet fehlende Werbe-Einwilligung und Altersbestätigung in einer Antwort", async () => {
+    const s = await seite({ werbeEinwilligung: "pflicht", mindestalter: 16 });
+    const r = await anmelden(abh(), eingabe(s.kennung, { werbung: false, alter: false }));
+    expect(r).toEqual({ art: "eingabe_fehler", felder: ["werbung", "alter"] });
+  });
+
   it("weist Steuerzeichen in Namen ab, statt an der Datenbank zu scheitern", async () => {
     const s = await seite();
     expect(await anmelden(abh(), eingabe(s.kennung, { vorname: "Er\u0000ika", nachname: "Bei\nspiel" }))).toEqual({
@@ -370,5 +378,74 @@ describe("bestaetigeTeilnahme", () => {
     const [{ n }] = await db.sql`
       select count(*)::int as n from teilnahme where aktion_je_verein_id = ${a.av} and bestaetigt_am is not null`;
     expect(n).toBe(0);
+  });
+});
+
+describe("nach dem Bestätigen (Plan 4.4)", () => {
+  it("nennt die Kennung der Aktionsseite, und der Geldzähler steigt genau einmal", async () => {
+    const s = await seite();
+    const vorher = await ladeAktionsseite(abh(), s.kennung);
+    if (vorher.art !== "laeuft") throw new Error("Aktion läuft nicht");
+    const r = await anmelden(abh(), eingabe(s.kennung));
+    if (r.art !== "angenommen" || !r.mail) throw new Error("Mail fehlt");
+    const token = tokenAus(r.mail.text, "bestaetigen");
+    expect(await bestaetige(abh(), token)).toEqual({ ergebnis: "bestaetigt", kennung: s.kennung });
+    // Ein zweiter Klick nennt dieselbe Kennung und zählt nicht noch einmal (Regel 11).
+    expect(await bestaetige(abh(), token)).toEqual({ ergebnis: "bestaetigt", kennung: s.kennung });
+    const nachher = await ladeAktionsseite(abh(), s.kennung);
+    if (nachher.art !== "laeuft") throw new Error("Aktion läuft nicht");
+    expect(nachher.stand.teilnahmen).toBe(vorher.stand.teilnahmen + 1);
+    expect(nachher.stand.erreichtCent).toBe(vorher.stand.erreichtCent + 300);
+  });
+
+  it("nennt auch bei schon dabei die Kennung der Seite, deren Link geklickt wurde", async () => {
+    const a = await seite();
+    const b = await seite({}, a.aktion);
+    const adresse = `fan-${++nummer}@beispiel.invalid`;
+    const beiA = await anmelden(abh(), eingabe(a.kennung, { email: adresse }));
+    const beiB = await anmelden(abh(), eingabe(b.kennung, { email: adresse }));
+    if (beiA.art !== "angenommen" || !beiA.mail || beiB.art !== "angenommen" || !beiB.mail) {
+      throw new Error("Mail fehlt");
+    }
+    expect((await bestaetige(abh(), tokenAus(beiA.mail.text, "bestaetigen"))).kennung).toBe(a.kennung);
+    expect(await bestaetige(abh(), tokenAus(beiB.mail.text, "bestaetigen"))).toEqual({
+      ergebnis: "schon_dabei",
+      kennung: b.kennung,
+    });
+  });
+
+  it("zeigt bei bestätigt und schon dabei Antworten gleicher Form, nur mit Kopf und Zahlen", async () => {
+    const a = await seite();
+    const b = await seite({}, a.aktion);
+    const adresse = `fan-${++nummer}@beispiel.invalid`;
+    const beiA = await anmelden(abh(), eingabe(a.kennung, { email: adresse }));
+    const beiB = await anmelden(abh(), eingabe(b.kennung, { email: adresse }));
+    if (beiA.art !== "angenommen" || !beiA.mail || beiB.art !== "angenommen" || !beiB.mail) {
+      throw new Error("Mail fehlt");
+    }
+    const ersteKennung = (await bestaetige(abh(), tokenAus(beiA.mail.text, "bestaetigen"))).kennung;
+    const zweiteKennung = (await bestaetige(abh(), tokenAus(beiB.mail.text, "bestaetigen"))).kennung;
+    const erste = await standNachBestaetigung(abh(), ersteKennung!);
+    const zweite = await standNachBestaetigung(abh(), zweiteKennung!);
+    if (!erste || !zweite) throw new Error("Stand fehlt");
+    const form = (x: object): unknown =>
+      Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v && typeof v === "object" && !(v instanceof Date) ? form(v) : typeof v]));
+    expect(form(erste)).toEqual(form(zweite));
+    expect(Object.keys(erste).sort()).toEqual(["kennung", "kopf", "offen", "stand", "zaehltNochBis"]);
+    expect(Object.keys(erste.kopf).sort()).toEqual(["sponsor", "titel", "verein"]);
+    expect(erste).toMatchObject({ kennung: a.kennung, offen: true, zaehltNochBis: null, stand: { teilnahmen: 1 } });
+    expect(zweite).toMatchObject({ kennung: b.kennung, offen: true, zaehltNochBis: null, stand: { teilnahmen: 0 } });
+    expect(JSON.stringify([erste, zweite])).not.toContain(adresse);
+  });
+
+  it("nennt in der Nachfrist das Ende der Nachfrist", async () => {
+    const ende = new Date(Date.now() - 3600_000);
+    const s = await seite({ beginn: new Date(ende.getTime() - 10 * 86400_000), ende });
+    const danach = await standNachBestaetigung(abh(), s.kennung);
+    expect(danach).toMatchObject({ offen: false, zaehltNochBis: new Date(ende.getTime() + 48 * 3600_000) });
+  });
+
+  it("nennt keine Kennung bei einem ungültigen Link", async () => {
+    expect(await bestaetige(abh(), "A".repeat(43))).toEqual({ ergebnis: "ungueltig", kennung: null });
   });
 });

@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { anmelden } from "@/lib/anmeldung/anmelden";
+import { FELD, JA } from "@/lib/anmeldung/felder";
 import { antwortFuerFormular, type FormularAntwort } from "@/lib/anmeldung/antwort";
 import { fanVorgaengeGesperrt, serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
@@ -36,13 +37,13 @@ export async function anmeldenAktion(
     if (!d) return { art: "nicht_offen" };
     ergebnis = await anmelden(d, {
       kennung,
-      vorname: text(formData, "vorname"),
-      nachname: text(formData, "nachname"),
-      email: text(formData, "email"),
-      werbung: formData.get("werbung") === "ja",
-      alter: formData.get("alter") === "ja",
-      falle: text(formData, "webseite"),
-      marke: text(formData, "marke"),
+      vorname: text(formData, FELD.vorname),
+      nachname: text(formData, FELD.nachname),
+      email: text(formData, FELD.email),
+      werbung: formData.get(FELD.werbung) === JA,
+      alter: formData.get(FELD.alter) === JA,
+      falle: text(formData, FELD.falle),
+      marke: text(formData, FELD.marke),
       ip: await ipDerAnfrage(),
     });
   } catch (fehler) {

@@ -1,19 +1,38 @@
 "use server";
 
-import { bestaetigeTeilnahme, type BestaetigungsErgebnis } from "@/lib/anmeldung/bestaetigen";
+import { standNachBestaetigung, type StandDanach } from "@/lib/aktion/nach-bestaetigung";
+import { bestaetige, type BestaetigungsErgebnis } from "@/lib/anmeldung/bestaetigen";
 import { fanVorgaengeGesperrt, serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { fuerBrowser } from "./texte";
 
-/** Bestätigt per Knopf (POST) [P1]. Das Token prüft bestaetigeTeilnahme erneut. */
-export async function bestaetigenAktion(token: string): Promise<BestaetigungsErgebnis> {
-  if (fanVorgaengeGesperrt()) return "gesperrt";
+export interface BestaetigungsAntwort {
+  ergebnis: BestaetigungsErgebnis;
+  /** Neuer Stand des Vereins für die Seite danach (Plan 4.4), sonst null. */
+  danach: StandDanach | null;
+}
+
+/** Bestätigt per Knopf (POST) [P1]. Das Token prüft bestaetige erneut. */
+export async function bestaetigenAktion(token: string): Promise<BestaetigungsAntwort> {
+  if (fanVorgaengeGesperrt()) return { ergebnis: "gesperrt", danach: null };
+  let d;
+  let b;
   try {
-    const d = serverAbhaengigkeiten();
-    if (!d) return "ungueltig";
-    return fuerBrowser(await bestaetigeTeilnahme(d, token));
+    d = serverAbhaengigkeiten();
+    if (!d) return { ergebnis: "ungueltig", danach: null };
+    b = await bestaetige(d, token);
   } catch (fehler) {
     protokolliereFehler("bestaetigen", fehler);
-    return "fehler";
+    return { ergebnis: "fehler", danach: null };
+  }
+  const ergebnis = fuerBrowser(b.ergebnis);
+  if (!b.kennung) return { ergebnis, danach: null };
+  // Bei "bestätigt" und "schon dabei" gleich: der Stand des Vereins, dessen Link geklickt wurde.
+  try {
+    return { ergebnis, danach: await standNachBestaetigung(d, b.kennung) };
+  } catch (fehler) {
+    // Die Bestätigung ist schon gespeichert. Nur der Stand fehlt dann auf der Seite.
+    protokolliereFehler("stand_nach_bestaetigen", fehler);
+    return { ergebnis, danach: null };
   }
 }
