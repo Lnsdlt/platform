@@ -94,6 +94,18 @@ describe("wendeMigrationenAn", () => {
     expect(zeile).toEqual({ rolle: MIGRATIONSROLLE, superuser: false });
   });
 
+  it("bricht ab, wenn eine Migration aus der vorgegebenen Rolle aussteigt", async () => {
+    const o = ordnerMit({
+      "20261205090000_aussteigen.sql": "reset role; create table als_superuser (wert int);",
+    });
+    ordner.push(o);
+    await expect(wendeMigrationenAn(db.sql, o, { rolle: MIGRATIONSROLLE })).rejects.toThrow(
+      /Rolle/,
+    );
+    const [{ t }] = await db.sql`select to_regclass('public.als_superuser') as t`;
+    expect(t).toBeNull();
+  });
+
   it("wendet bei gleichzeitigen Läufen jede Migration genau einmal an", async () => {
     const o = ordnerMit({
       "20261205090000_a.sql": "create table a (wert int);",

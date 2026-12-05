@@ -50,6 +50,20 @@ describe("Supabase-Nachbau", () => {
     await db.sql`drop table voreinstellung_beispiel`;
   });
 
+  it("lässt die nachgebaute Rolle postgres tun, was Supabase ihr erlaubt", async () => {
+    await db.sql.begin(async (tx) => {
+      await tx.unsafe(`set local role ${MIGRATIONSROLLE}`);
+      await tx`create schema eigenes_schema`;
+      await tx`create extension if not exists pgcrypto schema extensions`;
+      await tx`create table mit_regel (eigentuemer uuid)`;
+      await tx`alter table mit_regel enable row level security`;
+      await tx`create policy eigene on mit_regel using (eigentuemer = auth.uid())`;
+    });
+    const [{ anzahl }] = await db.sql`
+      select count(*)::int as anzahl from pg_policies where tablename = 'mit_regel'`;
+    expect(anzahl).toBe(1);
+  });
+
   it("liest auth.uid() und auth.jwt() aus request.jwt.claims", async () => {
     const ergebnis = await db.sql.begin(async (tx) => {
       await tx`select set_config('request.jwt.claims', ${JSON.stringify({
