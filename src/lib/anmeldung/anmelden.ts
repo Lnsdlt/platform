@@ -6,6 +6,7 @@ import {
   ipPruefwert,
   neuesToken,
   pruefeFormularMarke,
+  ratenIp,
   ratenPruefwert,
   tokenPruefwert,
 } from "@/lib/sicherheit/pruefwerte";
@@ -32,7 +33,7 @@ export interface AnmeldeEingabe {
   alter: boolean;
   /** Verstecktes Feld. Menschen lassen es leer [P3]. */
   falle: string;
-  /** Formularmarke mit Zeitpunkt des Aufrufs [P3]. */
+  /** Formularmarke mit Zeitpunkt des Aufrufs und Kennung der Seite [P3]. */
   marke: string;
   ip: string | null;
 }
@@ -76,22 +77,26 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
 
   const seite = await imVorgang(d.sql, async (tx) => {
     const [treffer] = await tx`select * from intern.aktionsseite(${e.kennung})`;
-    const [{ sekunden }] = await tx`select intern.mindestzeit_sekunden() as sekunden`;
-    return { treffer, sekunden: sekunden as number | null };
+    const [zeiten] = await tx`select * from intern.formular_zeiten()`;
+    return { treffer, zeiten };
   });
   if (!seite.treffer) return { art: "nicht_offen" };
 
-  // Gegen Bots: Falle und Mindestzeit. Ohne Betriebseinstellung wird nichts angenommen.
-  if (e.falle !== "" || seite.sekunden === null) return NEUTRAL;
-  if (!pruefeFormularMarke(d.schluessel, e.marke, seite.sekunden, new Date())) return NEUTRAL;
+  // Gegen Bots: Falle, Mindestzeit und Höchstalter der Marke. Ohne Betriebseinstellung wird
+  // nichts angenommen.
+  if (e.falle !== "" || !seite.zeiten) return NEUTRAL;
+  const zeiten = {
+    mindestSekunden: seite.zeiten.mindest_sekunden as number,
+    hoechstalterMinuten: seite.zeiten.hoechstalter_minuten as number,
+  };
+  if (!pruefeFormularMarke(d.schluessel, e.marke, e.kennung, zeiten, new Date())) return NEUTRAL;
 
-  // Ratenbegrenzung je IP und je Adresse, nur über Prüfwerte [P10].
+  // Ratenbegrenzung je IP und je Adresse, nur über Prüfwerte [P10]. Anfragen ohne erkennbare
+  // IP teilen sich einen Zähler, damit eine fehlende IP die Grenze nicht aufhebt.
   const erlaubt = await imVorgang(d.sql, async (tx) => {
-    if (e.ip !== null) {
-      const ip = ratenPruefwert(d.schluessel, "ip", e.ip);
-      const [{ ok }] = await tx`select intern.rate_zaehlen('ip', ${ip}) as ok`;
-      if (!ok) return false;
-    }
+    const ip = ratenPruefwert(d.schluessel, "ip", ratenIp(e.ip));
+    const [{ ok: ipOk }] = await tx`select intern.rate_zaehlen('ip', ${ip}) as ok`;
+    if (!ipOk) return false;
     const wert = ratenPruefwert(d.schluessel, "adresse", normalisiert);
     const [{ ok }] = await tx`select intern.rate_zaehlen('adresse', ${wert}) as ok`;
     return ok as boolean;
@@ -121,7 +126,23 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
       join aktion a on a.id = av.aktion_id
       join sponsor s on s.id = a.sponsor_id
       where av.id = ${seite.treffer.aktion_je_verein_id}`;
-    return { art: art as string, daten };
+    // Die Mail nennt genau die Einwilligungen, die zu diesem Bestätigungslink gespeichert sind.
+    const arten = await tx`
+      select distinct t.art
+      from einwilligung_ereignis e
+      join link_token l on l.id = e.link_token_id
+      join einwilligungstext t on t.id = e.einwilligungstext_id
+      where l.pruefwert = ${tokenPruefwert(d.schluessel, links.bestaetigen)} and e.art = 'erteilt'`;
+    const erteilt = new Set(arten.map((z) => z.art as string));
+    return {
+      art: art as string,
+      daten: {
+        verein: daten.verein as string,
+        sponsor: daten.sponsor as string,
+        aktion: daten.aktion as string,
+        einwilligungen: { werbung: erteilt.has("werbung"), verlosung: erteilt.has("verlosung") },
+      },
+    };
   });
 
   switch (ergebnis.art) {
@@ -135,6 +156,7 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
           aktion: ergebnis.daten!.aktion,
           basisUrl: d.basisUrl,
           links,
+          einwilligungen: ergebnis.daten!.einwilligungen,
         }),
       };
     case "still":

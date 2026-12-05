@@ -96,14 +96,15 @@ Der Code kennt keine Standardwerte. Eine Gesamtobergrenze je Aktion [H W6: 15.00
 - Eine Schnittstelle `MailVersand`. Lokal schreibt sie Mails als Dateien in einen ignorierten Ordner, in Tests in den Speicher. Brevo kommt, wenn das Konto da ist.
 - Absender ist der Verein (W2): Der Name lautet „Verein x Sponsor“, die Adresse ist eine Hometurf-Adresse, die erst mit Brevo festgelegt wird.
 - Keine Mail-Inhalte und Adressen in Logs (Regel 2). Einwilligungstexte und Mails entstehen ohne KI. Die Texte sind als ungeprüfte Entwürfe gekennzeichnet, bis der Anwalt sie freigibt.
+- Die Bestätigungsmail nennt, was der Klick bestätigt: die Teilnahme und, nur falls erteilt, Werbung und Verlosung. Grundlage sind die zum Link gespeicherten Einwilligungen. Ob das für den Double-Opt-in-Nachweis reicht, klärt der Anwalt.
 
 ## 6. Schutz gegen erfundene Teilnahmen [P3]
 
 - Fest: Double-Opt-in, eine bestätigte Teilnahme je Adresse und Aktion über den Prüfwert, Obergrenze je Verein, Zeitraum serverseitig geprüft.
 - Vorschlag:
   - ein verstecktes Feld gegen Bots;
-  - eine Mindestzeit zum Ausfüllen, Wert in `betrieb_einstellung`;
-  - eine Ratenbegrenzung je Adresse und je IP in der Datenbank, nur als Prüfwert gespeichert und nach 24 Stunden gelöscht. Das schützt auch fremde Adressen vor Massen-Mails;
+  - eine Mindestzeit zum Ausfüllen und ein Höchstalter der Formularmarke, Werte in `betrieb_einstellung`. Die Marke ist an die Aktionsseite gebunden. Innerhalb des Höchstalters lässt sie sich mehrfach verwenden, das begrenzt nur die Ratenbegrenzung;
+  - eine Ratenbegrenzung je Adresse und je IP in der Datenbank, nur als Prüfwert gespeichert und nach 24 Stunden gelöscht. Das schützt auch fremde Adressen vor Massen-Mails. IPv6 zählt je /64. Anfragen ohne erkennbare IP teilen sich einen Zähler;
   - Wegwerf-Adressen werden nur markiert, nicht abgewiesen, damit Hometurf sie in Schritt 4 prüfen kann [H G6]. Die Liste der Domains liegt als Datei im Repository, du pflegst sie über Pull Requests.
   - Prüfmerkmale je Teilnahme für die Prüfung in Schritt 4 [P7]: Domain der Adresse, Wegwerf-Hinweis, grober IP-Prüfwert und Zeitpunkt. Gelöscht werden sie zur Prüffrist.
 

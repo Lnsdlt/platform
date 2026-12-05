@@ -241,13 +241,15 @@ describe("Aktion und Einstellungen", () => {
   it("hat genau eine Zeile Betriebseinstellung", async () => {
     await db.sql`
       insert into betrieb_einstellung (raten_mails_je_adresse, raten_anmeldungen_je_ip,
-        raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden)
-      values (3, 20, 60, 24, 3)`;
+        raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden,
+        formular_hoechstalter_minuten)
+      values (3, 20, 60, 24, 3, 60)`;
     await expect(
       db.sql`
         insert into betrieb_einstellung (id, raten_mails_je_adresse, raten_anmeldungen_je_ip,
-          raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden)
-        values (false, 3, 20, 60, 24, 3)`,
+          raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden,
+          formular_hoechstalter_minuten)
+        values (false, 3, 20, 60, 24, 3, 60)`,
     ).rejects.toThrow(/check constraint/);
   });
 });

@@ -236,10 +236,10 @@ describe("Anmelden", () => {
       select vorname_neu, nachname_neu from link_token
       where teilnahme_id = ${t.id} and zweck = 'bestaetigen' order by erstellt_am, id`;
     expect(links).toHaveLength(2);
-    const [{ v, n }] = await db.sql`
+    const [{ v, n: nn }] = await db.sql`
       select vorname_neu as v, nachname_neu as n from link_token
       where pruefwert = ${zweite.links.bestaetigen}`;
-    expect({ v, n }).toEqual({ v: "Eri", n: "Muster" });
+    expect({ v, n: nn }).toEqual({ v: "Eri", n: "Muster" });
     const [{ v1 }] = await db.sql`
       select vorname_neu as v1 from link_token where pruefwert = ${erste.links.bestaetigen}`;
     expect(v1).toBeNull();

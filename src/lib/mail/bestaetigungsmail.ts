@@ -7,6 +7,13 @@ export interface BestaetigungsmailDaten {
   aktion: string;
   basisUrl: string;
   links: { bestaetigen: string; abmelden: string; loeschen: string };
+  /** Was mit dieser Anmeldung zusätzlich zur Teilnahme erteilt wurde. */
+  einwilligungen: { werbung: boolean; verlosung: boolean };
+}
+
+/** Eine Zeile ohne Steuerzeichen, damit Namen keine Kopfzeilen der Mail einschleusen. */
+function einzeilig(wert: string): string {
+  return wert.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
 }
 
 /** Prüft APP_BASIS_URL: nur http(s), nur Herkunft ohne Pfad. */
@@ -29,24 +36,32 @@ export function pruefeBasisUrl(basisUrl: string): string {
  */
 export function baueBestaetigungsmail(d: BestaetigungsmailDaten): Mail {
   const basis = pruefeBasisUrl(d.basisUrl);
+  const verein = einzeilig(d.verein);
+  const sponsor = einzeilig(d.sponsor);
+  const punkte = [
+    `die Teilnahme an der Aktion für ${verein}`,
+    ...(d.einwilligungen.werbung ? [`deine Einwilligung in Werbung von ${verein}`] : []),
+    ...(d.einwilligungen.verlosung ? ["deine Teilnahme an der Verlosung"] : []),
+  ];
   const text = [
     "ENTWURF, nicht rechtsgeprüft.",
     "",
     "Hallo,",
     "",
-    `du hast dich bei der Aktion "${d.aktion}" für ${d.verein} angemeldet.`,
-    "Bitte bestätige deine Teilnahme über diesen Link:",
+    `du hast dich bei der Aktion "${d.aktion}" für ${verein} angemeldet.`,
+    "Mit dem Klick auf diesen Link bestätigst du:",
+    ...punkte.map((p) => `- ${p}`),
     `${basis}/bestaetigen/${d.links.bestaetigen}`,
     "",
     "Wenn du dich nicht angemeldet hast, musst du nichts tun. Ohne Bestätigung zählt nichts.",
     "",
-    `Keine Mails mehr von ${d.verein}: ${basis}/abmelden/${d.links.abmelden}`,
+    `Keine Mails mehr von ${verein}: ${basis}/abmelden/${d.links.abmelden}`,
     `Deine Daten löschen: ${basis}/loeschen/${d.links.loeschen}`,
   ].join("\n");
   return {
     an: d.an,
-    absenderName: `${d.verein} x ${d.sponsor}`,
-    betreff: `Bitte bestätige deine Teilnahme für ${d.verein}`,
+    absenderName: `${verein} x ${sponsor}`,
+    betreff: `Bitte bestätige deine Teilnahme für ${verein}`,
     text,
   };
 }

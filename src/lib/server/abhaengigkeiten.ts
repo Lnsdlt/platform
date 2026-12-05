@@ -3,7 +3,7 @@ import type { Abhaengigkeiten } from "@/lib/anmeldung/anmelden";
 import { pruefeBasisUrl } from "@/lib/mail/bestaetigungsmail";
 import { mailVersandFuer, type MailVersand } from "@/lib/mail/versand";
 import { leseSchluessel } from "@/lib/sicherheit/schluessel";
-import { leseUmgebung } from "@/lib/umgebung";
+import { wirksameUmgebung } from "@/lib/umgebung";
 
 // Nur auf dem Server. Liest die Einstellungen aus der Umgebung (.env.local lokal, Vercel sonst).
 
@@ -27,7 +27,7 @@ export interface ServerAbhaengigkeiten extends Abhaengigkeiten {
 export function serverAbhaengigkeiten(): ServerAbhaengigkeiten | null {
   const url = process.env.DATABASE_URL;
   if (!url) return null;
-  const umgebung = leseUmgebung(process.env.APP_UMGEBUNG);
+  const umgebung = wirksameUmgebung(process.env);
   return {
     sql: datenbank(url),
     schluessel: leseSchluessel(process.env),

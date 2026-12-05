@@ -19,6 +19,21 @@ alter table public.einwilligung_ereignis
   foreign key (link_token_id, verein_id) references public.link_token (id, verein_id)
   on delete set null (link_token_id);
 
+-- Ein abweichender Name aus einer erneuten Anmeldung gehört zu deren Bestätigungslink, nicht
+-- zur Teilnahme. So übernimmt ein Klick nur den Namen, der mit genau diesem Link angemeldet
+-- wurde, und eine fremde Anmeldung kann den Namen nicht unterschieben.
+alter table public.teilnahme drop column vorname_vorlaeufig, drop column nachname_vorlaeufig;
+alter table public.link_token
+  add column vorname_neu text check (length(vorname_neu) between 1 and 100),
+  add column nachname_neu text check (length(nachname_neu) between 1 and 100);
+
+-- Höchstalter der Formularmarke: Eine Marke gilt nur begrenzte Zeit [P3]. Bestehende Zeilen
+-- erhalten 60 Minuten, danach muss der Wert beim Anlegen angegeben werden.
+alter table public.betrieb_einstellung
+  add column formular_hoechstalter_minuten integer not null default 60
+  check (formular_hoechstalter_minuten > 0);
+alter table public.betrieb_einstellung alter column formular_hoechstalter_minuten drop default;
+
 -- fan_vorgang schreibt nur noch über die Funktionen.
 revoke insert on public.fan, public.teilnahme, public.link_token, public.einwilligung_ereignis
   from fan_vorgang;
@@ -131,6 +146,10 @@ begin
       from public.fan f
       where f.verein_id = v_verein and f.email_normalisiert = p_email_normalisiert
       for update;
+    if not found then
+      -- Der Fan wurde zwischen Einfügen und Sperren gelöscht. Neutral antworten.
+      return 'still';
+    end if;
   else
     v_fan_neu := true;
   end if;
@@ -154,23 +173,21 @@ begin
     returning id, angemeldet_am into v_teilnahme, v_angemeldet;
   end if;
 
-  -- Abweichender Name eines bekannten Fans gilt erst nach der Bestätigung.
-  if not v_fan_neu then
-    update public.teilnahme t
-      set vorname_vorlaeufig = case when (p_vorname, p_nachname) is distinct from (v_fan_vorname, v_fan_nachname)
-                                    then p_vorname end,
-          nachname_vorlaeufig = case when (p_vorname, p_nachname) is distinct from (v_fan_vorname, v_fan_nachname)
-                                     then p_nachname end
-      where t.id = v_teilnahme;
-  end if;
-
   -- Links dieser Anmeldung. Der Bestätigungslink läuft zum Früheren aus Frist und
   -- Ende plus Nachfrist ab (Plan 4.3).
-  insert into public.link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
+  -- Ein abweichender Name eines bekannten Fans hängt nur an diesem Link und gilt erst,
+  -- wenn genau dieser Link bestätigt wird.
+  insert into public.link_token (
+    pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf, vorname_neu, nachname_neu
+  )
     values (
       p_link_bestaetigen, 'bestaetigen', v_verein, v_teilnahme, v_fan,
       least(v_angemeldet + make_interval(days => v_frist_tage),
-            v_ende + make_interval(hours => v_nachfrist_stunden))
+            v_ende + make_interval(hours => v_nachfrist_stunden)),
+      case when not v_fan_neu and (p_vorname, p_nachname) is distinct from (v_fan_vorname, v_fan_nachname)
+           then p_vorname end,
+      case when not v_fan_neu and (p_vorname, p_nachname) is distinct from (v_fan_vorname, v_fan_nachname)
+           then p_nachname end
     )
     returning id into v_link;
   insert into public.link_token (pruefwert, zweck, verein_id, fan_id)
@@ -196,8 +213,10 @@ $$;
 -- Bestätigung über den Link aus der Mail, für den Verein des laufenden Vorgangs.
 -- Ergebnis: 'bestaetigt', 'schon_dabei' (Adresse in der Aktion schon bei einem anderen
 -- Verein bestätigt), 'abgelaufen', 'ungueltig'.
--- Zählt genau einmal (Regel 11): Link, Fan und Teilnahme werden in dieser Reihenfolge
--- gesperrt, der Prüfwert der Adresse ist je Aktion eindeutig (Regel 15).
+-- Zählt genau einmal (Regel 11): gesperrt wird immer in derselben Reihenfolge wie bei der
+-- Anmeldung, also Fan, Teilnahme, dann alle Bestätigungslinks der Teilnahme nach id. So
+-- warten zwei gleichzeitige Klicks aufeinander statt sich zu verklemmen. Der Prüfwert der
+-- Adresse ist je Aktion eindeutig (Regel 15).
 create or replace function intern.bestaetigen(p_link text, p_adress_pruefwert text)
 returns text
 language plpgsql volatile security definer
@@ -216,37 +235,48 @@ declare
   v_nachname text;
   v_fan_neu boolean;
 begin
-  select l.id, l.verein_id, l.teilnahme_id, l.fan_id, l.ablauf, l.verbraucht_am
-    into v_link, v_verein, v_teilnahme, v_fan, v_ablauf, v_verbraucht
+  -- Link zuerst nur lesen, um Fan und Teilnahme zu finden.
+  select l.id, l.verein_id, l.teilnahme_id, l.fan_id
+    into v_link, v_verein, v_teilnahme, v_fan
     from public.link_token l
-    where l.pruefwert = p_link and l.zweck = 'bestaetigen'
-    for update;
+    where l.pruefwert = p_link and l.zweck = 'bestaetigen';
   if not found or v_verein is distinct from intern.verein_id() then
     return 'ungueltig';
   end if;
 
-  if v_verbraucht is not null then
-    if exists (select 1 from public.teilnahme t where t.id = v_teilnahme and t.bestaetigt_am is not null) then
-      return 'bestaetigt';
-    end if;
-    return 'ungueltig';
-  end if;
-  if v_ablauf <= now() then
-    return 'abgelaufen';
-  end if;
-
   perform 1 from public.fan f where f.id = v_fan for update;
-  select t.aktion_id, t.bestaetigt_am, t.vorname_vorlaeufig, t.nachname_vorlaeufig, t.fan_neu
-    into v_aktion, v_bestaetigt, v_vorname, v_nachname, v_fan_neu
+  select t.aktion_id, t.bestaetigt_am, t.fan_neu
+    into v_aktion, v_bestaetigt, v_fan_neu
     from public.teilnahme t
     where t.id = v_teilnahme
     for update;
   if not found then
     return 'ungueltig';
   end if;
+  perform 1 from public.link_token l
+    where l.teilnahme_id = v_teilnahme and l.zweck = 'bestaetigen'
+    order by l.id
+    for update;
+
+  -- Zustand des Links erst unter der Sperre prüfen.
+  select l.ablauf, l.verbraucht_am, l.vorname_neu, l.nachname_neu
+    into v_ablauf, v_verbraucht, v_vorname, v_nachname
+    from public.link_token l
+    where l.id = v_link;
+  if not found then
+    return 'ungueltig';
+  end if;
   if v_bestaetigt is not null then
-    update public.link_token set verbraucht_am = now() where id = v_link;
+    if v_verbraucht is null then
+      update public.link_token set verbraucht_am = now() where id = v_link;
+    end if;
     return 'bestaetigt';
+  end if;
+  if v_verbraucht is not null then
+    return 'ungueltig';
+  end if;
+  if v_ablauf <= now() then
+    return 'abgelaufen';
   end if;
 
   insert into public.adress_pruefwert (aktion_id, pruefwert, teilnahme_id)
@@ -264,7 +294,7 @@ begin
   end if;
 
   update public.teilnahme t
-    set bestaetigt_am = now(), vorname_vorlaeufig = null, nachname_vorlaeufig = null
+    set bestaetigt_am = now()
     where t.id = v_teilnahme;
   if v_vorname is not null then
     update public.fan f set vorname = v_vorname, nachname = v_nachname where f.id = v_fan;
@@ -317,13 +347,14 @@ begin
 end
 $$;
 
--- Mindestzeit zum Ausfüllen des Formulars aus der Betriebseinstellung. Leer ohne Einstellung.
-create or replace function intern.mindestzeit_sekunden()
-returns integer
+-- Zeiten der Formularmarke aus der Betriebseinstellung [P3]. Leer ohne Einstellung.
+create or replace function intern.formular_zeiten()
+returns table (mindest_sekunden integer, hoechstalter_minuten integer)
 language sql stable security definer
 set search_path = ''
 as $$
-  select b.mindestzeit_ausfuellen_sekunden from public.betrieb_einstellung b
+  select b.mindestzeit_ausfuellen_sekunden, b.formular_hoechstalter_minuten
+  from public.betrieb_einstellung b
 $$;
 
 revoke all on function intern.aktionsseite(text) from public, anon, authenticated, service_role;
@@ -332,7 +363,7 @@ revoke all on function intern.anmelden(uuid, text, text, text, text, boolean, bo
   from public, anon, authenticated, service_role;
 revoke all on function intern.bestaetigen(text, text) from public, anon, authenticated, service_role;
 revoke all on function intern.rate_zaehlen(text, text) from public, anon, authenticated, service_role;
-revoke all on function intern.mindestzeit_sekunden() from public, anon, authenticated, service_role;
+revoke all on function intern.formular_zeiten() from public, anon, authenticated, service_role;
 
 grant execute on function intern.aktionsseite(text) to fan_vorgang;
 grant execute on function intern.bestaetigungslink_verein(text) to fan_vorgang;
@@ -340,4 +371,4 @@ grant execute on function intern.anmelden(uuid, text, text, text, text, boolean,
   to fan_vorgang;
 grant execute on function intern.bestaetigen(text, text) to fan_vorgang;
 grant execute on function intern.rate_zaehlen(text, text) to fan_vorgang;
-grant execute on function intern.mindestzeit_sekunden() to fan_vorgang;
+grant execute on function intern.formular_zeiten() to fan_vorgang;
