@@ -354,6 +354,24 @@ describe("Löschen eines Fans", () => {
     expect(links).toHaveLength(0);
   });
 
+  it("lässt jeden Link nur mit Fan zu und Auskunftslinks nur mit Ablauf", async () => {
+    const aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    const verein = await legeVereinAn(db.sql);
+    const av = await legeAktionJeVereinAn(db.sql, aktion, verein);
+    const fan = await legeFanAn(db.sql, verein);
+    const teilnahme = await legeTeilnahmeAn(db.sql, av, fan);
+    for (const zweck of ["abmelden", "loeschen", "auskunft"]) {
+      await expect(
+        db.sql`insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, ablauf)
+               values (${testPruefwert()}, ${zweck}, ${verein}, ${teilnahme}, ${new Date(Date.now() + 3600 * 1000)})`,
+      ).rejects.toThrow(/null value|check constraint/);
+    }
+    await expect(
+      db.sql`insert into link_token (pruefwert, zweck, verein_id, fan_id)
+             values (${testPruefwert()}, 'auskunft', ${verein}, ${fan})`,
+    ).rejects.toThrow(/check constraint/);
+  });
+
   it("behält die Teilnahme als anonyme Zahl und entfernt Links", async () => {
     const aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
     const verein = await legeVereinAn(db.sql);

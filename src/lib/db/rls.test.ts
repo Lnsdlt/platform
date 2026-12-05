@@ -6,6 +6,7 @@ import {
   legeAktionJeVereinAn,
   legeFanAn,
   legeSponsorAn,
+  legeTeilnahmeAn,
   legeTexteAn,
   legeVereinMitDatenAn,
   testPruefwert,
@@ -252,8 +253,8 @@ describe("Mandantentrennung", () => {
   it.each([
     ["verein", "id", (v: VereinMitDaten) => v.vereinId],
     ["aktion_je_verein", "verein_id", (v: VereinMitDaten) => v.vereinId],
-    ["fan", "id", (v: VereinMitDaten) => v.fanId],
-    ["teilnahme", "id", (v: VereinMitDaten) => v.teilnahmeId],
+    ["fan", "verein_id", (v: VereinMitDaten) => v.vereinId],
+    ["teilnahme", "verein_id", (v: VereinMitDaten) => v.vereinId],
     ["link_token", "verein_id", (v: VereinMitDaten) => v.vereinId],
     ["einwilligung_ereignis", "verein_id", (v: VereinMitDaten) => v.vereinId],
   ] as const)("zeigt in %s nur Zeilen des eigenen Vereins", async (tabelle, spalte, wert) => {
@@ -330,6 +331,8 @@ describe("Mandantentrennung", () => {
     let avOhneZusage: string;
     let avAbgelaufen: string;
     let avSpaeter: string;
+    let offenerFan: string;
+    let offeneTeilnahme: string;
 
     beforeAll(async () => {
       const sponsor = await legeSponsorAn(db.sql, "Beispiel Brauerei");
@@ -351,6 +354,9 @@ describe("Mandantentrennung", () => {
         ende: new Date(Date.now() + 20 * 24 * 3600 * 1000),
       });
       avSpaeter = await legeAktionJeVereinAn(db.sql, spaeter, a.vereinId);
+      // Unbestätigte Anmeldung: Nur an ihr hängen Einwilligung und Bestätigungslink.
+      offenerFan = await legeFanAn(db.sql, a.vereinId);
+      offeneTeilnahme = await legeTeilnahmeAn(db.sql, a.aktionJeVereinId, offenerFan);
     });
 
     async function neuerFan(tx: TransactionSql): Promise<string> {
@@ -406,7 +412,7 @@ describe("Mandantentrennung", () => {
             `with p as (select $1::uuid as verein, $2::uuid as text, $3::uuid as fan, $4::uuid as tn)
              insert into einwilligung_ereignis (verein_id, einwilligungstext_id, art${spalten})
              select p.verein, p.text, ${werte} from p`,
-            [a.vereinId, texte.datenschutz, a.fanId, a.teilnahmeId],
+            [a.vereinId, texte.datenschutz, offenerFan, offeneTeilnahme],
           ),
         );
       const mitFan = ", fan_id, teilnahme_id";
@@ -424,23 +430,39 @@ describe("Mandantentrennung", () => {
       await expect(anfuegen(mitFan, "'erteilt', p.fan, p.tn")).resolves.toBeDefined();
     });
 
+    it("hängt an eine schon bestätigte Teilnahme weder Einwilligung noch Bestätigungslink", async () => {
+      // Sonst sähe ein später angehängtes "erteilt" wie eine erneute Einwilligung aus,
+      // ohne Anmeldung und ohne Bestätigung.
+      await expect(
+        imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
+          insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art)
+          values (${a.vereinId}, ${a.fanId}, ${a.teilnahmeId}, ${texte.werbung}, 'erteilt')`),
+      ).rejects.toThrow(/row-level security/);
+      await expect(
+        imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
+          insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
+          values (${testPruefwert()}, 'bestaetigen', ${a.vereinId}, ${a.teilnahmeId}, ${a.fanId},
+                  ${new Date(Date.now() + 3600 * 1000)})`),
+      ).rejects.toThrow(/row-level security/);
+    });
+
     it("nimmt nur einen Einwilligungstext der Aktion und einen Fan, der zur Teilnahme gehört", async () => {
       const fremderText = (await legeTexteAn(db.sql)).werbung;
       await expect(
         imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
           insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art)
-          values (${a.vereinId}, ${a.fanId}, ${a.teilnahmeId}, ${fremderText}, 'erteilt')`),
+          values (${a.vereinId}, ${offenerFan}, ${offeneTeilnahme}, ${fremderText}, 'erteilt')`),
       ).rejects.toThrow(/Einwilligungstext gehört nicht zur Aktion/);
       const andererFan = await legeFanAn(db.sql, a.vereinId);
       await expect(
         imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
           insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art)
-          values (${a.vereinId}, ${andererFan}, ${a.teilnahmeId}, ${texte.datenschutz}, 'erteilt')`),
+          values (${a.vereinId}, ${andererFan}, ${offeneTeilnahme}, ${texte.datenschutz}, 'erteilt')`),
       ).rejects.toThrow(/Fan gehört nicht zur Teilnahme/);
     });
 
     it("lässt Bestätigungslinks nur zur eigenen Teilnahme und höchstens bis zur Frist der Aktion zu", async () => {
-      const link = (ablauf: Date, teilnahme: string | null = a.teilnahmeId, fan = a.fanId) =>
+      const link = (ablauf: Date, teilnahme: string | null = offeneTeilnahme, fan = offenerFan) =>
         imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
           insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
           values (${testPruefwert()}, 'bestaetigen', ${a.vereinId}, ${teilnahme}, ${fan}, ${ablauf})`);
@@ -450,10 +472,30 @@ describe("Mandantentrennung", () => {
       await expect(link(inStunden(8 * 24))).rejects.toThrow(/Ablauf/);
       await expect(link(inStunden(1), null)).rejects.toThrow(/check constraint/);
       const andererFan = await legeFanAn(db.sql, a.vereinId);
-      await expect(link(inStunden(1), a.teilnahmeId, andererFan)).rejects.toThrow(
+      await expect(link(inStunden(1), offeneTeilnahme, andererFan)).rejects.toThrow(
         /Fan gehört nicht zur Teilnahme/,
       );
       await expect(link(inStunden(1))).resolves.toBeDefined();
+    });
+
+    it("begrenzt Bestätigungslinks auch auf Ende plus Nachfrist, wenn das früher ist", async () => {
+      // Ende in 24 Stunden, Nachfrist 48 Stunden: Grenze nach 72 Stunden, vor den 7 Tagen.
+      const sponsor = await legeSponsorAn(db.sql, "Beispiel Bäckerei");
+      const kurz = await legeAktionAn(db.sql, {
+        sponsorId: sponsor,
+        texte,
+        ende: new Date(Date.now() + 24 * 3600 * 1000),
+      });
+      const av = await legeAktionJeVereinAn(db.sql, kurz, a.vereinId);
+      const fan = await legeFanAn(db.sql, a.vereinId);
+      const teilnahme = await legeTeilnahmeAn(db.sql, av, fan);
+      const link = (stunden: number) =>
+        imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
+          insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
+          values (${testPruefwert()}, 'bestaetigen', ${a.vereinId}, ${teilnahme}, ${fan},
+                  ${new Date(Date.now() + stunden * 3600 * 1000)})`);
+      await expect(link(96)).rejects.toThrow(/Ablauf/);
+      await expect(link(70)).resolves.toBeDefined();
     });
 
     it("lässt Links nur unverbraucht anlegen", async () => {
@@ -463,6 +505,35 @@ describe("Mandantentrennung", () => {
           values (${testPruefwert()}, 'abmelden', ${a.vereinId}, ${a.fanId}, now())`),
       ).rejects.toThrow(/permission denied/);
     });
+  });
+
+  it("gibt fan_vorgang genau die vorgesehenen Rechte, nicht mehr", async () => {
+    const rechte = await db.sql`
+      select c.relname as tabelle, p.recht
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) as p(recht)
+      where n.nspname in ('public', 'intern') and c.relkind in ('r', 'p', 'v', 'm')
+        and (has_table_privilege(${VORGANGSROLLE}, c.oid, p.recht)
+             or (p.recht in ('select', 'insert', 'update', 'references')
+                 and has_any_column_privilege(${VORGANGSROLLE}, c.oid, p.recht)))
+      order by 1, 2`;
+    expect(rechte.map((r) => `${r.tabelle}:${r.recht}`)).toEqual([
+      "aktion:select",
+      "aktion_geld_je_teilnahme:select",
+      "aktion_je_verein:select",
+      "einwilligung_ereignis:insert",
+      "einwilligung_ereignis:select",
+      "einwilligungstext:select",
+      "fan:insert",
+      "fan:select",
+      "link_token:insert",
+      "link_token:select",
+      "sponsor:select",
+      "teilnahme:insert",
+      "teilnahme:select",
+      "verein:select",
+    ]);
   });
 
   it("erlaubt fan_vorgang weder Ändern noch Löschen", async () => {
@@ -476,6 +547,9 @@ describe("Mandantentrennung", () => {
       `update public.link_token set verbraucht_am = now()`,
       `delete from public.link_token`,
       `insert into public.einwilligungstext (art, version, text) values ('werbung', 99, 'x')`,
+      `update public.einwilligungstext set text = 'x'`,
+      `update public.aktion_geld_je_teilnahme set betrag_cent = 1`,
+      `insert into public.aktion_je_verein (aktion_id, verein_id, kennung) select aktion_id, verein_id, 'neu-kennung' from public.aktion_je_verein`,
       `update public.aktion set titel = 'x'`,
       `insert into public.verein (name, kurzname) values ('x', 'x')`,
     ];
