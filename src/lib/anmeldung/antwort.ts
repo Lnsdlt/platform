@@ -1,0 +1,19 @@
+import type { AnmeldeErgebnis, Feld } from "./anmelden";
+
+/** Was das Formular erfährt. Nie die Mail, nie Links, nie, ob die Adresse schon bekannt ist. */
+export type FormularAntwort =
+  | { art: "angenommen" }
+  | { art: "eingabe_fehler"; felder: Feld[] }
+  | { art: "nicht_offen" }
+  | { art: "gesperrt" };
+
+export function antwortFuerFormular(ergebnis: AnmeldeErgebnis): FormularAntwort {
+  switch (ergebnis.art) {
+    case "angenommen":
+      return { art: "angenommen" };
+    case "eingabe_fehler":
+      return { art: "eingabe_fehler", felder: ergebnis.felder };
+    default:
+      return { art: ergebnis.art };
+  }
+}

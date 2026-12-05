@@ -1,0 +1,149 @@
+import type { Sql } from "postgres";
+import { imVereinsvorgang, imVorgang } from "@/lib/db/vereinsvorgang";
+import { baueBestaetigungsmail } from "@/lib/mail/bestaetigungsmail";
+import type { Mail } from "@/lib/mail/versand";
+import {
+  ipPruefwert,
+  neuesToken,
+  pruefeFormularMarke,
+  ratenPruefwert,
+  tokenPruefwert,
+} from "@/lib/sicherheit/pruefwerte";
+import type { Schluessel } from "@/lib/sicherheit/schluessel";
+import type { Umgebung } from "@/lib/umgebung";
+import { domainVon, normalisiereAdresse } from "./adresse";
+import { istGesperrt } from "./sperre";
+import { istWegwerfDomain } from "./wegwerf";
+
+export interface Abhaengigkeiten {
+  /** Verbindung als Login-Rolle der Anwendung. */
+  sql: Sql;
+  schluessel: Schluessel;
+  umgebung: Umgebung;
+  basisUrl: string;
+}
+
+export interface AnmeldeEingabe {
+  kennung: string;
+  vorname: string;
+  nachname: string;
+  email: string;
+  werbung: boolean;
+  alter: boolean;
+  /** Verstecktes Feld. Menschen lassen es leer [P3]. */
+  falle: string;
+  /** Formularmarke mit Zeitpunkt des Aufrufs [P3]. */
+  marke: string;
+  ip: string | null;
+}
+
+export type Feld = "vorname" | "nachname" | "email" | "werbung" | "alter";
+
+export type AnmeldeErgebnis =
+  /** Neutral: gleich, ob gespeichert, schon dabei, begrenzt oder als Bot erkannt. */
+  | { art: "angenommen"; mail: Mail | null }
+  | { art: "eingabe_fehler"; felder: Feld[] }
+  | { art: "nicht_offen" }
+  | { art: "gesperrt" };
+
+const NEUTRAL: AnmeldeErgebnis = { art: "angenommen", mail: null };
+const MAX_NAME = 100;
+
+function name(wert: string): string | null {
+  const n = wert.trim();
+  return n.length >= 1 && n.length <= MAX_NAME ? n : null;
+}
+
+/**
+ * Anmeldung von der Aktionsseite. Der Verein kommt aus der Kennung der Seite, nie aus einer
+ * Eingabe. Zurück kommt höchstens die Bestätigungsmail, die der Aufrufer erst nach der
+ * Antwort verschickt, damit alle neutralen Antworten gleich schnell sind.
+ */
+export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<AnmeldeErgebnis> {
+  if (istGesperrt(d.umgebung)) return { art: "gesperrt" };
+
+  const vorname = name(e.vorname);
+  const nachname = name(e.nachname);
+  const adresse = e.email.trim();
+  const normalisiert = normalisiereAdresse(adresse);
+  const felder: Feld[] = [];
+  if (!vorname) felder.push("vorname");
+  if (!nachname) felder.push("nachname");
+  if (!normalisiert) felder.push("email");
+  if (felder.length > 0 || !vorname || !nachname || !normalisiert) {
+    return { art: "eingabe_fehler", felder };
+  }
+
+  const seite = await imVorgang(d.sql, async (tx) => {
+    const [treffer] = await tx`select * from intern.aktionsseite(${e.kennung})`;
+    const [{ sekunden }] = await tx`select intern.mindestzeit_sekunden() as sekunden`;
+    return { treffer, sekunden: sekunden as number | null };
+  });
+  if (!seite.treffer) return { art: "nicht_offen" };
+
+  // Gegen Bots: Falle und Mindestzeit. Ohne Betriebseinstellung wird nichts angenommen.
+  if (e.falle !== "" || seite.sekunden === null) return NEUTRAL;
+  if (!pruefeFormularMarke(d.schluessel, e.marke, seite.sekunden, new Date())) return NEUTRAL;
+
+  // Ratenbegrenzung je IP und je Adresse, nur über Prüfwerte [P10].
+  const erlaubt = await imVorgang(d.sql, async (tx) => {
+    if (e.ip !== null) {
+      const ip = ratenPruefwert(d.schluessel, "ip", e.ip);
+      const [{ ok }] = await tx`select intern.rate_zaehlen('ip', ${ip}) as ok`;
+      if (!ok) return false;
+    }
+    const wert = ratenPruefwert(d.schluessel, "adresse", normalisiert);
+    const [{ ok }] = await tx`select intern.rate_zaehlen('adresse', ${wert}) as ok`;
+    return ok as boolean;
+  });
+  if (!erlaubt) return NEUTRAL;
+
+  const links = { bestaetigen: neuesToken(), abmelden: neuesToken(), loeschen: neuesToken() };
+  const domain = domainVon(normalisiert);
+  const vereinId: string = seite.treffer.verein_id;
+
+  const ergebnis = await imVereinsvorgang(d.sql, vereinId, async (tx) => {
+    const [{ ergebnis: art }] = await tx`
+      select intern.anmelden(
+        ${seite.treffer.aktion_je_verein_id}, ${vorname}, ${nachname}, ${adresse}, ${normalisiert},
+        ${e.werbung}, ${e.alter},
+        ${domain}, ${istWegwerfDomain(domain)},
+        ${e.ip === null ? null : ipPruefwert(d.schluessel, e.ip)},
+        ${tokenPruefwert(d.schluessel, links.bestaetigen)},
+        ${tokenPruefwert(d.schluessel, links.abmelden)},
+        ${tokenPruefwert(d.schluessel, links.loeschen)}
+      ) as ergebnis`;
+    if (art !== "mail") return { art: art as string, daten: null };
+    const [daten] = await tx`
+      select v.name as verein, s.name as sponsor, a.titel as aktion
+      from aktion_je_verein av
+      join verein v on v.id = av.verein_id
+      join aktion a on a.id = av.aktion_id
+      join sponsor s on s.id = a.sponsor_id
+      where av.id = ${seite.treffer.aktion_je_verein_id}`;
+    return { art: art as string, daten };
+  });
+
+  switch (ergebnis.art) {
+    case "mail":
+      return {
+        art: "angenommen",
+        mail: baueBestaetigungsmail({
+          an: adresse,
+          verein: ergebnis.daten!.verein,
+          sponsor: ergebnis.daten!.sponsor,
+          aktion: ergebnis.daten!.aktion,
+          basisUrl: d.basisUrl,
+          links,
+        }),
+      };
+    case "still":
+      return NEUTRAL;
+    case "werbung_fehlt":
+      return { art: "eingabe_fehler", felder: ["werbung"] };
+    case "alter_fehlt":
+      return { art: "eingabe_fehler", felder: ["alter"] };
+    default:
+      return { art: "nicht_offen" };
+  }
+}

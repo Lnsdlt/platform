@@ -45,3 +45,6 @@ next-env.d.ts
 
 # lokale Claude-Code-Einstellungen
 .claude/settings.local.json
+
+# Lokal geschriebene Mails (MAIL_VERSAND=datei)
+/.mails/
