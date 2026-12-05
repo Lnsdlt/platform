@@ -46,8 +46,3 @@ export async function raeumeAlteTestdatenbankenAuf(ziel: LokalesZiel): Promise<v
     await admin.end();
   }
 }
-
-/** Vitest globalSetup: läuft einmal vor allen Tests. */
-export default async function setup(): Promise<void> {
-  await raeumeAlteTestdatenbankenAuf(testAdminZiel());
-}

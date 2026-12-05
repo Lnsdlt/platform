@@ -1,0 +1,157 @@
+import { randomBytes } from "node:crypto";
+import type { Sql } from "postgres";
+
+// Erfundene Testdaten (Regel 2). Adressen nur unter beispiel.invalid.
+// Alle Funktionen schreiben über eine Verbindung mit vollen Rechten, nicht über die Anwendung.
+
+function zufall(laenge = 8): string {
+  return randomBytes(laenge).toString("hex").slice(0, laenge);
+}
+
+/** Prüfwert-Form (64 Hex-Zeichen) für Tests, ohne Bezug zu echten Adressen. */
+export function testPruefwert(): string {
+  return randomBytes(32).toString("hex");
+}
+
+export async function legeSponsorAn(sql: Sql, name = "Beispiel Stadtwerke"): Promise<string> {
+  const [{ id }] = await sql`insert into sponsor (name) values (${name}) returning id`;
+  return id;
+}
+
+export async function legeVereinAn(sql: Sql, name = "TSV Beispielstadt"): Promise<string> {
+  const [{ id }] = await sql`
+    insert into verein (name, kurzname) values (${name}, ${name.slice(0, 20)}) returning id`;
+  return id;
+}
+
+export interface Texte {
+  datenschutz: string;
+  werbung: string;
+  verlosung: string;
+}
+
+export async function legeTexteAn(sql: Sql): Promise<Texte> {
+  const texte: Partial<Texte> = {};
+  for (const art of ["datenschutz", "werbung", "verlosung"] as const) {
+    const [{ id }] = await sql`
+      insert into einwilligungstext (art, version, text)
+      values (
+        ${art},
+        (select coalesce(max(version), 0) + 1 from einwilligungstext where art = ${art}),
+        ${`ENTWURF, nicht rechtsgeprüft: Beispieltext ${art} ${zufall()}`}
+      )
+      returning id`;
+    texte[art] = id;
+  }
+  return texte as Texte;
+}
+
+export interface AktionsEinstellungen {
+  sponsorId: string;
+  texte: Texte;
+  beginn?: Date;
+  ende?: Date;
+  verlosung?: boolean;
+  werbeEinwilligung?: "pflicht" | "kuer";
+  mindestalter?: number | null;
+  betragCent?: number;
+  obergrenzeCent?: number;
+  freischalten?: boolean;
+}
+
+/**
+ * Legt eine Aktion mit den Testwerten aus docs/plan-bauschritt-2.md, Abschnitt 3, an.
+ * Die Werte stehen hier nur als Testdaten, die Anwendung kennt keine Standardwerte.
+ */
+export async function legeAktionAn(sql: Sql, e: AktionsEinstellungen): Promise<string> {
+  const jetzt = Date.now();
+  const verlosung = e.verlosung ?? false;
+  const [{ id }] = await sql`
+    insert into aktion (
+      sponsor_id, titel, kampagnentyp, beginn, ende, nachfrist_stunden,
+      frist_unbestaetigt_tage, pruef_frist_tage, loeschfrist_ohne_werbung_tage,
+      werbe_einwilligung, mindestalter, verlosung, verlosung_an_werbung_gekoppelt,
+      text_datenschutz_id, text_werbung_id, text_verlosung_id
+    ) values (
+      ${e.sponsorId}, ${"Beispielaktion " + zufall()}, 'geld_je_teilnahme',
+      ${e.beginn ?? new Date(jetzt - 24 * 3600 * 1000)},
+      ${e.ende ?? new Date(jetzt + 27 * 24 * 3600 * 1000)},
+      48, 7, 14, 30,
+      ${e.werbeEinwilligung ?? "kuer"}, ${e.mindestalter ?? null}, ${verlosung}, false,
+      ${e.texte.datenschutz}, ${e.texte.werbung}, ${verlosung ? e.texte.verlosung : null}
+    )
+    returning id`;
+  await sql`
+    insert into aktion_geld_je_teilnahme (aktion_id, betrag_cent, obergrenze_cent)
+    values (${id}, ${e.betragCent ?? 300}, ${e.obergrenzeCent ?? 50_000})`;
+  if (e.freischalten ?? true) {
+    await sql`update aktion set status = 'freigeschaltet' where id = ${id}`;
+  }
+  return id;
+}
+
+export async function legeAktionJeVereinAn(
+  sql: Sql,
+  aktionId: string,
+  vereinId: string,
+  zugesagt = true,
+): Promise<string> {
+  const [{ id }] = await sql`
+    insert into aktion_je_verein (aktion_id, verein_id, kennung, zugesagt_am)
+    values (${aktionId}, ${vereinId}, ${"verein-" + zufall()}, ${zugesagt ? new Date() : null})
+    returning id`;
+  return id;
+}
+
+export async function legeFanAn(sql: Sql, vereinId: string): Promise<string> {
+  const email = `fan-${zufall()}@beispiel.invalid`;
+  const [{ id }] = await sql`
+    insert into fan (verein_id, vorname, nachname, email, email_normalisiert)
+    values (${vereinId}, 'Erika', 'Beispiel', ${email}, ${email})
+    returning id`;
+  return id;
+}
+
+export async function legeTeilnahmeAn(
+  sql: Sql,
+  aktionJeVereinId: string,
+  fanId: string | null,
+  bestaetigt = false,
+): Promise<string> {
+  const [{ id }] = await sql`
+    insert into teilnahme (aktion_je_verein_id, aktion_id, verein_id, fan_id, bestaetigt_am)
+    select av.id, av.aktion_id, av.verein_id, ${fanId}, ${bestaetigt ? new Date() : null}
+    from aktion_je_verein av where av.id = ${aktionJeVereinId}
+    returning id`;
+  return id;
+}
+
+/** Ein Verein mit eigener Fassung einer Aktion, einem Fan, einer Teilnahme und Nachweisen. */
+export interface VereinMitDaten {
+  vereinId: string;
+  aktionJeVereinId: string;
+  fanId: string;
+  teilnahmeId: string;
+}
+
+export async function legeVereinMitDatenAn(
+  sql: Sql,
+  aktionId: string,
+  texte: Texte,
+  name: string,
+): Promise<VereinMitDaten> {
+  const vereinId = await legeVereinAn(sql, name);
+  const aktionJeVereinId = await legeAktionJeVereinAn(sql, aktionId, vereinId);
+  const fanId = await legeFanAn(sql, vereinId);
+  const teilnahmeId = await legeTeilnahmeAn(sql, aktionJeVereinId, fanId, true);
+  await sql`
+    insert into adress_pruefwert (aktion_id, pruefwert, teilnahme_id)
+    values (${aktionId}, ${testPruefwert()}, ${teilnahmeId})`;
+  await sql`
+    insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art)
+    values (${vereinId}, ${fanId}, ${teilnahmeId}, ${texte.datenschutz}, 'erteilt')`;
+  await sql`
+    insert into link_token (pruefwert, zweck, verein_id, fan_id)
+    values (${testPruefwert()}, 'abmelden', ${vereinId}, ${fanId})`;
+  return { vereinId, aktionJeVereinId, fanId, teilnahmeId };
+}

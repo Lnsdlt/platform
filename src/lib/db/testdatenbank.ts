@@ -1,6 +1,8 @@
 import postgres, { type Sql } from "postgres";
 import { MIGRATIONEN_ORDNER, wendeMigrationenAn } from "@/lib/db/migrationen";
 import {
+  APP_LOKALPASSWORT,
+  APP_ROLLE,
   MIGRATIONSPASSWORT,
   MIGRATIONSROLLE,
   wendeSupabaseNachbauAn,
@@ -16,6 +18,8 @@ export interface Testdatenbank {
   sql: Sql;
   /** Verbindung als nachgebaute Supabase-Rolle postgres, wie die Supabase-CLI bei Migrationen. */
   migrationsSql: Sql;
+  /** Verbindung als Login-Rolle der Anwendung (hometurf_server), wie später auf Vercel. */
+  appSql: Sql;
   entfernen(): Promise<void>;
 }
 
@@ -59,7 +63,15 @@ export async function erzeugeTestdatenbank(optionen: Optionen = {}): Promise<Tes
     max: 4,
     onnotice: () => {},
   });
+  const appSql = postgres({
+    ...ziel,
+    user: APP_ROLLE,
+    password: APP_LOKALPASSWORT,
+    max: 4,
+    onnotice: () => {},
+  });
   const entfernen = async () => {
+    await appSql.end();
     await migrationsSql.end();
     await sql.end();
     await mitAdmin(admin, (a) => a.unsafe(`drop database if exists ${name} with (force)`));
@@ -74,7 +86,7 @@ export async function erzeugeTestdatenbank(optionen: Optionen = {}): Promise<Tes
     throw fehler;
   }
 
-  return { name, ziel, sql, migrationsSql, entfernen };
+  return { name, ziel, sql, migrationsSql, appSql, entfernen };
 }
 
 async function mitAdmin<T>(ziel: LokalesZiel, arbeit: (admin: Sql) => Promise<T>): Promise<T> {

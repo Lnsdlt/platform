@@ -1,0 +1,284 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  legeAktionAn,
+  legeAktionJeVereinAn,
+  legeFanAn,
+  legeSponsorAn,
+  legeTeilnahmeAn,
+  legeTexteAn,
+  legeVereinAn,
+  testPruefwert,
+  type Texte,
+} from "./testdaten";
+import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
+
+let db: Testdatenbank;
+let sponsor: string;
+let texte: Texte;
+
+beforeAll(async () => {
+  db = await erzeugeTestdatenbank();
+  sponsor = await legeSponsorAn(db.sql);
+  texte = await legeTexteAn(db.sql);
+});
+afterAll(async () => {
+  await db.entfernen();
+});
+
+describe("Einwilligungstexte (Regel 6)", () => {
+  it("speichert eine Prüfsumme des Textes", async () => {
+    const [zeile] = await db.sql`
+      select pruefsumme, encode(sha256(convert_to(text, 'UTF8')), 'hex') as erwartet
+      from einwilligungstext where id = ${texte.datenschutz}`;
+    expect(zeile.pruefsumme).toBe(zeile.erwartet);
+  });
+
+  it("lässt sich weder ändern noch löschen noch leeren, auch nicht von der Eigentümerin", async () => {
+    for (const sql of [db.sql, db.migrationsSql]) {
+      await expect(
+        sql`update einwilligungstext set text = 'geändert' where id = ${texte.werbung}`,
+      ).rejects.toThrow(/unveränderlich/);
+      await expect(sql`delete from einwilligungstext where id = ${texte.werbung}`).rejects.toThrow(
+        /unveränderlich/,
+      );
+      await expect(sql`truncate einwilligungstext cascade`).rejects.toThrow(/unveränderlich|aktion/);
+    }
+  });
+
+  it("verlangt eine neue Version statt einer Änderung", async () => {
+    await expect(
+      db.sql`insert into einwilligungstext (art, version, text) values ('werbung', 1, 'doppelt')`,
+    ).rejects.toThrow(/duplicate key/);
+  });
+
+  it("lässt in einer Aktion nur Texte der passenden Art zu", async () => {
+    const entwurf = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+    await expect(
+      db.sql`update aktion set text_datenschutz_id = ${texte.werbung} where id = ${entwurf}`,
+    ).rejects.toThrow(/foreign key/);
+  });
+});
+
+describe("Aktion und Einstellungen", () => {
+  it("verlangt bei Verlosung einen Text für die Teilnahmebedingungen und umgekehrt", async () => {
+    const entwurf = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+    await expect(
+      db.sql`update aktion set verlosung = true where id = ${entwurf}`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      db.sql`update aktion set verlosung_an_werbung_gekoppelt = true where id = ${entwurf}`,
+    ).rejects.toThrow(/check constraint/);
+  });
+
+  it("verlangt ein Ende nach dem Beginn", async () => {
+    const entwurf = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+    await expect(db.sql`update aktion set ende = beginn where id = ${entwurf}`).rejects.toThrow(
+      /check constraint/,
+    );
+  });
+
+  it("speichert Geld nur als ganze Cent, Obergrenze mindestens ein Betrag (Regel 14)", async () => {
+    const spalten = await db.sql`
+      select table_name, column_name, data_type from information_schema.columns
+      where table_schema = 'public' and column_name like '%cent%'`;
+    expect(spalten.length).toBeGreaterThan(0);
+    for (const s of spalten) expect(["integer", "bigint"]).toContain(s.data_type);
+
+    const entwurf = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+    for (const [betrag, grenze] of [[0, 100], [-1, 100], [300, 299]]) {
+      await expect(
+        db.sql`update aktion_geld_je_teilnahme set betrag_cent = ${betrag}, obergrenze_cent = ${grenze}
+               where aktion_id = ${entwurf}`,
+      ).rejects.toThrow(/check constraint/);
+    }
+    await expect(
+      db.sql`update aktion_geld_je_teilnahme set betrag_cent = 2.5 where aktion_id = ${entwurf}`,
+    ).rejects.toThrow(/integer/);
+  });
+
+  it("hat kein Feld für Bankverbindungen (Regel 13)", async () => {
+    const spalten = await db.sql`
+      select table_name, column_name from information_schema.columns
+      where table_schema = 'public'
+        and column_name ~* '(iban|bic|bank|konto|kontoinhaber|swift)'`;
+    expect(spalten).toEqual([]);
+  });
+
+  it("lässt eine Aktion ohne Betrag und Obergrenze nicht freischalten", async () => {
+    const [{ id }] = await db.sql`
+      insert into aktion (
+        sponsor_id, titel, kampagnentyp, beginn, ende, nachfrist_stunden, frist_unbestaetigt_tage,
+        pruef_frist_tage, loeschfrist_ohne_werbung_tage, werbe_einwilligung, verlosung,
+        verlosung_an_werbung_gekoppelt, text_datenschutz_id, text_werbung_id
+      ) values (
+        ${sponsor}, 'Ohne Geld', 'geld_je_teilnahme', now(), now() + interval '1 day', 48, 7, 14, 30,
+        'kuer', false, false, ${texte.datenschutz}, ${texte.werbung}
+      ) returning id`;
+    await expect(
+      db.sql`update aktion set status = 'freigeschaltet' where id = ${id}`,
+    ).rejects.toThrow(/Betrag und Obergrenze/);
+  });
+
+  it("lässt eine Aktion im Entwurf ändern", async () => {
+    const entwurf = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+    await db.sql`update aktion set titel = 'Neuer Titel', nachfrist_stunden = 24 where id = ${entwurf}`;
+    await db.sql`update aktion_geld_je_teilnahme set betrag_cent = 200 where aktion_id = ${entwurf}`;
+    const [zeile] = await db.sql`
+      select a.titel, g.betrag_cent from aktion a join aktion_geld_je_teilnahme g on g.aktion_id = a.id
+      where a.id = ${entwurf}`;
+    expect(zeile).toEqual({ titel: "Neuer Titel", betrag_cent: 200 });
+  });
+
+  it("sperrt eine freigeschaltete Aktion mit allen Einstellungen (Regeln 10 und 12)", async () => {
+    const aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    const versuche = [
+      db.migrationsSql`update aktion set titel = 'Anders' where id = ${aktion}`,
+      db.migrationsSql`update aktion set ende = ende + interval '1 day' where id = ${aktion}`,
+      db.migrationsSql`update aktion set status = 'entwurf' where id = ${aktion}`,
+      db.migrationsSql`delete from aktion where id = ${aktion}`,
+      db.migrationsSql`update aktion_geld_je_teilnahme set betrag_cent = 500 where aktion_id = ${aktion}`,
+      db.migrationsSql`update aktion_geld_je_teilnahme set obergrenze_cent = 99999 where aktion_id = ${aktion}`,
+      db.migrationsSql`delete from aktion_geld_je_teilnahme where aktion_id = ${aktion}`,
+      db.migrationsSql`truncate aktion_geld_je_teilnahme`,
+    ];
+    for (const versuch of versuche) await expect(versuch).rejects.toThrow(/gesperrt|geleert/);
+    const [zeile] = await db.sql`
+      select g.betrag_cent, g.obergrenze_cent from aktion_geld_je_teilnahme g where g.aktion_id = ${aktion}`;
+    expect(zeile).toEqual({ betrag_cent: 300, obergrenze_cent: 50_000 });
+  });
+
+  it("prüft die Form der Kennung in der Adresse", async () => {
+    const aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    const verein = await legeVereinAn(db.sql);
+    for (const kennung of ["A", "mit leerzeichen", "-vorne", "hinten-", "../pfad", "x".repeat(61)]) {
+      await expect(
+        db.sql`insert into aktion_je_verein (aktion_id, verein_id, kennung)
+               values (${aktion}, ${verein}, ${kennung})`,
+      ).rejects.toThrow(/check constraint/);
+    }
+  });
+
+  it("hat genau eine Zeile Betriebseinstellung", async () => {
+    await db.sql`
+      insert into betrieb_einstellung (raten_mails_je_adresse, raten_anmeldungen_je_ip,
+        raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden)
+      values (3, 20, 60, 24, 3)`;
+    await expect(
+      db.sql`
+        insert into betrieb_einstellung (id, raten_mails_je_adresse, raten_anmeldungen_je_ip,
+          raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden)
+        values (false, 3, 20, 60, 24, 3)`,
+    ).rejects.toThrow(/check constraint/);
+  });
+});
+
+describe("Zusammenhalt der Vereine", () => {
+  let aktion: string;
+  let vereinA: string;
+  let vereinB: string;
+  let avA: string;
+  let avB: string;
+
+  beforeAll(async () => {
+    aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    vereinA = await legeVereinAn(db.sql, "TSV Beispielstadt");
+    vereinB = await legeVereinAn(db.sql, "FC Musterdorf");
+    avA = await legeAktionJeVereinAn(db.sql, aktion, vereinA);
+    avB = await legeAktionJeVereinAn(db.sql, aktion, vereinB);
+  });
+
+  it("lässt keine Teilnahme zu, deren Verein nicht zur Fassung der Aktion passt", async () => {
+    await expect(
+      db.sql`insert into teilnahme (aktion_je_verein_id, aktion_id, verein_id)
+             values (${avA}, ${aktion}, ${vereinB})`,
+    ).rejects.toThrow(/foreign key/);
+  });
+
+  it("lässt keinen Fan eines anderen Vereins an einer Teilnahme zu", async () => {
+    const fanB = await legeFanAn(db.sql, vereinB);
+    await expect(legeTeilnahmeAn(db.sql, avA, fanB)).rejects.toThrow(/foreign key/);
+  });
+
+  it("lässt keinen Nachweis mit Fan eines anderen Vereins zu", async () => {
+    const fanB = await legeFanAn(db.sql, vereinB);
+    await expect(
+      db.sql`insert into einwilligung_ereignis (verein_id, fan_id, einwilligungstext_id, art)
+             values (${vereinA}, ${fanB}, ${texte.datenschutz}, 'erteilt')`,
+    ).rejects.toThrow(/foreign key/);
+  });
+
+  it("führt dieselbe Adresse je Verein nur einmal, bei verschiedenen Vereinen getrennt", async () => {
+    const email = "doppelt@beispiel.invalid";
+    const anlegen = (verein: string) => db.sql`
+      insert into fan (verein_id, vorname, nachname, email, email_normalisiert)
+      values (${verein}, 'Erika', 'Beispiel', ${email}, ${email})`;
+    await anlegen(vereinA);
+    await anlegen(vereinB);
+    await expect(anlegen(vereinA)).rejects.toThrow(/duplicate key/);
+  });
+
+  it("lässt je Fassung und Fan auch bei gleichzeitigem Absenden nur eine Teilnahme zu", async () => {
+    const fan = await legeFanAn(db.sql, vereinA);
+    const ergebnisse = await Promise.allSettled(
+      Array.from({ length: 5 }, () => legeTeilnahmeAn(db.sql, avA, fan)),
+    );
+    expect(ergebnisse.filter((e) => e.status === "fulfilled")).toHaveLength(1);
+  });
+
+  it("zählt einen Prüfwert je Aktion nur einmal, über alle Vereine (Regel 15)", async () => {
+    const pruefwert = testPruefwert();
+    const tA = await legeTeilnahmeAn(db.sql, avA, await legeFanAn(db.sql, vereinA), true);
+    const tB = await legeTeilnahmeAn(db.sql, avB, await legeFanAn(db.sql, vereinB), true);
+    await db.sql`insert into adress_pruefwert (aktion_id, pruefwert, teilnahme_id) values (${aktion}, ${pruefwert}, ${tA})`;
+    await expect(
+      db.sql`insert into adress_pruefwert (aktion_id, pruefwert, teilnahme_id) values (${aktion}, ${pruefwert}, ${tB})`,
+    ).rejects.toThrow(/duplicate key/);
+
+    const andereAktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    const avAnders = await legeAktionJeVereinAn(db.sql, andereAktion, vereinB);
+    const tAnders = await legeTeilnahmeAn(db.sql, avAnders, await legeFanAn(db.sql, vereinB), true);
+    await db.sql`insert into adress_pruefwert (aktion_id, pruefwert, teilnahme_id) values (${andereAktion}, ${pruefwert}, ${tAnders})`;
+  });
+
+  it("lässt einen Prüfwert nur an einer Teilnahme derselben Aktion hängen", async () => {
+    const andereAktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    const t = await legeTeilnahmeAn(db.sql, avA, await legeFanAn(db.sql, vereinA), true);
+    await expect(
+      db.sql`insert into adress_pruefwert (aktion_id, pruefwert, teilnahme_id)
+             values (${andereAktion}, ${testPruefwert()}, ${t})`,
+    ).rejects.toThrow(/foreign key/);
+  });
+});
+
+describe("Löschen eines Fans", () => {
+  it("behält die Teilnahme als anonyme Zahl und entfernt Links", async () => {
+    const aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    const verein = await legeVereinAn(db.sql);
+    const av = await legeAktionJeVereinAn(db.sql, aktion, verein);
+    const fan = await legeFanAn(db.sql, verein);
+    const teilnahme = await legeTeilnahmeAn(db.sql, av, fan, true);
+    await db.sql`insert into link_token (pruefwert, zweck, verein_id, fan_id)
+                 values (${testPruefwert()}, 'loeschen', ${verein}, ${fan})`;
+
+    await db.sql`delete from fan where id = ${fan}`;
+
+    const [t] = await db.sql`select fan_id, bestaetigt_am is not null as bestaetigt from teilnahme where id = ${teilnahme}`;
+    expect(t).toEqual({ fan_id: null, bestaetigt: true });
+    const links = await db.sql`select 1 from link_token where verein_id = ${verein}`;
+    expect(links).toHaveLength(0);
+  });
+
+  it("verhindert das Löschen, solange ein Nachweis noch keinen Prüfwert hat [P6]", async () => {
+    const verein = await legeVereinAn(db.sql);
+    const fan = await legeFanAn(db.sql, verein);
+    const [{ id }] = await db.sql`
+      insert into einwilligung_ereignis (verein_id, fan_id, einwilligungstext_id, art)
+      values (${verein}, ${fan}, ${texte.werbung}, 'erteilt') returning id`;
+    await expect(db.sql`delete from fan where id = ${fan}`).rejects.toThrow(/check constraint/);
+
+    await db.sql`update einwilligung_ereignis set adress_pruefwert = ${testPruefwert()} where id = ${id}`;
+    await db.sql`delete from fan where id = ${fan}`;
+    const [e] = await db.sql`select fan_id, adress_pruefwert is not null as mit_pruefwert from einwilligung_ereignis where id = ${id}`;
+    expect(e).toEqual({ fan_id: null, mit_pruefwert: true });
+  });
+});

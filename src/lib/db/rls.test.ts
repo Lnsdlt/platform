@@ -1,0 +1,344 @@
+import type { Sql } from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { APP_ROLLE } from "./supabase-nachbau";
+import {
+  legeAktionAn,
+  legeAktionJeVereinAn,
+  legeSponsorAn,
+  legeTexteAn,
+  legeVereinMitDatenAn,
+  testPruefwert,
+  type Texte,
+  type VereinMitDaten,
+} from "./testdaten";
+import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
+import { imVereinsvorgang, VORGANGSROLLE } from "./vereinsvorgang";
+
+// Regel 4: Jede Tabelle mit Personen- oder Mandantenbezug hat RLS, mit Test.
+// Hier gilt das für jede Tabelle in public. Kommt eine Tabelle dazu, schlägt der erste
+// Test fehl, bis sie hier eingetragen und ihre Trennung geprüft ist.
+const ALLE_TABELLEN = [
+  "adress_pruefwert",
+  "aktion",
+  "aktion_geld_je_teilnahme",
+  "aktion_je_verein",
+  "anfrage_zaehler",
+  "betrieb_einstellung",
+  "einwilligung_ereignis",
+  "einwilligungstext",
+  "fan",
+  "link_token",
+  "sponsor",
+  "teilnahme",
+  "verein",
+];
+
+const API_ROLLEN = ["anon", "authenticated", "service_role"];
+const RECHTE = ["select", "insert", "update", "delete", "truncate", "references", "trigger"];
+
+describe("Rechte und Rollen", () => {
+  let db: Testdatenbank;
+  beforeAll(async () => {
+    db = await erzeugeTestdatenbank();
+  });
+  afterAll(async () => {
+    await db.entfernen();
+  });
+
+  it("hat für jede Tabelle in public RLS an und erzwungen", async () => {
+    const tabellen = await db.sql`
+      select c.relname, c.relrowsecurity, c.relforcerowsecurity
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind in ('r', 'p')
+      order by c.relname`;
+    expect(tabellen.map((t) => t.relname)).toEqual(ALLE_TABELLEN);
+    for (const t of tabellen) {
+      expect({ tabelle: t.relname, rls: t.relrowsecurity, erzwungen: t.relforcerowsecurity }).toEqual(
+        { tabelle: t.relname, rls: true, erzwungen: true },
+      );
+    }
+  });
+
+  it("gibt anon, authenticated und service_role kein Recht an Tabellen, Sequenzen oder Funktionen", async () => {
+    const funde = await db.sql`
+      select r.rolname, c.relname, p.recht
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join pg_roles r
+      cross join unnest(${RECHTE}::text[]) as p(recht)
+      where n.nspname in ('public', 'intern') and c.relkind in ('r', 'p', 'v', 'm')
+        and r.rolname = any(${API_ROLLEN}::text[])
+        and has_table_privilege(r.oid, c.oid, p.recht)`;
+    expect(funde).toEqual([]);
+
+    const sequenzen = await db.sql`
+      select r.rolname, c.relname from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join pg_roles r
+      where n.nspname in ('public', 'intern') and c.relkind = 'S'
+        and r.rolname = any(${API_ROLLEN}::text[])
+        and has_sequence_privilege(r.oid, c.oid, 'usage,select,update')`;
+    expect(sequenzen).toEqual([]);
+
+    const funktionen = await db.sql`
+      select r.rolname, p.proname from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      cross join pg_roles r
+      where n.nspname in ('public', 'intern') and r.rolname = any(${API_ROLLEN}::text[])
+        and has_function_privilege(r.oid, p.oid, 'execute')`;
+    expect(funktionen).toEqual([]);
+
+    const schema = await db.sql`
+      select r.rolname from pg_roles r
+      where r.rolname = any(${API_ROLLEN}::text[]) and has_schema_privilege(r.oid, 'intern', 'usage')`;
+    expect(schema).toEqual([]);
+  });
+
+  it("gibt neuen Tabellen aus späteren Migrationen keine Rechte für die API-Rollen", async () => {
+    await db.migrationsSql`create table spaetere_tabelle (wert int)`;
+    const [{ anon }] = await db.sql`
+      select has_table_privilege('anon', 'public.spaetere_tabelle', 'select') as anon`;
+    expect(anon).toBe(false);
+    await db.migrationsSql`drop table spaetere_tabelle`;
+  });
+
+  it("legt die Login-Rolle der Anwendung ohne eigene Rechte an: kein Superuser, kein BYPASSRLS, nur Mitglied von fan_vorgang", async () => {
+    const [rolle] = await db.sql`
+      select rolcanlogin, rolsuper, rolbypassrls, rolinherit, rolcreaterole, rolcreatedb
+      from pg_roles where rolname = ${APP_ROLLE}`;
+    expect(rolle).toEqual({
+      rolcanlogin: true,
+      rolsuper: false,
+      rolbypassrls: false,
+      rolinherit: false,
+      rolcreaterole: false,
+      rolcreatedb: false,
+    });
+    const mitglied = await db.sql`
+      select g.rolname from pg_auth_members m
+      join pg_roles g on g.oid = m.roleid join pg_roles u on u.oid = m.member
+      where u.rolname = ${APP_ROLLE}`;
+    expect(mitglied.map((m) => m.rolname)).toEqual([VORGANGSROLLE]);
+  });
+
+  it("macht fan_vorgang und die Login-Rolle zu Eigentümern von nichts und gibt der Login-Rolle kein Recht an Tabellen", async () => {
+    const eigentum = await db.sql`
+      select c.relname from pg_class c join pg_roles r on r.oid = c.relowner
+      where r.rolname in (${APP_ROLLE}, ${VORGANGSROLLE})`;
+    expect(eigentum).toEqual([]);
+    const [vorgang] = await db.sql`
+      select rolcanlogin, rolbypassrls, rolsuper from pg_roles where rolname = ${VORGANGSROLLE}`;
+    expect(vorgang).toEqual({ rolcanlogin: false, rolbypassrls: false, rolsuper: false });
+
+    const rechte = await db.sql`
+      select c.relname, p.recht from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join unnest(${RECHTE}::text[]) as p(recht)
+      where n.nspname = 'public' and c.relkind = 'r'
+        and has_table_privilege(${APP_ROLLE}, c.oid, p.recht)`;
+    expect(rechte).toEqual([]);
+  });
+
+  it("lässt jede Abfrage der Anwendung ohne Wechsel in fan_vorgang scheitern", async () => {
+    for (const tabelle of ALLE_TABELLEN) {
+      await expect(db.appSql.unsafe(`select * from public.${tabelle} limit 1`)).rejects.toThrow(
+        /permission denied/,
+      );
+    }
+  });
+
+  it("lässt die Anwendung in keine andere Rolle wechseln", async () => {
+    for (const rolle of ["postgres", "nachbau_postgres", "service_role", "authenticated", "anon"]) {
+      await expect(
+        db.appSql.begin((tx) => tx.unsafe(`set local role ${rolle}`)),
+      ).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it("verbietet fan_vorgang, Trigger abzuschalten oder Tabellen zu ändern", async () => {
+    const [{ id }] = await db.sql`insert into verein (name, kurzname) values ('SV Probe', 'SV Probe') returning id`;
+    await expect(
+      imVereinsvorgang(db.appSql, id, (tx) =>
+        tx`alter table einwilligungstext disable trigger einwilligungstext_unveraenderlich`,
+      ),
+    ).rejects.toThrow(/must be owner/);
+    await expect(
+      imVereinsvorgang(db.appSql, id, (tx) => tx`alter table fan disable row level security`),
+    ).rejects.toThrow(/must be owner/);
+  });
+});
+
+describe("Mandantentrennung", () => {
+  let db: Testdatenbank;
+  let texte: Texte;
+  let a: VereinMitDaten;
+  let b: VereinMitDaten;
+  let aktionNurB: string;
+  let sponsorNurB: string;
+
+  beforeAll(async () => {
+    db = await erzeugeTestdatenbank();
+    const sponsor = await legeSponsorAn(db.sql, "Beispiel Bank");
+    texte = await legeTexteAn(db.sql);
+    const aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    a = await legeVereinMitDatenAn(db.sql, aktion, texte, "TSV Beispielstadt");
+    b = await legeVereinMitDatenAn(db.sql, aktion, texte, "FC Musterdorf");
+    sponsorNurB = await legeSponsorAn(db.sql, "Beispiel Autohaus");
+    aktionNurB = await legeAktionAn(db.sql, { sponsorId: sponsorNurB, texte });
+    await legeAktionJeVereinAn(db.sql, aktionNurB, b.vereinId);
+  });
+  afterAll(async () => {
+    await db.entfernen();
+  });
+
+  async function alsVerein(vereinId: string, abfrage: string) {
+    return imVereinsvorgang(db.appSql, vereinId, (tx) => tx.unsafe(abfrage));
+  }
+
+  it("zeigt ohne gesetzten Verein nichts", async () => {
+    const ergebnis = await db.appSql.begin(async (tx) => {
+      await tx.unsafe(`set local role ${VORGANGSROLLE}`);
+      const zaehlungen: Record<string, number> = {};
+      for (const t of ["verein", "aktion_je_verein", "aktion", "aktion_geld_je_teilnahme", "sponsor",
+        "einwilligungstext", "fan", "teilnahme", "link_token", "einwilligung_ereignis"]) {
+        const [{ anzahl }] = await tx.unsafe(`select count(*)::int as anzahl from public.${t}`);
+        zaehlungen[t] = anzahl;
+      }
+      return zaehlungen;
+    });
+    expect(Object.values(ergebnis).every((anzahl) => anzahl === 0)).toBe(true);
+  });
+
+  it.each([
+    ["verein", "id", (v: VereinMitDaten) => v.vereinId],
+    ["aktion_je_verein", "id", (v: VereinMitDaten) => v.aktionJeVereinId],
+    ["fan", "id", (v: VereinMitDaten) => v.fanId],
+    ["teilnahme", "id", (v: VereinMitDaten) => v.teilnahmeId],
+    ["link_token", "verein_id", (v: VereinMitDaten) => v.vereinId],
+    ["einwilligung_ereignis", "verein_id", (v: VereinMitDaten) => v.vereinId],
+  ] as const)("zeigt in %s nur Zeilen des eigenen Vereins", async (tabelle, spalte, wert) => {
+    const zeilenA = await alsVerein(a.vereinId, `select ${spalte}::text as w from public.${tabelle}`);
+    expect(new Set(zeilenA.map((z) => z.w))).toEqual(new Set([wert(a)]));
+    const zeilenB = await alsVerein(b.vereinId, `select ${spalte}::text as w from public.${tabelle}`);
+    expect(new Set(zeilenB.map((z) => z.w))).toEqual(new Set([wert(b)]));
+  });
+
+  it("zeigt nur Aktionen, Einstellungen und Sponsoren, an denen der eigene Verein teilnimmt", async () => {
+    const aktionenA = await alsVerein(a.vereinId, "select id::text from public.aktion");
+    const aktionenB = await alsVerein(b.vereinId, "select id::text from public.aktion");
+    expect(aktionenA).toHaveLength(1);
+    expect(aktionenB.map((z) => z.id)).toContain(aktionNurB);
+    expect(aktionenA.map((z) => z.id)).not.toContain(aktionNurB);
+
+    const geldA = await alsVerein(a.vereinId, "select aktion_id::text as id from public.aktion_geld_je_teilnahme");
+    expect(geldA.map((z) => z.id)).toEqual(aktionenA.map((z) => z.id));
+
+    const sponsorenA = await alsVerein(a.vereinId, "select id::text from public.sponsor");
+    expect(sponsorenA.map((z) => z.id)).not.toContain(sponsorNurB);
+    const sponsorenB = await alsVerein(b.vereinId, "select id::text from public.sponsor");
+    expect(sponsorenB.map((z) => z.id)).toContain(sponsorNurB);
+  });
+
+  it("verweigert den Zugriff auf Prüfwerte, Ratenbegrenzung und Betriebseinstellung ganz", async () => {
+    for (const tabelle of ["adress_pruefwert", "anfrage_zaehler", "betrieb_einstellung"]) {
+      await expect(alsVerein(a.vereinId, `select * from public.${tabelle}`)).rejects.toThrow(
+        /permission denied/,
+      );
+    }
+  });
+
+  it("lässt nicht für einen fremden Verein schreiben", async () => {
+    const versuche: Array<(tx: Sql) => Promise<unknown>> = [
+      (tx) => tx`
+        insert into fan (verein_id, vorname, nachname, email, email_normalisiert)
+        values (${b.vereinId}, 'Max', 'Beispiel', 'max@beispiel.invalid', 'max@beispiel.invalid')`,
+      (tx) => tx`
+        insert into teilnahme (aktion_je_verein_id, aktion_id, verein_id)
+        select id, aktion_id, verein_id from aktion_je_verein where id = ${b.aktionJeVereinId}`,
+      (tx) => tx`
+        insert into einwilligung_ereignis (verein_id, fan_id, einwilligungstext_id, art)
+        values (${b.vereinId}, ${b.fanId}, ${texte.datenschutz}, 'erteilt')`,
+      (tx) => tx`
+        insert into link_token (pruefwert, zweck, verein_id, fan_id)
+        values (${testPruefwert()}, 'abmelden', ${b.vereinId}, ${b.fanId})`,
+    ];
+    for (const versuch of versuche) {
+      await expect(imVereinsvorgang(db.appSql, a.vereinId, versuch)).rejects.toThrow(
+        /row-level security/,
+      );
+    }
+  });
+
+  it("lässt für den eigenen Verein eine Anmeldung anlegen", async () => {
+    const email = "neu@beispiel.invalid";
+    const ergebnis = await imVereinsvorgang(db.appSql, a.vereinId, async (tx) => {
+      const [fan] = await tx`
+        insert into fan (verein_id, vorname, nachname, email, email_normalisiert)
+        values (${a.vereinId}, 'Max', 'Beispiel', ${email}, ${email}) returning id`;
+      const [teilnahme] = await tx`
+        insert into teilnahme (aktion_je_verein_id, aktion_id, verein_id, fan_id)
+        select id, aktion_id, verein_id, ${fan.id} from aktion_je_verein where id = ${a.aktionJeVereinId}
+        returning id`;
+      return teilnahme.id;
+    });
+    expect(ergebnis).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("erlaubt fan_vorgang weder Ändern noch Löschen", async () => {
+    const versuche = [
+      `update public.fan set vorname = 'Geaendert'`,
+      `delete from public.fan`,
+      `update public.teilnahme set bestaetigt_am = now()`,
+      `delete from public.teilnahme`,
+      `update public.einwilligung_ereignis set art = 'widerrufen'`,
+      `delete from public.einwilligung_ereignis`,
+      `update public.link_token set verbraucht_am = now()`,
+      `delete from public.link_token`,
+      `insert into public.einwilligungstext (art, version, text) values ('werbung', 99, 'x')`,
+      `update public.aktion set titel = 'x'`,
+      `insert into public.verein (name, kurzname) values ('x', 'x')`,
+    ];
+    for (const abfrage of versuche) {
+      await expect(alsVerein(a.vereinId, abfrage)).rejects.toThrow(/permission denied/);
+    }
+  });
+
+  it("bleibt getrennt, auch wenn ein Vorgang die Rolle zurücksetzt", async () => {
+    await expect(
+      imVereinsvorgang(db.appSql, a.vereinId, async (tx) => {
+        await tx`reset role`;
+        return tx`select * from fan`;
+      }),
+    ).rejects.toThrow(/permission denied/);
+  });
+});
+
+describe("imVereinsvorgang", () => {
+  let db: Testdatenbank;
+  beforeAll(async () => {
+    db = await erzeugeTestdatenbank();
+  });
+  afterAll(async () => {
+    await db.entfernen();
+  });
+
+  it("weist eine Vereins-Kennung ab, die keine UUID ist", async () => {
+    for (const falsch of ["", "1", "' or true --", "00000000-0000-0000-0000-00000000000g"]) {
+      await expect(imVereinsvorgang(db.appSql, falsch, (tx) => tx`select 1`)).rejects.toThrow(
+        /Verein/,
+      );
+    }
+  });
+
+  it("setzt Rolle und Verein nur für die eigene Transaktion", async () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    const drin = await imVereinsvorgang(db.appSql, id, (tx) =>
+      tx`select current_user::text as rolle, current_setting('app.verein_id', true) as verein`,
+    );
+    expect(drin[0]).toEqual({ rolle: VORGANGSROLLE, verein: id });
+
+    const danach = await db.appSql`
+      select current_user::text as rolle, coalesce(current_setting('app.verein_id', true), '') as verein`;
+    expect(danach[0]).toEqual({ rolle: APP_ROLLE, verein: "" });
+  });
+});
