@@ -8,3 +8,11 @@ export const ERGEBNIS_TEXT: Record<BestaetigungsErgebnis, string> = {
   ungueltig: "Dieser Link ist ungültig.",
   gesperrt: "Anmeldungen sind hier noch nicht möglich.",
 };
+
+/**
+ * Was die Server Action dem Browser zurückgibt. "schon_dabei" wird zu "bestaetigt", damit auch
+ * die Antwort selbst nicht verrät, dass die Adresse schon bei einem anderen Verein zählt.
+ */
+export function fuerBrowser(ergebnis: BestaetigungsErgebnis): BestaetigungsErgebnis {
+  return ergebnis === "schon_dabei" ? "bestaetigt" : ergebnis;
+}

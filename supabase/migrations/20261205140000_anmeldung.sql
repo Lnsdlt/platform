@@ -16,8 +16,8 @@ begin
 end
 $$;
 
--- Merkt, ob der Fan für diese Teilnahme neu angelegt wurde. Nur dann wird er gelöscht,
--- wenn die Adresse in der Aktion schon bei einem anderen Verein bestätigt ist [P5].
+-- Merkt, ob der Fan für diese Teilnahme neu angelegt wurde. Das ist ein Prüfmerkmal. Ob ein
+-- Fan gelöscht wird, entscheidet dagegen nur, ob er danach noch eine Teilnahme hat [P5].
 alter table public.teilnahme add column fan_neu boolean not null default false;
 
 -- Jede erteilte Einwilligung gehört zu dem Bestätigungslink ihrer Anmeldung. Bestätigt wird
@@ -285,7 +285,6 @@ declare
   v_vorname text;
   v_nachname text;
   v_email_neu text;
-  v_fan_neu boolean;
 begin
   -- Link zuerst nur lesen, um Fan und Teilnahme zu finden.
   select l.id, l.verein_id, l.teilnahme_id, l.fan_id
@@ -297,8 +296,8 @@ begin
   end if;
 
   perform 1 from public.fan f where f.id = v_fan for update;
-  select t.aktion_id, t.bestaetigt_am, t.fan_neu
-    into v_aktion, v_bestaetigt, v_fan_neu
+  select t.aktion_id, t.bestaetigt_am
+    into v_aktion, v_bestaetigt
     from public.teilnahme t
     where t.id = v_teilnahme
     for update;
@@ -339,7 +338,9 @@ begin
     -- Anmeldung neu angelegt wurde, wird gelöscht [P5]. Ein schon bekannter Fan bleibt.
     delete from public.einwilligung_ereignis e where e.teilnahme_id = v_teilnahme;
     delete from public.teilnahme t where t.id = v_teilnahme;
-    if v_fan_neu and not exists (select 1 from public.teilnahme t where t.fan_id = v_fan) then
+    -- Gelöscht wird der Fan, sobald er keine Teilnahme mehr hat, gleich über wie viele
+    -- Aktionen er angelegt wurde. Wer je bestätigt hat, hat immer eine Teilnahme und bleibt.
+    if not exists (select 1 from public.teilnahme t where t.fan_id = v_fan) then
       delete from public.fan f where f.id = v_fan;
     end if;
     return 'schon_dabei';
