@@ -13,7 +13,8 @@ end
 $$;
 
 -- hometurf_server: Mit dieser Rolle meldet sich die Anwendung an. Sie hat selbst keine Rechte
--- an Tabellen und darf nur in fan_vorgang wechseln, seit Bauschritt 3 auch in verein_zugang. Das Passwort wird außerhalb des
+-- an Tabellen und darf nur in fan_vorgang wechseln, seit Bauschritt 3 auch in
+-- verein_zugang. Das Passwort wird außerhalb des
 -- Repositorys gesetzt (Regel 1). Ohne Passwort ist keine Anmeldung möglich.
 do $$
 begin
