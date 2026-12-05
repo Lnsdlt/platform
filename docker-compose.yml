@@ -1,0 +1,15 @@
+# Lokale Datenbank für Entwicklung und Tests. Nur auf diesem Rechner erreichbar.
+# Start: docker compose up -d   Danach: npm run db:vorbereiten
+# Das Passwort ist ein unkritischer Beispielwert und gilt nur lokal.
+services:
+  datenbank:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:54322:5432"
+    volumes:
+      - datenbank:/var/lib/postgresql/data
+
+volumes:
+  datenbank:

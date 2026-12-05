@@ -6,11 +6,42 @@
 | test | Kopie des Produkts zum Ausprobieren | erfundene Testdaten | Agenten über Pull Requests |
 | produktion | Echtbetrieb | echte Daten | nur über zusammengeführten Code auf `main` |
 
-Die Umgebung steht in der Variable `APP_UMGEBUNG` (`lokal`, `test`, `produktion`). Fehlt sie, gilt `lokal`. Die Prüfung liegt in `src/lib/umgebung.ts` und weist unbekannte Werte ab. Beim Start der Anwendung wird sie ab Schritt 2 aufgerufen, bisher läuft sie nur im Test.
+Die Umgebung steht in der Variable `APP_UMGEBUNG` (`lokal`, `test`, `produktion`). Fehlt sie, gilt `lokal`. Die Prüfung liegt in `src/lib/umgebung.ts` und weist unbekannte Werte ab. Beim Start jeder Server-Instanz ruft `src/instrumentation.ts` sie auf. Ein unbekannter Wert bricht den Start ab.
+
+## Lokale Datenbank
+
+Lokal und in der Prüfkette läuft Postgres 17 ohne Supabase. Was Supabase von sich aus mitbringt (Rollen `anon`, `authenticated`, `service_role`, Schema `auth`, Voreinstellungen für Rechte), bildet `db/lokal/supabase-nachbau.sql` nach. Diese Datei läuft nie gegen Supabase. Weil `postgres` auf Supabase kein Superuser ist, laufen die Migrationen lokal über eine eigene Verbindung als nachgebaute Rolle `nachbau_postgres`: kein Superuser, mit CREATEROLE, CREATEDB und BYPASSRLS, Mitglied von `anon`, `authenticated` und `service_role` und Eigentümerin der Datenbank. `pgcrypto` und `uuid-ossp` liegen wie auf Supabase im Schema `extensions`, das im Suchpfad steht.
+
+Meldet der Nachbau, die Rolle `nachbau_postgres` stamme aus einer älteren Fassung, die lokale Datenbank neu aufsetzen: `docker compose down -v`, dann `docker compose up -d` und `npm run db:vorbereiten`.
+
+### Regeln für Migrationen
+
+- Funktionen aus Erweiterungen immer mit Schema ansprechen, etwa `extensions.digest(...)`.
+- Rollen gelten für den ganzen Postgres-Server. Lokal teilen sich alle Testdatenbanken einen Server, auf Supabase hat jedes Projekt seinen eigenen. Rollen deshalb immer so anlegen:
+
+```sql
+do $$
+begin
+  create role beispiel_rolle nologin;
+exception when duplicate_object or unique_violation then null;
+end
+$$;
+```
+
+- Ändern sich die Eigenschaften einer Rolle, braucht es eine neue Migration mit `alter role`. Lokal hilft danach `docker compose down -v`.
+
+| Pfad | Inhalt |
+|---|---|
+| `docker-compose.yml` | lokaler Postgres auf `localhost:54322` |
+| `supabase/migrations/` | Migrationen im Format der Supabase-CLI, laufen später unverändert auf Supabase |
+| `db/lokal/supabase-nachbau.sql` | Nachbau der Supabase-Grundausstattung, nur lokal und in der Prüfkette |
+| `scripts/db-vorbereiten.ts` | legt die Datenbank `hometurf` an und wendet Nachbau und Migrationen an |
+
+Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie danach. Was ein abgebrochener Lauf liegen lässt, räumt ein späterer Lauf nach einer Stunde auf. `TEST_DATABASE_URL` aus `.env.local` gilt für Tests und Skripte. Tests und Skripte verbinden nur mit `localhost` oder `127.0.0.1` und brechen bei `APP_UMGEBUNG=produktion` ab (Regel 8, `src/lib/db/ziel.ts`). Die Adresse wird streng zerlegt, der Datenbanktreiber bekommt nur die geprüften Einzelangaben.
 
 ## Stand
 
-Eingerichtet: lokal, automatische Prüfkette, Region `fra1` in `vercel.json`.
+Eingerichtet: lokal mit eigener Datenbank, automatische Prüfkette mit Postgres, Region `fra1` in `vercel.json`.
 
 Offen, weil dafür Konten des Inhabers nötig sind:
 
