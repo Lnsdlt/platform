@@ -6,6 +6,7 @@ import { MIGRATIONEN_ORDNER, wendeMigrationenAn } from "../src/lib/db/migratione
 import {
   MIGRATIONSPASSWORT,
   MIGRATIONSROLLE,
+  setzeLokalesAppPasswort,
   wendeSupabaseNachbauAn,
 } from "../src/lib/db/supabase-nachbau.ts";
 import { leseLokalesZiel } from "../src/lib/db/ziel.ts";
@@ -57,4 +58,13 @@ try {
   );
 } finally {
   await migrationsSql.end();
+}
+
+// Die Login-Rolle der Anwendung legen die Migrationen ohne Passwort an. Lokal bekommt
+// sie den unkritischen Beispielwert, auf Supabase setzt ihn der Inhaber selbst.
+const passwortSql = postgres({ ...ziel, database: DATENBANK, max: 1, onnotice: () => {} });
+try {
+  await setzeLokalesAppPasswort(passwortSql);
+} finally {
+  await passwortSql.end();
 }

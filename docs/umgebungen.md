@@ -29,13 +29,21 @@ $$;
 ```
 
 - Ändern sich die Eigenschaften einer Rolle, braucht es eine neue Migration mit `alter role`. Lokal hilft danach `docker compose down -v`.
+- Jede neue Tabelle bekommt in derselben Migration `enable` und `force row level security`, ein `revoke all` für `public`, `anon`, `authenticated` und `service_role` und danach nur die Rechte und Regeln, die sie braucht (Regel 4). Die Migration `grundlage` schaltet die Voreinstellung von Supabase ab, nach der neue Tabellen in `public` sofort für `anon` offen sind.
+
+### Rollen der Anwendung
+
+- `hometurf_server`: Login-Rolle der Anwendung. Kein Superuser, kein BYPASSRLS, kein eigenes Recht an Tabellen, nur Mitglied von `fan_vorgang` ohne Vererbung. Die Migration legt sie ohne Passwort an. Lokal setzen `npm run db:vorbereiten` und die Tests den unkritischen Beispielwert `hometurf_server_lokal`. Auf Supabase setzt der Inhaber das Passwort selbst im SQL-Editor (`alter role hometurf_server password '…'`) und hinterlegt die Verbindung nur in Vercel (Regel 1).
+- `fan_vorgang`: Jeder Vorgang wechselt mit `set local role fan_vorgang` in diese Rolle und setzt `app.verein_id` für die Transaktion (`src/lib/db/vereinsvorgang.ts`). Die RLS-Regeln lassen nur Zeilen dieses Vereins durch. Was über Vereine hinweg prüfen muss (etwa die doppelte Teilnahme, Regel 15), läuft später über eigens geprüfte Funktionen mit `security definer`. Angelegt werden darf nur eine neue, unbestätigte Anmeldung: Spalten wie `bestaetigt_am`, `angemeldet_am`, `zeitpunkt` oder `verbraucht_am` sind für `fan_vorgang` gesperrt.
+- Grenze der Sperren: Einwilligungstexte, freigeschaltete Aktionen und Geldeinstellungen sperren Trigger. Die Eigentümerin der Tabellen (die Migrationsrolle, auf Supabase `postgres`) könnte Trigger abschalten. Gegen sie schützt nur die Prüfung jeder Migration im Pull Request, nicht die Datenbank.
+- Grenze der Trennung: Innerhalb einer Transaktion könnte eingeschleustes SQL `app.verein_id` selbst umsetzen. RLS schützt also vor vergessenen Filtern und Programmfehlern, nicht vor eingeschleustem SQL. Dagegen helfen nur Abfragen mit Parametern (wie überall in `postgres`-Tagged-Templates) und keine Eingaben in `unsafe`.
 
 | Pfad | Inhalt |
 |---|---|
 | `docker-compose.yml` | lokaler Postgres auf `localhost:54322` |
 | `supabase/migrations/` | Migrationen im Format der Supabase-CLI, laufen später unverändert auf Supabase |
 | `db/lokal/supabase-nachbau.sql` | Nachbau der Supabase-Grundausstattung, nur lokal und in der Prüfkette |
-| `scripts/db-vorbereiten.ts` | legt die Datenbank `hometurf` an und wendet Nachbau und Migrationen an |
+| `scripts/db-vorbereiten.ts` | legt die Datenbank `hometurf` an, wendet Nachbau und Migrationen an und setzt lokal das Passwort von `hometurf_server` |
 
 Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie danach. Was ein abgebrochener Lauf liegen lässt, räumt ein späterer Lauf nach einer Stunde auf. `TEST_DATABASE_URL` aus `.env.local` gilt für Tests und Skripte. Tests und Skripte verbinden nur mit `localhost` oder `127.0.0.1` und brechen bei `APP_UMGEBUNG=produktion` ab (Regel 8, `src/lib/db/ziel.ts`). Die Adresse wird streng zerlegt, der Datenbanktreiber bekommt nur die geprüften Einzelangaben.
 

@@ -9,7 +9,8 @@ describe("Supabase-Nachbau", () => {
   let db: Testdatenbank;
 
   beforeAll(async () => {
-    db = await erzeugeTestdatenbank();
+    // Ohne Migrationen: Sie schalten die Voreinstellungen von Supabase bewusst ab.
+    db = await erzeugeTestdatenbank({ ohneMigrationen: true });
   });
   afterAll(async () => {
     await db.entfernen();

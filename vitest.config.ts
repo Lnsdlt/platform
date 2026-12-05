@@ -13,7 +13,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
-    globalSetup: ["src/lib/db/test-vorbereitung.ts"],
+    globalSetup: ["src/lib/db/test-global-setup.ts"],
     // Tests mit Datenbank legen je Testdatei eine eigene Datenbank an.
     testTimeout: 20_000,
     hookTimeout: 30_000,
