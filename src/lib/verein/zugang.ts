@@ -14,6 +14,7 @@ import {
 } from "@/lib/sicherheit/pruefwerte";
 import type { Schluessel } from "@/lib/sicherheit/schluessel";
 import type { Umgebung } from "@/lib/umgebung";
+import type { AnsprechpersonAuskunft } from "@/lib/verein/ansprechperson";
 
 // Zugang der Vereine (Plan 3, Abschnitt 1): Login per Link aus einer Mail, Sitzung, Abmelden.
 // Alles läuft als verein_zugang über die freigegebenen Funktionen in intern.
@@ -178,6 +179,22 @@ export async function vereinsBereich(
     sitzungLaeuftAb: new Date(daten.sitzung_laeuft_ab),
     datenschutzhinweis: daten.datenschutzhinweis,
   };
+}
+
+/**
+ * Auskunft an die angemeldete Ansprechperson (Plan 3, Abschnitt 8, H5): alles, was zu ihr
+ * gespeichert ist, nur ihre eigenen Daten. Null ohne gültige Sitzung.
+ */
+export async function vereinsAuskunft(
+  d: VereinsAbhaengigkeiten,
+  sitzungToken: string | undefined,
+): Promise<AnsprechpersonAuskunft | null> {
+  if (istGesperrt(d.umgebung) || !istTokenForm(sitzungToken)) return null;
+  return imVereinszugang(d.sql, async (tx) => {
+    const [{ auskunft }] = await tx`
+      select intern.verein_auskunft(${sitzungPruefwert(d.sitzungSchluessel, sitzungToken)}) as auskunft`;
+    return (auskunft as AnsprechpersonAuskunft | null) ?? null;
+  });
 }
 
 export type AbmeldeErgebnis = "abgemeldet" | "abgelehnt";

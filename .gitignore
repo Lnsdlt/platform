@@ -48,3 +48,5 @@ next-env.d.ts
 
 # Lokal geschriebene Mails (MAIL_VERSAND=datei)
 /.mails/
+# Lokal geschriebene Auskünfte an Ansprechpersonen (npm run verein:auskunft)
+/.auskunft/

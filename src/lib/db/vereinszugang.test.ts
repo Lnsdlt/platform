@@ -108,7 +108,8 @@ describe("Rolle verein_zugang", () => {
     const [{ nutzen }] = await db.sql`
       select has_schema_privilege(${ZUGANGSROLLE}, 'intern', 'usage') as nutzen`;
     expect(nutzen).toBe(true);
-    // Abschnitt A2: Login, Einlösen, Bereich, Abmelden, dazu Ratenbegrenzung und Formularzeiten.
+    // Abschnitte A2 und A3: Login, Einlösen, Bereich, Auskunft, Abmelden, dazu Ratenbegrenzung
+    // und Formularzeiten.
     // verein_sitzung_gueltig ist ein innerer Baustein und für niemanden freigegeben.
     const funktionen = await db.sql`
       select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -120,6 +121,7 @@ describe("Rolle verein_zugang", () => {
       "intern.formular_zeiten",
       "intern.rate_zaehlen",
       "intern.verein_abmelden",
+      "intern.verein_auskunft",
       "intern.verein_bereich",
       "intern.verein_link_einloesen",
       "intern.verein_login_anfordern",

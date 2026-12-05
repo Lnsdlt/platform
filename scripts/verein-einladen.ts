@@ -11,8 +11,7 @@ import { DateiVersand, MAIL_ORDNER } from "../src/lib/mail/versand.ts";
 import { leseSchluessel, leseSitzungsSchluessel } from "../src/lib/sicherheit/schluessel.ts";
 import { leseUmgebung } from "../src/lib/umgebung.ts";
 import { ladeEin } from "../src/lib/verein/einladen.ts";
-
-const STANDARD_DATENBANK = "hometurf";
+import { fehlerMeldung, skriptDatenbank } from "./skript-hilfe.ts";
 
 try {
   const umgebung = leseUmgebung(process.env.APP_UMGEBUNG);
@@ -29,8 +28,7 @@ try {
       datenbank: { type: "string" },
     },
   });
-  const datenbank = values.datenbank ?? STANDARD_DATENBANK;
-  if (!/^[a-z0-9_]+$/.test(datenbank)) throw new Error("Der Name der Datenbank ist ungültig.");
+  const datenbank = skriptDatenbank(values.datenbank);
   const sitzungSchluessel = leseSitzungsSchluessel(process.env, umgebung, leseSchluessel(process.env, umgebung));
   const basisUrl = pruefeBasisUrl(process.env.APP_BASIS_URL ?? "");
 
@@ -55,13 +53,6 @@ try {
     await sql.end();
   }
 } catch (fehler) {
-  // Unique-Verletzung des Teilindex auf lower(email): Adresse schon bei einer aktiven Person.
-  const code = typeof fehler === "object" && fehler !== null && "code" in fehler ? fehler.code : null;
-  if (code === "23505") {
-    console.error("Diese Adresse ist schon bei einer aktiven Ansprechperson eingetragen (P6).");
-  } else {
-    // Nur die Meldung, nie Werte aus der Umgebung oder ein Token.
-    console.error(fehler instanceof Error && !("code" in fehler) ? fehler.message : `Fehler: ${code ?? "unbekannt"}`);
-  }
+  console.error(fehlerMeldung(fehler));
   process.exitCode = 1;
 }
