@@ -31,6 +31,18 @@ describe("pruefeLokalesZiel", () => {
     ).toThrow(/produktion/i);
   });
 
+  it("weist Adressen ab, über die der Treiber doch zu einem fremden Host verbinden könnte", () => {
+    for (const url of [
+      "postgres://u:p@localhost#,beispiel.invalid:5432/postgres",
+      "postgres://u:p@localhost,beispiel.invalid:5432/postgres",
+      "postgres://u:p@localhost:54322/postgres?host=beispiel.invalid",
+      "postgres://u:p@localhost:54322/postgres?hostaddr=10.0.0.5",
+      "postgres://u:p@localhost:54322/postgres?sslmode=disable",
+    ]) {
+      expect(() => pruefeLokalesZiel(url, "lokal")).toThrow();
+    }
+  });
+
   it("weist Adressen ab, die keine Postgres-Adresse sind", () => {
     expect(() => pruefeLokalesZiel("kein-url", "lokal")).toThrow();
     expect(() => pruefeLokalesZiel("http://localhost:54322/postgres", "lokal")).toThrow();

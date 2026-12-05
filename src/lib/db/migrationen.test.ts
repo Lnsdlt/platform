@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MIGRATIONEN_ORDNER, leseMigrationen, wendeMigrationenAn } from "./migrationen";
+import { MIGRATIONSROLLE } from "./supabase-nachbau";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
 
 function ordnerMit(dateien: Record<string, string>): string {
@@ -79,6 +80,33 @@ describe("wendeMigrationenAn", () => {
       ["20261205090000", "tabelle"],
       ["20261205100000", "zeile"],
     ]);
+  });
+
+  it("wendet Migrationen als nachgebaute Supabase-Rolle an, nicht als Superuser", async () => {
+    const o = ordnerMit({
+      "20261205090000_wer.sql":
+        "create table wer as select current_user::text as rolle, " +
+        "(select rolsuper from pg_roles where rolname = current_user) as superuser;",
+    });
+    ordner.push(o);
+    await wendeMigrationenAn(db.sql, o, { rolle: MIGRATIONSROLLE });
+    const [zeile] = await db.sql`select rolle, superuser from wer`;
+    expect(zeile).toEqual({ rolle: MIGRATIONSROLLE, superuser: false });
+  });
+
+  it("wendet bei gleichzeitigen Läufen jede Migration genau einmal an", async () => {
+    const o = ordnerMit({
+      "20261205090000_a.sql": "create table a (wert int);",
+      "20261205100000_b.sql": "create table b (wert int);",
+      "20261205110000_c.sql": "create table c (wert int);",
+    });
+    ordner.push(o);
+    const laeufe = await Promise.all([
+      wendeMigrationenAn(db.sql, o),
+      wendeMigrationenAn(db.sql, o),
+      wendeMigrationenAn(db.sql, o),
+    ]);
+    expect(laeufe.flat().sort()).toEqual(["20261205090000", "20261205100000", "20261205110000"]);
   });
 
   it("wendet beim zweiten Lauf nichts erneut an", async () => {

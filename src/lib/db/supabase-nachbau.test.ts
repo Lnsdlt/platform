@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { wendeSupabaseNachbauAn } from "./supabase-nachbau";
+import { MIGRATIONSROLLE, wendeSupabaseNachbauAn } from "./supabase-nachbau";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
 
 // Der Nachbau bildet lokal und in der Prüfkette nach, was Supabase von sich aus
@@ -27,8 +27,23 @@ describe("Supabase-Nachbau", () => {
     ]);
   });
 
+  it("bildet die Rolle postgres von Supabase nach: kein Superuser, aber CREATEROLE, CREATEDB und BYPASSRLS", async () => {
+    const [rolle] = await db.sql`
+      select rolsuper, rolcreaterole, rolcreatedb, rolbypassrls from pg_roles
+      where rolname = ${MIGRATIONSROLLE}`;
+    expect(rolle).toEqual({
+      rolsuper: false,
+      rolcreaterole: true,
+      rolcreatedb: true,
+      rolbypassrls: true,
+    });
+  });
+
   it("gibt wie Supabase neuen Tabellen in public Rechte für anon (das müssen die Migrationen abfangen)", async () => {
-    await db.sql`create table voreinstellung_beispiel (wert int)`;
+    await db.sql.begin(async (tx) => {
+      await tx.unsafe(`set local role ${MIGRATIONSROLLE}`);
+      await tx`create table voreinstellung_beispiel (wert int)`;
+    });
     const [{ darf }] = await db.sql`
       select has_table_privilege('anon', 'public.voreinstellung_beispiel', 'select') as darf`;
     expect(darf).toBe(true);
