@@ -8,7 +8,7 @@ import { protokolliereFehler } from "@/lib/server/fehler";
 import { anmeldenAktion } from "./aktionen";
 import { AnmeldeFormular } from "./formular";
 import { Stand } from "./stand";
-import { ANTWORT_TEXT, vorlaeufig, zeitpunkt } from "./texte";
+import { abschluss, ANTWORT_TEXT, vorlaeufig, zeitpunkt } from "./texte";
 
 // Schlichtes HTML ohne eigene Gestaltung [P4]. Der Geldzähler wird bei jedem Aufruf aus den
 // Teilnahmen berechnet (Regel 10), nichts davon wird zwischengespeichert.
@@ -66,7 +66,7 @@ async function Inhalt({ params }: { params: Promise<{ kennung: string }> }) {
       return (
         <>
           <h1>{z.kopf.titel}</h1>
-          <p>Die Aktion ist beendet. Danke an alle, die mitgemacht haben!</p>
+          <p>{abschluss(z.kopf)}</p>
           <h2>Ergebnis</h2>
           <Stand stand={z.stand} verein={z.kopf.verein} offen={false} />
           {z.zaehltNochBis && <p>{vorlaeufig(z.zaehltNochBis)}</p>}

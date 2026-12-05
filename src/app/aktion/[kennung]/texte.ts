@@ -1,3 +1,4 @@
+import type { Kopf } from "@/lib/aktion/aktionsseite";
 import type { GeldJeTeilnahmeStand } from "@/kampagnentypen/geld-je-teilnahme";
 import type { Feld } from "@/lib/anmeldung/anmelden";
 import type { FormularAntwort } from "@/lib/anmeldung/antwort";
@@ -72,4 +73,16 @@ export function verlosungSatz(verlosung: { anWerbungGekoppelt: boolean }): strin
 /** Teilt einen Einwilligungstext für die Anzeige an Leerzeilen. Der Text selbst bleibt (Regel 6). */
 export function absaetze(text: string): string[] {
   return text.split(/\r?\n[ \t]*\r?\n/).filter((a) => a.trim() !== "");
+}
+
+/**
+ * Sichtbarer Satz am Knopf. Mit dem Absenden speichert intern.anmelden eine Einwilligung zur
+ * geltenden Fassung des Datenschutztextes. Ob das so richtig ist, klärt der Anwalt mit Z4.
+ */
+export function datenschutzSatz(): string {
+  return "Mit „Mitmachen“ meldest du dich an und akzeptierst die Datenschutzhinweise unten.";
+}
+
+export function abschluss(kopf: Kopf): string {
+  return `Die Aktion ist beendet. Danke an ${kopf.sponsor} und an alle, die für ${kopf.verein} mitgemacht haben!`;
 }

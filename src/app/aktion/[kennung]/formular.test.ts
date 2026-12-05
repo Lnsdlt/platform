@@ -16,7 +16,7 @@ function formular(mehr: Partial<Formular> = {}): string {
     marke: "marke-beispiel",
     ...mehr,
   };
-  return renderToStaticMarkup(createElement(AnmeldeFormular, { formular: f, aktion: async () => ({ art: "fehler" }) }));
+  return renderToStaticMarkup(createElement(AnmeldeFormular, { formular: f, aktion: async () => ({ art: "fehler" as const }) }));
 }
 
 function feld(html: string, name: string): string | null {

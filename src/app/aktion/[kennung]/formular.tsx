@@ -3,7 +3,8 @@
 import { useActionState, useState } from "react";
 import type { Formular } from "@/lib/aktion/aktionsseite";
 import type { FormularAntwort } from "@/lib/anmeldung/antwort";
-import { absaetze, ANTWORT_TEXT, FELD_TEXT, verlosungSatz } from "./texte";
+import { FELD, JA } from "@/lib/anmeldung/felder";
+import { absaetze, ANTWORT_TEXT, datenschutzSatz, FELD_TEXT, verlosungSatz } from "./texte";
 
 type Aktion = (vorher: FormularAntwort | null, formData: FormData) => Promise<FormularAntwort>;
 
@@ -22,7 +23,7 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
   }
   const fehler = new Set(antwort?.felder ?? []);
   const feld = (name: "vorname" | "nachname" | "email") => ({
-    name,
+    name: FELD[name],
     value: werte[name],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setWerte({ ...werte, [name]: e.target.value }),
     "aria-invalid": fehler.has(name) || undefined,
@@ -31,12 +32,12 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
 
   return (
     <form action={absenden}>
-      <input type="hidden" name="marke" value={formular.marke} />
+      <input type="hidden" name={FELD.marke} value={formular.marke} />
       {/* Verstecktes Feld gegen Bots [P3]. Menschen sehen und füllen es nicht. */}
       <div hidden>
         <label>
           Webseite
-          <input type="text" name="webseite" tabIndex={-1} autoComplete="off" defaultValue="" />
+          <input type="text" name={FELD.falle} tabIndex={-1} autoComplete="off" defaultValue="" />
         </label>
       </div>
 
@@ -63,8 +64,8 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
         <label>
           <input
             type="checkbox"
-            name="werbung"
-            value="ja"
+            name={FELD.werbung}
+            value={JA}
             required={formular.werbungPflicht}
             checked={werbung}
             onChange={(e) => setWerbung(e.target.checked)}
@@ -82,8 +83,8 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
           <label>
             <input
               type="checkbox"
-              name="alter"
-              value="ja"
+              name={FELD.alter}
+              value={JA}
               required
               checked={alter}
               onChange={(e) => setAlter(e.target.checked)}
@@ -109,6 +110,7 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
       {antwort?.art === "eingabe_fehler" && <p role="alert">Bitte prüf deine Angaben.</p>}
       {/* Ohne Kopplung nimmt jede Anmeldung teil. Das steht direkt am Knopf. */}
       {formular.verlosung && !formular.verlosung.anWerbungGekoppelt && <p>{verlosungSatz(formular.verlosung)}</p>}
+      <p>{datenschutzSatz()}</p>
       <p>
         <button type="submit" disabled={laeuft}>
           Mitmachen

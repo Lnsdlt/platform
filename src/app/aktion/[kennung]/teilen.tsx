@@ -15,8 +15,10 @@ export function Teilen({ kennung, titel }: { kennung: string; titel: string }) {
       }
       await navigator.clipboard.writeText(url);
       setHinweis("Link kopiert.");
-    } catch {
-      // Abbruch durch die Person oder kein Zugriff auf die Zwischenablage: Link zum Abschreiben.
+    } catch (fehler) {
+      // Abbruch des Teilen-Dialogs durch die Person: nichts zu tun.
+      if (fehler instanceof DOMException && fehler.name === "AbortError") return;
+      // Kein Teilen und kein Zugriff auf die Zwischenablage: Link zum Abschreiben.
       setHinweis(url);
     }
   }
