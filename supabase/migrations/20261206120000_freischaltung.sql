@@ -147,7 +147,8 @@ begin
     select av.id, av.verein_id, av.zugesagt_am from public.aktion_je_verein av
     where av.aktion_id = p_aktion order by av.id for no key update
   loop
-    continue when v_av.zugesagt_am is not null or v_text.id is null;
+    -- Nach dem Ende ist keine Zusage mehr möglich, also auch keine Übernahme (wie intern.zusagen).
+    continue when v_av.zugesagt_am is not null or v_text.id is null or now() >= v_aktion.ende;
     v_quelle := intern.uebernahme_quelle(v_av.id);
     continue when v_quelle is null;
     -- Die zur Freischaltung aktive Ansprechperson, als Letztes gesperrt und unter der Sperre

@@ -141,9 +141,9 @@ describe("Aktion und Einstellungen", () => {
     await expect(
       db.sql`select intern.aktion_freischalten(${id})`,
     ).rejects.toThrow(/Betrag und Obergrenze/);
-    // Auch der direkte Weg scheitert, an der Prüfung der Einstellungen oder am Freischaltweg.
+    // Auch der direkte Weg scheitert, schon am Freischaltweg.
     await expect(db.sql`update aktion set status = 'freigeschaltet' where id = ${id}`).rejects.toThrow(
-      /Betrag und Obergrenze|nur über intern.aktion_freischalten/,
+      /nur über intern.aktion_freischalten/,
     );
   });
 

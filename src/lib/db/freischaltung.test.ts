@@ -297,6 +297,20 @@ describe("Übernahme der Zusage", () => {
     expect(await zugesagtAm(av2)).toBeNull();
   });
 
+  it("übernimmt nicht bei einer schon beendeten Aktion", async () => {
+    const v = await vereinMitQuelle();
+    const ziel = await legeAktionAn(db.sql, {
+      sponsorId: await neuerSponsor(),
+      texte,
+      beginn: new Date(Date.now() - 35 * TAG),
+      ende: new Date(Date.now() - 7 * TAG),
+      freischalten: false,
+    });
+    const av = await legeAktionJeVereinAn(db.sql, ziel, v.verein, false);
+    expect((await freischalten(ziel)).uebernommen).toEqual([]);
+    expect(await zugesagtAm(av)).toBeNull();
+  });
+
   it("übernimmt nur bei derselben Version des Zusagetextes", async () => {
     const v = await vereinMitQuelle();
     await neueVersion();
