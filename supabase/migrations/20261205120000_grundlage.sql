@@ -13,7 +13,7 @@ end
 $$;
 
 -- hometurf_server: Mit dieser Rolle meldet sich die Anwendung an. Sie hat selbst keine Rechte
--- an Tabellen und darf nur in fan_vorgang wechseln. Das Passwort wird außerhalb des
+-- an Tabellen und darf nur in fan_vorgang wechseln, seit Bauschritt 3 auch in verein_zugang. Das Passwort wird außerhalb des
 -- Repositorys gesetzt (Regel 1). Ohne Passwort ist keine Anmeldung möglich.
 do $$
 begin
@@ -62,7 +62,7 @@ begin
   end if;
   -- Niemand außer fan_vorgang selbst und Superusern erbt die Rechte der beiden Rollen.
   -- In die Rollen wechseln dürfen nur hometurf_server (in fan_vorgang) und die anlegende
-  -- Rolle mit ADMIN.
+  -- Rolle mit ADMIN. Für verein_zugang prüft das die Migration vereinszugang.
   if exists (
     select 1 from pg_roles r
     cross join unnest(array['fan_vorgang', 'hometurf_server']) as g(ziel)

@@ -90,7 +90,7 @@ describe("Rolle verein_zugang", () => {
       join pg_namespace n on n.oid = c.relnamespace
       cross join unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) as p(recht)
       where n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%'
-        and c.relkind in ('r', 'p', 'v', 'm')
+        and c.relkind in ('r', 'p', 'v', 'm', 'f')
         and (has_table_privilege(${ZUGANGSROLLE}, c.oid, p.recht)
              or (p.recht in ('select', 'insert', 'update', 'references')
                  and has_any_column_privilege(${ZUGANGSROLLE}, c.oid, p.recht)))`;
@@ -98,6 +98,7 @@ describe("Rolle verein_zugang", () => {
     const sequenzen = await db.sql`
       select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where c.relkind = 'S' and n.nspname not in ('pg_catalog', 'information_schema')
+        -- case statt and: Postgres wertet sonst die Funktion auch für andere Relationen aus.
         and case when c.relkind = 'S'
             then has_sequence_privilege(${ZUGANGSROLLE}, c.oid, 'usage,select,update') else false end`;
     expect(sequenzen).toEqual([]);
@@ -215,6 +216,35 @@ describe("Ansprechperson", () => {
       db.sql`update ansprechperson set ersetzt_am = now(), email = null where id = ${zweite}`,
     ).rejects.toThrow(/check constraint/);
   });
+  it("lässt eine ersetzte Person nicht wieder aktiv werden und den Verein nicht wechseln", async () => {
+    const verein = await legeVereinAn(db.sql, "SV Endgültig");
+    const anderer = await legeVereinAn(db.sql, "SV Anderer");
+    const id = await legeAnsprechpersonAn(db.sql, verein);
+    await expect(
+      db.sql`update ansprechperson set verein_id = ${anderer} where id = ${id}`,
+    ).rejects.toThrow(/unveränderlich/);
+    await expect(
+      db.sql`update ansprechperson set erstellt_am = now() - interval '1 day' where id = ${id}`,
+    ).rejects.toThrow(/unveränderlich/);
+    await db.sql`update ansprechperson set ersetzt_am = now() where id = ${id}`;
+    await expect(
+      db.sql`update ansprechperson set ersetzt_am = null where id = ${id}`,
+    ).rejects.toThrow(/unveränderlich/);
+    await expect(
+      db.sql`update ansprechperson set ersetzt_am = now() + interval '1 day' where id = ${id}`,
+    ).rejects.toThrow(/unveränderlich/);
+  });
+
+  it("weist Mailadressen ohne @ oder mit Leerzeichen am Rand und leere Namen ab", async () => {
+    const verein = await legeVereinAn(db.sql, "SV Form");
+    for (const email of ["ohne-at.beispiel.invalid", " vorstand@beispiel.invalid", "vorstand@beispiel.invalid ", "@beispiel.invalid"]) {
+      await expect(legeAnsprechpersonAn(db.sql, verein, email), email).rejects.toThrow(/check constraint/);
+    }
+    await expect(
+      db.sql`insert into ansprechperson (verein_id, vorname, nachname, email)
+             values (${verein}, '  ', 'Beispiel', 'leer@beispiel.invalid')`,
+    ).rejects.toThrow(/check constraint/);
+  });
 });
 
 describe("Links und Sitzungen des Vereins", () => {
@@ -236,29 +266,50 @@ describe("Links und Sitzungen des Vereins", () => {
                  values (${testPruefwert()}, ${person}, ${a}, now() + interval '7 days')`;
   });
 
+  it("lässt Ablauf und Verbrauch nicht vor dem Anlegen liegen", async () => {
+    const verein = await legeVereinAn(db.sql, "SV Zeit");
+    const person = await legeAnsprechpersonAn(db.sql, verein);
+    await expect(
+      db.sql`insert into verein_link (pruefwert, zweck, ansprechperson_id, verein_id, gueltig_bis)
+             values (${testPruefwert()}, 'login', ${person}, ${verein}, now() - interval '1 minute')`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      db.sql`insert into verein_link (pruefwert, zweck, ansprechperson_id, verein_id, gueltig_bis, verbraucht_am)
+             values (${testPruefwert()}, 'login', ${person}, ${verein}, now() + interval '1 minute', now() - interval '1 minute')`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      db.sql`insert into verein_sitzung (pruefwert, ansprechperson_id, verein_id, laeuft_ab)
+             values (${testPruefwert()}, ${person}, ${verein}, now() - interval '1 minute')`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      db.sql`insert into verein_sitzung (pruefwert, ansprechperson_id, verein_id, laeuft_ab, beendet_am)
+             values (${testPruefwert()}, ${person}, ${verein}, now() + interval '1 day', now() - interval '1 minute')`,
+    ).rejects.toThrow(/check constraint/);
+  });
+
   it("speichert nur Prüfwerte, keine Tokens, und kennt nur Einladung und Login", async () => {
     const verein = await legeVereinAn(db.sql, "SV Prüfwert");
     const person = await legeAnsprechpersonAn(db.sql, verein);
     for (const pruefwert of ["kurz", "G".repeat(64), testPruefwert().toUpperCase()]) {
       await expect(
         db.sql`insert into verein_link (pruefwert, zweck, ansprechperson_id, verein_id, gueltig_bis)
-               values (${pruefwert}, 'login', ${person}, ${verein}, now())`,
+               values (${pruefwert}, 'login', ${person}, ${verein}, now() + interval '1 minute')`,
       ).rejects.toThrow(/check constraint/);
       await expect(
         db.sql`insert into verein_sitzung (pruefwert, ansprechperson_id, verein_id, laeuft_ab)
-               values (${pruefwert}, ${person}, ${verein}, now())`,
+               values (${pruefwert}, ${person}, ${verein}, now() + interval '1 minute')`,
       ).rejects.toThrow(/check constraint/);
     }
     await expect(
       db.sql`insert into verein_link (pruefwert, zweck, ansprechperson_id, verein_id, gueltig_bis)
-             values (${testPruefwert()}, 'abmelden', ${person}, ${verein}, now())`,
+             values (${testPruefwert()}, 'abmelden', ${person}, ${verein}, now() + interval '1 minute')`,
     ).rejects.toThrow(/check constraint/);
     const doppelt = testPruefwert();
     await db.sql`insert into verein_link (pruefwert, zweck, ansprechperson_id, verein_id, gueltig_bis)
-                 values (${doppelt}, 'login', ${person}, ${verein}, now())`;
+                 values (${doppelt}, 'login', ${person}, ${verein}, now() + interval '1 minute')`;
     await expect(
       db.sql`insert into verein_link (pruefwert, zweck, ansprechperson_id, verein_id, gueltig_bis)
-             values (${doppelt}, 'login', ${person}, ${verein}, now())`,
+             values (${doppelt}, 'login', ${person}, ${verein}, now() + interval '1 minute')`,
     ).rejects.toThrow(/unique/);
   });
 });

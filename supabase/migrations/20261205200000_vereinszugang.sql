@@ -70,21 +70,48 @@ grant usage on schema intern to verein_zugang;
 create table public.ansprechperson (
   id uuid primary key default gen_random_uuid(),
   verein_id uuid not null references public.verein (id),
-  vorname text check (length(vorname) between 1 and 100),
-  nachname text check (length(nachname) between 1 and 100),
-  email text check (length(email) between 3 and 254),
+  vorname text check (length(vorname) between 1 and 100 and btrim(vorname) <> ''),
+  nachname text check (length(nachname) between 1 and 100 and btrim(nachname) <> ''),
+  -- Exakt gespeichert, ohne Leerzeichen am Rand, damit der eindeutige Index auf lower(email)
+  -- nicht mit einer Variante umgangen werden kann.
+  email text check (length(email) between 3 and 254 and email = btrim(email)
+                    and position('@' in email) > 1),
   erstellt_am timestamptz not null default now(),
   ersetzt_am timestamptz,
   daten_entfernt_am timestamptz,
   unique (id, verein_id),
-  -- Aktiv heißt: nicht ersetzt. Eine aktive Person hat immer Name und Mail.
-  check (ersetzt_am is not null
-         or (vorname is not null and nachname is not null and email is not null)),
-  -- Name und Mail sind entweder vollständig da oder vollständig entfernt, mit Zeitpunkt.
+  -- Aktiv heißt: nicht ersetzt. Name und Mail sind entweder vollständig da oder vollständig
+  -- entfernt, mit Zeitpunkt. Entfernen geht nur nach dem Ersetzen. Daraus folgt: Eine aktive
+  -- Person hat immer Name und Mail.
   check ((daten_entfernt_am is null and vorname is not null and nachname is not null and email is not null)
       or (daten_entfernt_am is not null and vorname is null and nachname is null and email is null)),
   check (daten_entfernt_am is null or ersetzt_am is not null)
 );
+
+-- Verein und Anlage stehen fest. Ersetzen und Entfernen sind endgültig: ersetzt_am und
+-- daten_entfernt_am wechseln nur einmal von leer auf einen Wert. So wird eine ersetzte Person
+-- samt ihren alten Sitzungen nie wieder aktiv.
+create or replace function intern.sperre_ansprechperson() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.id <> old.id or new.verein_id <> old.verein_id or new.erstellt_am <> old.erstellt_am
+     or (old.ersetzt_am is not null and new.ersetzt_am is distinct from old.ersetzt_am)
+     or (old.daten_entfernt_am is not null
+         and new.daten_entfernt_am is distinct from old.daten_entfernt_am) then
+    raise exception 'Verein, Anlage, Ersetzen und Entfernen einer Ansprechperson sind unveränderlich.'
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end
+$$;
+
+revoke all on function intern.sperre_ansprechperson() from public, anon, authenticated, service_role;
+
+create trigger ansprechperson_sperre
+  before update on public.ansprechperson
+  for each row execute function intern.sperre_ansprechperson();
 
 create unique index ansprechperson_aktiv_je_verein
   on public.ansprechperson (verein_id) where ersetzt_am is null;
@@ -103,6 +130,8 @@ create table public.verein_link (
   erstellt_am timestamptz not null default now(),
   gueltig_bis timestamptz not null,
   verbraucht_am timestamptz,
+  check (gueltig_bis > erstellt_am),
+  check (verbraucht_am is null or verbraucht_am >= erstellt_am),
   foreign key (ansprechperson_id, verein_id) references public.ansprechperson (id, verein_id)
 );
 
@@ -118,6 +147,8 @@ create table public.verein_sitzung (
   erstellt_am timestamptz not null default now(),
   laeuft_ab timestamptz not null,
   beendet_am timestamptz,
+  check (laeuft_ab > erstellt_am),
+  check (beendet_am is null or beendet_am >= erstellt_am),
   foreign key (ansprechperson_id, verein_id) references public.ansprechperson (id, verein_id)
 );
 
