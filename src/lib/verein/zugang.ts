@@ -49,10 +49,7 @@ const MAX_ADRESSE = 254;
 /** Grobe Form einer Adresse: eine Zeile ohne Leer- und Steuerzeichen, mit "@" nicht vorne. */
 function adresseInForm(wert: string): boolean {
   return (
-    [...wert].length >= 3 &&
-    [...wert].length <= MAX_ADRESSE &&
-    wert.indexOf("@") > 0 &&
-    !/[\s\p{Cc}\p{Cf}]/u.test(wert)
+    [...wert].length >= 3 && [...wert].length <= MAX_ADRESSE && wert.indexOf("@") > 0 && !/[\s\p{Cc}\p{Cf}]/u.test(wert)
   );
 }
 
@@ -154,6 +151,10 @@ export interface VereinsBereich {
   ansprechperson: { vorname: string; nachname: string; email: string };
   sitzungLaeuftAb: Date;
   datenschutzhinweis: { version: number; text: string } | null;
+  /** Geltendes Wappen ohne Bild; das Bild liefert die Route /verein/wappen/<pruefsumme>. */
+  wappen: { pruefsumme: string; breite: number; hoehe: number; hochgeladenAm: Date } | null;
+  /** Geltende Hauptfarbe mit der berechneten Schriftfarbe. */
+  farbe: { farbe: string; schriftfarbe: "schwarz" | "weiss"; gesetztAm: Date } | null;
 }
 
 /** Daten der Startseite /verein, oder null ohne gültige Sitzung. */
@@ -170,6 +171,8 @@ export async function vereinsBereich(
       ansprechperson: VereinsBereich["ansprechperson"];
       sitzung_laeuft_ab: string;
       datenschutzhinweis: VereinsBereich["datenschutzhinweis"];
+      wappen: { pruefsumme: string; breite: number; hoehe: number; hochgeladen_am: string } | null;
+      farbe: { farbe: string; schriftfarbe: "schwarz" | "weiss"; gesetzt_am: string } | null;
     } | null;
   });
   if (!daten) return null;
@@ -178,6 +181,17 @@ export async function vereinsBereich(
     ansprechperson: daten.ansprechperson,
     sitzungLaeuftAb: new Date(daten.sitzung_laeuft_ab),
     datenschutzhinweis: daten.datenschutzhinweis,
+    wappen: daten.wappen && {
+      pruefsumme: daten.wappen.pruefsumme,
+      breite: daten.wappen.breite,
+      hoehe: daten.wappen.hoehe,
+      hochgeladenAm: new Date(daten.wappen.hochgeladen_am),
+    },
+    farbe: daten.farbe && {
+      farbe: daten.farbe.farbe,
+      schriftfarbe: daten.farbe.schriftfarbe,
+      gesetztAm: new Date(daten.farbe.gesetzt_am),
+    },
   };
 }
 

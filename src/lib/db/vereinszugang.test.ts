@@ -16,7 +16,14 @@ import { imVereinszugang, VORGANGSROLLE, ZUGANGSROLLE } from "./vereinsvorgang";
 // Die Rolle fan_vorgang darf im Vereinskontext Fan-Zeilen lesen. Der Zugang der Vereine
 // bekommt deshalb eine eigene Rolle ohne jedes Recht an Tabellen (Regel 7, V6).
 
-const NEUE_TABELLEN = ["ansprechperson", "verein_link", "verein_sitzung"];
+const NEUE_TABELLEN = [
+  "ansprechperson",
+  "verein_link",
+  "verein_sitzung",
+  "vereinsbild",
+  "vereinsfarbe",
+  "upload_versuch",
+];
 const FAN_TABELLEN = [
   "fan",
   "teilnahme",
@@ -109,7 +116,7 @@ describe("Rolle verein_zugang", () => {
       select has_schema_privilege(${ZUGANGSROLLE}, 'intern', 'usage') as nutzen`;
     expect(nutzen).toBe(true);
     // Abschnitte A2 und A3: Login, Einlösen, Bereich, Auskunft, Abmelden, dazu Ratenbegrenzung
-    // und Formularzeiten. B1: Aktionen des Vereins und Zusagen.
+    // und Formularzeiten. B1: Aktionen des Vereins und Zusagen. C: Upload zählen, Wappen und Farbe.
     // verein_sitzung_gueltig ist ein innerer Baustein und für niemanden freigegeben.
     const funktionen = await db.sql`
       select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -124,8 +131,12 @@ describe("Rolle verein_zugang", () => {
       "intern.verein_aktionen",
       "intern.verein_auskunft",
       "intern.verein_bereich",
+      "intern.verein_farbe_setzen",
       "intern.verein_link_einloesen",
       "intern.verein_login_anfordern",
+      "intern.verein_upload_zaehlen",
+      "intern.verein_wappen_lesen",
+      "intern.verein_wappen_speichern",
       "intern.zusagen",
     ]);
   });

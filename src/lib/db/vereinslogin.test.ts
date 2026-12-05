@@ -212,6 +212,9 @@ describe("Sitzung", () => {
       ansprechperson: { vorname: "Erika", nachname: "Beispiel", email: a.email },
       sitzung_laeuft_ab: expect.any(String),
       datenschutzhinweis: { version: 1, text: expect.stringMatching(/^ENTWURF, nicht rechtsgeprüft\./) },
+      // Wappen und Farbe (C) sind noch nicht gesetzt.
+      wappen: null,
+      farbe: null,
     });
   });
 
@@ -252,7 +255,14 @@ describe("Sitzung", () => {
     const sitzung = testPruefwert();
     await einloesen(pruefwert, sitzung);
     const b = await bereich(sitzung);
-    expect(Object.keys(b ?? {}).sort()).toEqual(["ansprechperson", "datenschutzhinweis", "sitzung_laeuft_ab", "verein"]);
+    expect(Object.keys(b ?? {}).sort()).toEqual([
+      "ansprechperson",
+      "datenschutzhinweis",
+      "farbe",
+      "sitzung_laeuft_ab",
+      "verein",
+      "wappen",
+    ]);
     const [fan] = await db.sql`select email from fan where verein_id = ${v.vereinId}`;
     expect(JSON.stringify(b)).not.toContain(fan.email);
   });

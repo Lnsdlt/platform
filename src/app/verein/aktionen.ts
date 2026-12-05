@@ -9,13 +9,16 @@ import { vereinsAbhaengigkeiten } from "@/lib/server/verein-abhaengigkeiten";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { wirksameUmgebung } from "@/lib/umgebung";
 import { abmelden, linkEinloesen, loginAnfordern, loginLinkAnlegen, sitzungsCookie } from "@/lib/verein/zugang";
+import { farbeSetzen } from "@/lib/verein/farbe";
 import { zusagen } from "@/lib/verein/zusage";
 import {
   EINLOESE_FELD,
+  FARB_FELD,
   LOGIN_FELD,
   ZUSAGE_FELD,
   type AbmeldeAntwort,
   type EinloeseAntwort,
+  type FarbAntwort,
   type LoginAntwort,
   type ZusageAntwort,
 } from "./texte";
@@ -130,5 +133,25 @@ export async function zusagenAktion(_vorher: ZusageAntwort | null, formData: For
     return "fehler";
   }
   if (ergebnis !== "abgelehnt" && ergebnis !== "gesperrt") refresh();
+  return ergebnis;
+}
+
+/** Hauptfarbe setzen (Plan 3, Abschnitt 4, Q5): Sitzung, Herkunft, Form. Die Schrift berechnet der Server. */
+export async function farbeSetzenAktion(_vorher: FarbAntwort | null, formData: FormData): Promise<FarbAntwort> {
+  if (gesperrt()) return "gesperrt";
+  let ergebnis: FarbAntwort;
+  try {
+    const d = vereinsAbhaengigkeiten();
+    if (!d) return "fehler";
+    ergebnis = await farbeSetzen(d, {
+      sitzungToken: (await cookies()).get(sitzungsCookie(d.umgebung).name)?.value,
+      origin: (await anfrage()).origin,
+      farbe: feld(formData, FARB_FELD.farbe),
+    });
+  } catch (fehler) {
+    protokolliereFehler("verein_farbe_setzen", fehler);
+    return "fehler";
+  }
+  if (ergebnis === "gespeichert") refresh();
   return ergebnis;
 }

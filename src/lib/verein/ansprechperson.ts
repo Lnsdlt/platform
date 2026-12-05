@@ -84,6 +84,10 @@ export interface AnsprechpersonAuskunft {
     betrag_cent: number | null;
     obergrenze_cent: number | null;
   }[];
+  /** Von dieser Person hochgeladene Wappen, ohne das Bild selbst (C). */
+  wappen: { hochgeladen_am: string; rechte_bestaetigt_am: string; breite: number; hoehe: number; pruefsumme: string }[];
+  /** Von dieser Person gesetzte Farben (C). */
+  farben: { gesetzt_am: string; farbe: string; schriftfarbe: "schwarz" | "weiss" }[];
 }
 
 /** Auskunft für eine Ansprechperson, auch eine frühere ohne Zugang. Null, wenn es sie nicht gibt. */
