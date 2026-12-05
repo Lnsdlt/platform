@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import type { Formular } from "@/lib/aktion/aktionsseite";
 import type { FormularAntwort } from "@/lib/anmeldung/antwort";
-import { ANTWORT_TEXT, FELD_TEXT } from "./texte";
+import { absaetze, ANTWORT_TEXT, FELD_TEXT, verlosungSatz } from "./texte";
 
 type Aktion = (vorher: FormularAntwort | null, formData: FormData) => Promise<FormularAntwort>;
 
@@ -74,6 +74,8 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
         </label>
         {fehler.has("werbung") && <span> {FELD_TEXT.werbung}</span>}
       </p>
+      {/* Bei Kopplung steht direkt an der Checkbox, dass sie auch die Verlosung auslöst. */}
+      {formular.verlosung?.anWerbungGekoppelt && <p>{verlosungSatz(formular.verlosung)}</p>}
 
       {formular.mindestalter !== null && (
         <p>
@@ -94,22 +96,19 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
 
       {formular.verlosung && formular.texte.verlosung && (
         <details>
-          <summary>
-            Verlosung:{" "}
-            {formular.verlosung.anWerbungGekoppelt
-              ? "Teilnahme nur mit Einwilligung in Werbung"
-              : "Teilnahmebedingungen"}
-          </summary>
-          <p>{formular.texte.verlosung}</p>
+          <summary>Teilnahmebedingungen der Verlosung</summary>
+          <Text text={formular.texte.verlosung} />
         </details>
       )}
 
       <details>
         <summary>Datenschutz</summary>
-        <p>{formular.texte.datenschutz}</p>
+        <Text text={formular.texte.datenschutz} />
       </details>
 
       {antwort?.art === "eingabe_fehler" && <p role="alert">Bitte prüf deine Angaben.</p>}
+      {/* Ohne Kopplung nimmt jede Anmeldung teil. Das steht direkt am Knopf. */}
+      {formular.verlosung && !formular.verlosung.anWerbungGekoppelt && <p>{verlosungSatz(formular.verlosung)}</p>}
       <p>
         <button type="submit" disabled={laeuft}>
           Mitmachen
@@ -117,4 +116,9 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
       </p>
     </form>
   );
+}
+
+/** Einwilligungstext in Absätzen, Wortlaut unverändert (Regel 6). */
+function Text({ text }: { text: string }) {
+  return absaetze(text).map((absatz, i) => <p key={i}>{absatz}</p>);
 }

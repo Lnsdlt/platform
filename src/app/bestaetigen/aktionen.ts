@@ -1,7 +1,6 @@
 "use server";
 
-import type { GeldJeTeilnahmeStand } from "@/kampagnentypen/geld-je-teilnahme";
-import { ladeAktionsseite, type Kopf } from "@/lib/aktion/aktionsseite";
+import { standNachBestaetigung, type StandDanach } from "@/lib/aktion/nach-bestaetigung";
 import { bestaetige, type BestaetigungsErgebnis } from "@/lib/anmeldung/bestaetigen";
 import { fanVorgaengeGesperrt, serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
@@ -10,7 +9,7 @@ import { fuerBrowser } from "./texte";
 export interface BestaetigungsAntwort {
   ergebnis: BestaetigungsErgebnis;
   /** Neuer Stand des Vereins für die Seite danach (Plan 4.4), sonst null. */
-  danach: { kennung: string; kopf: Kopf; stand: GeldJeTeilnahmeStand; offen: boolean } | null;
+  danach: StandDanach | null;
 }
 
 /** Bestätigt per Knopf (POST) [P1]. Das Token prüft bestaetige erneut. */
@@ -30,12 +29,7 @@ export async function bestaetigenAktion(token: string): Promise<BestaetigungsAnt
   if (!b.kennung) return { ergebnis, danach: null };
   // Bei "bestätigt" und "schon dabei" gleich: der Stand des Vereins, dessen Link geklickt wurde.
   try {
-    const seite = await ladeAktionsseite(d, b.kennung);
-    if (seite.art !== "laeuft" && seite.art !== "beendet") return { ergebnis, danach: null };
-    return {
-      ergebnis,
-      danach: { kennung: b.kennung, kopf: seite.kopf, stand: seite.stand, offen: seite.art === "laeuft" },
-    };
+    return { ergebnis, danach: await standNachBestaetigung(d, b.kennung) };
   } catch (fehler) {
     // Die Bestätigung ist schon gespeichert. Nur der Stand fehlt dann auf der Seite.
     protokolliereFehler("stand_nach_bestaetigen", fehler);

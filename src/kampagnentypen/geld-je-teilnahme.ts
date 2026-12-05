@@ -18,9 +18,12 @@ export interface GeldJeTeilnahmeStand {
   obergrenzeErreicht: boolean;
 }
 
+/** Größter Wert der Spalte integer in der Datenbank. */
+const GROESSTER_CENT_WERT = 2 ** 31 - 1;
+
 function centWert(roh: unknown, name: string): number {
-  if (typeof roh !== "number" || !Number.isSafeInteger(roh) || roh <= 0) {
-    throw new KonfigurationsFehler(`${name} muss eine positive ganze Zahl in Cent sein.`);
+  if (typeof roh !== "number" || !Number.isInteger(roh) || roh <= 0 || roh > GROESSTER_CENT_WERT) {
+    throw new KonfigurationsFehler(`${name} muss eine positive ganze Zahl in Cent sein, höchstens ${GROESSTER_CENT_WERT}.`);
   }
   return roh;
 }
@@ -45,9 +48,9 @@ export const geldJeTeilnahme: Kampagnentyp<GeldJeTeilnahmeEinstellungen, GeldJeT
     if (!Number.isSafeInteger(teilnahmen) || teilnahmen < 0) {
       throw new RangeError("Die Zahl der Teilnahmen muss eine nicht negative ganze Zahl sein.");
     }
-    // Ab dieser Zahl ist die Obergrenze erreicht. So wird nie ein Produkt über der Obergrenze
-    // gebildet und nichts kann überlaufen.
-    const bisGrenze = Math.ceil(obergrenzeCent / betragCent);
+    // Ab dieser Zahl ist die Obergrenze erreicht, ganzzahlig aufgerundet. So wird nie ein Produkt
+    // über der Obergrenze gebildet und nichts kann überlaufen.
+    const bisGrenze = Math.floor((obergrenzeCent + betragCent - 1) / betragCent);
     const obergrenzeErreicht = teilnahmen >= bisGrenze;
     return {
       teilnahmen,

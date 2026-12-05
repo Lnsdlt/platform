@@ -341,6 +341,7 @@ describe("Mandantentrennung", () => {
       "bestaetigen",
       "bestaetigungslink_verein",
       "formular_zeiten",
+      "geldzaehler",
       "rate_zaehlen",
       "verein_id",
     ]);
@@ -360,6 +361,7 @@ describe("Mandantentrennung", () => {
       "bestaetigen",
       "bestaetigungslink_verein",
       "formular_zeiten",
+      "geldzaehler",
       "rate_zaehlen",
     ]);
   });

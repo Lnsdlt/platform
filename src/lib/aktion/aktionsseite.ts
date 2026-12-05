@@ -68,19 +68,20 @@ interface Zeile {
   text_datenschutz: string;
   text_werbung: string;
   text_verlosung: string | null;
-  teilnahmen: string;
+  teilnahmen: number | null;
 }
 
-function anzahl(roh: string): number {
-  const n = Number(roh);
-  if (!Number.isSafeInteger(n) || n < 0) throw new KonfigurationsFehler("Unerwartete Zahl der Teilnahmen.");
-  return n;
+function anzahl(roh: number | null): number {
+  if (roh === null || !Number.isSafeInteger(roh) || roh < 0) {
+    throw new KonfigurationsFehler("Unerwartete Zahl der Teilnahmen.");
+  }
+  return roh;
 }
 
 /**
- * Lädt die Aktionsseite eines Vereins mit Geldzähler. Der Zähler wird immer aus den
- * Teilnahmen berechnet (Regel 10): bestätigt, mit Bestätigung ab Beginn und vor dem Ende
- * der Nachfrist, nur Teilnahmen dieses Vereins. Gelesen wird als fan_vorgang unter RLS.
+ * Lädt die Aktionsseite eines Vereins mit Geldzähler. Gelesen wird als fan_vorgang unter RLS.
+ * Den Zähler liefert intern.geldzaehler nur als Zahl, immer aus den Teilnahmen berechnet
+ * (Regel 10): bestätigt, mit Bestätigung ab Beginn und vor dem Ende der Nachfrist.
  */
 export async function ladeAktionsseite(d: AktionsseitenAbhaengigkeiten, kennung: string): Promise<Aktionsseite> {
   if (istGesperrt(d.umgebung)) return { art: "gesperrt" };
@@ -99,13 +100,7 @@ export async function ladeAktionsseite(d: AktionsseitenAbhaengigkeiten, kennung:
         s.name as sponsor, v.name as verein,
         g.betrag_cent, g.obergrenze_cent,
         td.text as text_datenschutz, tw.text as text_werbung, tv.text as text_verlosung,
-        (
-          select count(*) from teilnahme t
-          where t.aktion_je_verein_id = av.id
-            and t.bestaetigt_am is not null
-            and t.bestaetigt_am >= a.beginn
-            and t.bestaetigt_am < a.ende + make_interval(hours => a.nachfrist_stunden)
-        )::text as teilnahmen
+        intern.geldzaehler(av.id) as teilnahmen
       from aktion_je_verein av
       join aktion a on a.id = av.aktion_id
       join sponsor s on s.id = a.sponsor_id

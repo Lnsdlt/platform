@@ -53,3 +53,23 @@ const FORMAT = new Intl.DateTimeFormat("de-DE", {
 export function zeitpunkt(d: Date): string {
   return `${FORMAT.format(d)} Uhr`;
 }
+
+export function vorlaeufig(bis: Date): string {
+  return `Das Ergebnis ist vorläufig. Bestätigungen zählen noch bis ${zeitpunkt(bis)}.`;
+}
+
+/**
+ * Sichtbarer Satz, was zur Verlosung gespeichert wird. Ohne Kopplung nimmt jede Anmeldung teil,
+ * mit Kopplung nur eine mit Einwilligung in Werbung (intern.anmelden). Ob das so zulässig ist,
+ * klärt der Anwalt (Z4).
+ */
+export function verlosungSatz(verlosung: { anWerbungGekoppelt: boolean }): string {
+  return verlosung.anWerbungGekoppelt
+    ? "Mit dem Häkchen bei der Werbung nimmst du auch an der Verlosung teil und akzeptierst ihre Teilnahmebedingungen."
+    : "Mit „Mitmachen“ nimmst du an der Verlosung teil und akzeptierst ihre Teilnahmebedingungen.";
+}
+
+/** Teilt einen Einwilligungstext für die Anzeige an Leerzeilen. Der Text selbst bleibt (Regel 6). */
+export function absaetze(text: string): string[] {
+  return text.split(/\r?\n[ \t]*\r?\n/).filter((a) => a.trim() !== "");
+}
