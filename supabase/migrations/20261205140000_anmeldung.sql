@@ -6,6 +6,16 @@
 -- Voraussetzung: Die Eigentümerin (lokal nachbau_postgres, auf Supabase postgres) hat
 -- BYPASSRLS. Deshalb filtert jede Funktion ausdrücklich nach Verein oder Token.
 
+-- Ohne BYPASSRLS der Eigentümerin würden die Funktionen an RLS scheitern. Dann lieber gar
+-- nicht erst anlegen.
+do $$
+begin
+  if not (select r.rolbypassrls from pg_catalog.pg_roles r where r.rolname = current_user) then
+    raise exception 'Die Rolle der Migrationen braucht BYPASSRLS (siehe docs/umgebungen.md).';
+  end if;
+end
+$$;
+
 -- Merkt, ob der Fan für diese Teilnahme neu angelegt wurde. Nur dann wird er gelöscht,
 -- wenn die Adresse in der Aktion schon bei einem anderen Verein bestätigt ist [P5].
 alter table public.teilnahme add column fan_neu boolean not null default false;
@@ -42,14 +52,18 @@ drop policy teilnahme_anlegen on public.teilnahme;
 drop policy link_token_anlegen on public.link_token;
 drop policy einwilligung_ereignis_anfuegen on public.einwilligung_ereignis;
 
--- Kennung einer Aktionsseite auflösen. Gibt nur Verein und Fassung heraus, danach setzt
--- der Server den Verein für den Vorgang.
+-- Kennung einer Aktionsseite auflösen. Gibt nur Verein, Fassung und die Pflichtangaben des
+-- Formulars heraus, danach setzt der Server den Verein für den Vorgang. Mit den
+-- Pflichtangaben prüft der Server Eingabefehler vor der Ratenbegrenzung.
 create or replace function intern.aktionsseite(p_kennung text)
-returns table (aktion_je_verein_id uuid, verein_id uuid)
+returns table (aktion_je_verein_id uuid, verein_id uuid, werbung_pflicht boolean, altersabfrage boolean)
 language sql stable security definer
 set search_path = ''
 as $$
-  select av.id, av.verein_id from public.aktion_je_verein av where av.kennung = p_kennung
+  select av.id, av.verein_id, a.werbe_einwilligung = 'pflicht', a.altersabfrage
+  from public.aktion_je_verein av
+  join public.aktion a on a.id = av.aktion_id
+  where av.kennung = p_kennung
 $$;
 
 -- Verein eines Bestätigungslinks. Nur für Links zum Bestätigen, sonst leer.
@@ -162,7 +176,16 @@ begin
   if found and v_bestaetigt is not null then
     return 'still';
   end if;
-  if not found then
+  if found and v_angemeldet + make_interval(days => v_frist_tage) <= now() then
+    -- Frist der unbestätigten Teilnahme abgelaufen: Die erneute Anmeldung beginnt die Frist
+    -- neu. Alte Bestätigungslinks gelten nicht mehr, ihre Einwilligungen bleiben unbestätigt.
+    update public.teilnahme t set angemeldet_am = now()
+      where t.id = v_teilnahme
+      returning t.angemeldet_am into v_angemeldet;
+    update public.link_token l set verbraucht_am = now()
+      where l.teilnahme_id = v_teilnahme and l.zweck = 'bestaetigen' and l.verbraucht_am is null;
+  end if;
+  if v_teilnahme is null then
     insert into public.teilnahme (
       aktion_je_verein_id, aktion_id, verein_id, fan_id, fan_neu,
       pruef_domain, pruef_wegwerf, pruef_ip_wert

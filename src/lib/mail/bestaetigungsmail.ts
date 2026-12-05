@@ -9,6 +9,8 @@ export interface BestaetigungsmailDaten {
   links: { bestaetigen: string; abmelden: string; loeschen: string };
   /** Was mit dieser Anmeldung zusätzlich zur Teilnahme erteilt wurde. */
   einwilligungen: { werbung: boolean; verlosung: boolean };
+  /** Name dieser Anmeldung. Ihn übernimmt der Klick, deshalb steht er in der Mail. */
+  angemeldetAls: { vorname: string; nachname: string };
 }
 
 /** Eine Zeile ohne Steuerzeichen, damit Namen keine Kopfzeilen der Mail einschleusen. */
@@ -48,7 +50,8 @@ export function baueBestaetigungsmail(d: BestaetigungsmailDaten): Mail {
     "",
     "Hallo,",
     "",
-    `du hast dich bei der Aktion "${d.aktion}" für ${verein} angemeldet.`,
+    `du hast dich bei der Aktion "${d.aktion}" für ${verein} angemeldet,`,
+    `mit dem Namen ${einzeilig(d.angemeldetAls.vorname)} ${einzeilig(d.angemeldetAls.nachname)}.`,
     "Mit dem Klick auf diesen Link bestätigst du:",
     ...punkte.map((p) => `- ${p}`),
     `${basis}/bestaetigen/${d.links.bestaetigen}`,

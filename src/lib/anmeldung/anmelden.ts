@@ -50,9 +50,11 @@ export type AnmeldeErgebnis =
 const NEUTRAL: AnmeldeErgebnis = { art: "angenommen", mail: null };
 const MAX_NAME = 100;
 
+const STEUERZEICHEN = /[\u0000-\u001f\u007f]/;
+
 function name(wert: string): string | null {
   const n = wert.trim();
-  return n.length >= 1 && n.length <= MAX_NAME ? n : null;
+  return n.length >= 1 && n.length <= MAX_NAME && !STEUERZEICHEN.test(n) ? n : null;
 }
 
 /**
@@ -91,6 +93,11 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
   };
   if (!pruefeFormularMarke(d.schluessel, e.marke, e.kennung, zeiten, new Date())) return NEUTRAL;
 
+  // Pflichtangaben der Aktion vor der Ratenbegrenzung, damit ein Fehler beim Ausfüllen kein
+  // Kontingent verbraucht. Die Datenbank prüft sie in intern.anmelden noch einmal.
+  if (seite.treffer.werbung_pflicht && !e.werbung) return { art: "eingabe_fehler", felder: ["werbung"] };
+  if (seite.treffer.altersabfrage && !e.alter) return { art: "eingabe_fehler", felder: ["alter"] };
+
   // Ratenbegrenzung je IP und je Adresse, nur über Prüfwerte [P10]. Anfragen ohne erkennbare
   // IP teilen sich einen Zähler, damit eine fehlende IP die Grenze nicht aufhebt.
   const erlaubt = await imVorgang(d.sql, async (tx) => {
@@ -118,9 +125,13 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
         ${tokenPruefwert(d.schluessel, links.abmelden)},
         ${tokenPruefwert(d.schluessel, links.loeschen)}
       ) as ergebnis`;
-    if (art !== "mail") return { art: art as string, daten: null };
+    // Die Daten für die Mail werden bei jedem Ergebnis gelesen, damit alle neutralen Antworten
+    // gleich lange dauern und niemand an der Antwortzeit eine fremde Teilnahme erkennt.
+    // An die Adresse aus dem Datensatz, nicht an die Eingabe: Bestätigt wird für ihn.
     const [daten] = await tx`
-      select v.name as verein, s.name as sponsor, a.titel as aktion
+      select v.name as verein, s.name as sponsor, a.titel as aktion,
+             (select f.email from fan f
+              where f.verein_id = av.verein_id and f.email_normalisiert = ${normalisiert}) as an
       from aktion_je_verein av
       join verein v on v.id = av.verein_id
       join aktion a on a.id = av.aktion_id
@@ -134,12 +145,14 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
       join einwilligungstext t on t.id = e.einwilligungstext_id
       where l.pruefwert = ${tokenPruefwert(d.schluessel, links.bestaetigen)} and e.art = 'erteilt'`;
     const erteilt = new Set(arten.map((z) => z.art as string));
+    if (art !== "mail" || !daten?.an) return { art: art as string, daten: null };
     return {
       art: art as string,
       daten: {
         verein: daten.verein as string,
         sponsor: daten.sponsor as string,
         aktion: daten.aktion as string,
+        an: daten.an as string,
         einwilligungen: { werbung: erteilt.has("werbung"), verlosung: erteilt.has("verlosung") },
       },
     };
@@ -150,13 +163,14 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
       return {
         art: "angenommen",
         mail: baueBestaetigungsmail({
-          an: adresse,
+          an: ergebnis.daten!.an,
           verein: ergebnis.daten!.verein,
           sponsor: ergebnis.daten!.sponsor,
           aktion: ergebnis.daten!.aktion,
           basisUrl: d.basisUrl,
           links,
           einwilligungen: ergebnis.daten!.einwilligungen,
+          angemeldetAls: { vorname, nachname },
         }),
       };
     case "still":

@@ -1,8 +1,10 @@
 // Normalisierung der E-Mail-Adresse für die Doppelprüfung [P2]. Gespeichert wird zusätzlich
-// die Adresse, wie der Fan sie eingegeben hat, denn an sie geht die Mail.
+// die Adresse, wie der Fan sie beim ersten Mal eingegeben hat. An sie gehen alle Mails.
 
 const GMAIL = new Set(["gmail.com", "googlemail.com"]);
-const FORM = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Ohne Leerraum, Steuerzeichen und Zeichen, die in Kopfzeilen einer Mail Bedeutung haben.
+const ZEICHEN = "[^\\s@<>()\\[\\]\\\\,;:\"\\u0000-\\u001f\\u007f]";
+const FORM = new RegExp(`^${ZEICHEN}+@${ZEICHEN}+\\.${ZEICHEN}+$`);
 const MAX_LAENGE = 254;
 
 /**

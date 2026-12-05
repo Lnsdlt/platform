@@ -52,7 +52,7 @@ Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie dan
 - Werte aus `.env.example` nach `.env.local` übernehmen. Die Schlüssel dort sind unkritische Beispielwerte nur für lokal.
 - `npm run db:vorbereiten`, danach `npm run dev`.
 - Mails landen mit `MAIL_VERSAND=datei` als Dateien im Ordner `.mails/`, der nicht ins Repository kommt.
-- Die Anwendung schreibt nur über die Funktionen `intern.anmelden` und `intern.bestaetigen` (SECURITY DEFINER). Sie setzen voraus, dass die Eigentümerin der Migrationen BYPASSRLS hat (lokal `nachbau_postgres`, auf Supabase `postgres`). Beim Einrichten von Supabase prüfen: `select rolbypassrls from pg_roles where rolname = 'postgres'`.
+- Die Anwendung schreibt nur über die Funktionen `intern.anmelden`, `intern.bestaetigen` und `intern.rate_zaehlen` (SECURITY DEFINER). Sie setzen voraus, dass die Eigentümerin der Migrationen BYPASSRLS hat (lokal `nachbau_postgres`, auf Supabase `postgres`). Die Migration bricht ab, wenn das nicht so ist. Beim Einrichten von Supabase trotzdem prüfen: `select rolbypassrls from pg_roles where rolname = 'postgres'`.
 - In Produktion nimmt die Anwendung bis zur Abnahme keine Anmeldung und keine Bestätigung an (`src/lib/anmeldung/sperre.ts`). Aufheben kann das nur der Inhaber mit einer Änderung im Code. Auf Vercel gilt `VERCEL_ENV=production` immer als Produktion, auch wenn `APP_UMGEBUNG` fehlt.
 
 Bekannte Grenzen bis zum Einrichten von Vercel und Brevo:
