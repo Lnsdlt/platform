@@ -1,11 +1,11 @@
 # Plan: Bauschritt 3, Durchstich Verein
 
-Stand: 5. Dezember 2026. Fassung 2, nach einer unabhängigen Prüfung gegen CLAUDE.md, die Produktdefinition und den bestehenden Code. Wartet auf deine Freigabe. Gebaut wird erst danach.
+Stand: 5. Dezember 2026. Fassung 3, nach zwei unabhängigen Prüfungen gegen CLAUDE.md, die Produktdefinition und den bestehenden Code. Wartet auf deine Freigabe. Gebaut wird erst danach.
 
 Ziel (Produktdefinition, Abschnitt 8): Zusage, Wappen und Farbe, Materialpaket mit KI-Textvorschlägen. Das belegt die KI-Komponente. Der Verein bekommt dafür seinen Zugang (V4: genau eine benannte Ansprechperson) und sieht seinen Stand in Zahlen (V6).
 
 Nicht in diesem Schritt:
-- Oberfläche für Betreiber und Sponsor (Schritt 4). Einladungen legt bis dahin ein lokales Skript mit erfundenen Daten an.
+- Oberfläche für Betreiber und Sponsor (Schritt 4). Einladungen, Freischaltung und das Ersetzen einer Ansprechperson laufen bis dahin über lokale Skripte mit erfundenen Daten. Die Testumgebung (Vercel und Supabase) kann bis Schritt 4 keine Vereine einladen.
 - Freigabe durch den Sponsor als Funktion (Schritt 4, S7).
 - Echter Anschluss an AWS Bedrock (kein Konto). Gebaut wird die Schnittstelle mit Ersatz in Tests und der festen Vorlage als Rückfall.
 - Supabase Storage, Supabase Auth, Brevo und Plausible.
@@ -16,66 +16,103 @@ Nicht in diesem Schritt:
 
 Mit **[H Nr.]** markierte Stellen beruhen auf einer Hypothese. Sie werden so gebaut, gelten aber erst, wenn du sie bestätigst. Mit **[P Nr.]** markierte Stellen sind offene Fragen an dich (Abschnitt 13). F, S, V, Z und R meinen die Checkliste der Produktdefinition.
 
-Vor dem Code lese ich die passenden Teile der Next.js-Doku in `node_modules/next/dist/docs/` (AGENTS.md): Server Actions, `cookies`, Route Handler und `ImageResponse`.
+Vor dem Code lese ich die passenden Teile der Next.js-Doku in `node_modules/next/dist/docs/` (AGENTS.md): Server Actions, `cookies`, `after`, Route Handler und `ImageResponse`.
 
 ## 1. Zugang für den Verein (Entscheidung Q1)
 
-- **Anmeldung nur per Link aus einer Mail, ohne Passwort.** Selbst gebaut mit den Bausteinen aus Schritt 2: Prüfwerte, Mail-Schnittstelle, Ratenbegrenzung, Sperre für Produktion. Kein Supabase Auth.
-- **Zwei Arten von Links:**
+**Anmeldung nur per Link aus einer Mail, ohne Passwort.** Selbst gebaut mit den Bausteinen aus Schritt 2: Prüfwerte, Mail-Schnittstelle, Ratenbegrenzung, Sperre für Produktion. Kein Supabase Auth.
+
+Links:
+- Es gibt zwei Arten:
   - Einladung: vom Skript erzeugt.
   - Login: auf Anfrage.
-  - Beide gelten nur einmal. In der Datenbank liegt nur ihr Prüfwert, nie das Token selbst.
-  - Die Gültigkeit beider Links und die Dauer der Sitzung sind Betriebseinstellungen in `betrieb_einstellung`, ohne Standardwert. Testdaten: Einladung 7 Tage, Login 30 Minuten **[H1]**, Sitzung 7 Tage (Q1).
+- Beide gelten nur einmal. In der Datenbank liegt nur ihr Prüfwert, nie das Token selbst.
+- **Gültigkeit:** Die Gültigkeit beider Links und die Dauer der Sitzung sind Betriebseinstellungen (Abschnitt 2). Testdaten: Einladung 7 Tage, Login 30 Minuten **[H1]**, Sitzung 7 Tage (Q1).
 - **Token im Fragment:** Der Link lautet `/verein/login#<token>`. Das Fragment schickt der Browser nicht an den Server, also landet das Token in keinem Zugriffsprotokoll.
-  - Die Seite zeigt einen Knopf „Anmelden“. Erst der Knopf schickt das Token per POST, wie bei der Bestätigung der Fans (P1). So verbraucht ein Mailprogramm, das Links vorab öffnet, den Link nicht.
-  - Dafür braucht die Seite ein kleines Stück Code im Browser, das das Fragment in das Formular übernimmt.
-- **Sitzung:**
-  - Gilt fest ab Anmeldung, ohne Verlängerung. Danach braucht es einen neuen Link.
-  - Cookie mit `HttpOnly`, `SameSite=Lax`, `Path=/`. Außer lokal zusätzlich `Secure` und Präfix `__Host-`.
-  - Gespeichert wird nur der Prüfwert des Sitzungs-Tokens.
-  - Ein Knopf „Abmelden“ beendet die Sitzung sofort.
-  - Wird die Ansprechperson ersetzt, enden alle ihre Sitzungen, und ihre offenen Links werden ungültig.
-- **Login anfordern** unter `/verein/anmelden`:
-  - Die Seite fragt nur nach der Mailadresse und antwortet immer gleich, ob die Adresse bekannt ist oder nicht.
-  - Gesucht wird exakt, ohne Groß- und Kleinschreibung, nicht über die normalisierte Adresse aus P2. Der Link geht nur an die gespeicherte Adresse der Ansprechperson. So bekommt `name+x` nie den Zugang von `name`.
-  - Verstecktes Feld und Mindestzeit wie bei der Anmeldung der Fans.
-  - **Eigene Ratenbegrenzung:** neue Arten `verein_login_adresse` und `verein_login_ip` mit eigenen Grenzwerten in `betrieb_einstellung`. Testdaten: 3 je Adresse und 20 je IP in einer Stunde. Ein Test belegt, dass sich die Zähler von Fans und Vereinen nicht beeinflussen. Sonst sperren etwa 20 Fan-Anmeldungen im WLAN des Vereinsheims den Login.
-- **Schutz gegen fremde Formulare (CSRF):** `SameSite=Lax` plus die Herkunftsprüfung von Next.js für Server Actions. Jede Aktion prüft zusätzlich die Sitzung selbst und verlässt sich nie auf eine Weiterleitung. Ein Test schickt eine Aktion ohne gültige Sitzung.
+  - Ein kleines Stück Code im Browser übernimmt das Fragment in ein Formular und entfernt es danach mit `history.replaceState` aus der Adresszeile.
+  - Erst der Knopf „Anmelden“ schickt das Token per POST, wie bei der Bestätigung der Fans (P1). So verbraucht ein Mailprogramm, das Links vorab öffnet, den Link nicht.
+  - Eingelöst wird unter Zeilensperre. Ein Test mit zwei gleichzeitigen Einlösungen belegt, dass genau eine Sitzung entsteht.
+
+Sitzung:
+- **Laufzeit:** fest ab Anmeldung, ohne Verlängerung. Danach braucht es einen neuen Link.
+- **Cookie:** `HttpOnly`, `SameSite=Lax`, `Path=/`. Außer lokal zusätzlich `Secure` und Präfix `__Host-`.
+- **Speicherung:** nur der Prüfwert des Sitzungs-Tokens.
+- **Zuordnung:** Jede Sitzung gehört genau einer Ansprechperson und damit genau einem Verein.
+- **Abmelden:** Der Knopf „Abmelden“ beendet die Sitzung sofort.
+- **Ersetzen:** Wird die Ansprechperson ersetzt oder gelöscht, enden alle ihre Sitzungen, und ihre offenen Links werden ungültig.
+
+Login anfordern unter `/verein/anmelden`:
+- **Antwort:** Die Seite fragt nur nach der Mailadresse und antwortet immer gleich, ob die Adresse bekannt ist oder nicht. Die Mail geht erst nach der Antwort raus (`after()`, wie bei der Auskunft), damit sich bekannte und unbekannte Adressen nicht an der Antwortzeit unterscheiden.
+- **Exakte Suche:** Gesucht wird exakt, ohne Groß- und Kleinschreibung, nicht über die normalisierte Adresse aus P2. Der Link geht nur an die gespeicherte Adresse der Ansprechperson. So bekommt `name+x` nie den Zugang von `name`.
+- **Eine Adresse, ein Verein:** Eine Mailadresse darf nur bei einer aktiven Ansprechperson stehen (eindeutiger Teilindex auf `lower(mail)`). Das Einladungsskript lehnt eine zweite ab. Wer zwei Vereine vertritt, nutzt zwei Adressen **[P6]**.
+- **Verstecktes Feld und Mindestzeit** wie bei der Anmeldung der Fans, mit einer eigenen Formularmarke für diese Seite.
+- **Eigene Ratenbegrenzung:** neue Arten `verein_login_adresse` und `verein_login_ip` mit eigenen Grenzwerten (Abschnitt 2). Testdaten: 3 je Adresse und 20 je IP in einer Stunde.
+  - Ein Test belegt, dass sich die Zähler von Fans und Vereinen nicht beeinflussen. Sonst sperren etwa 20 Fan-Anmeldungen im WLAN des Vereinsheims den Login.
+
+Schutz:
+- **Schutz gegen fremde Formulare (CSRF):** `SameSite=Lax` plus die Herkunftsprüfung von Next.js für Server Actions.
+  - Weil diese Prüfung Anfragen ohne `Origin`-Kopf durchlässt, prüft jede Aktion des Vereins den Kopf zusätzlich selbst gegen `APP_BASIS_URL`. Fehlt er, wird abgelehnt.
+  - Jede Aktion prüft außerdem die Sitzung selbst und verlässt sich nie auf eine Weiterleitung.
+  - Tests: Anfrage ohne Sitzung, ohne `Origin` und mit fremdem `Origin`.
 - **Sperre für Produktion** wie in Schritt 2: Login, Zusage, Upload und KI sind in Produktion gesperrt, bis die Abnahme (Schritt 5) erfolgt ist.
-- **Einladungsskript** (`npm run verein:einladen`):
-  - Verbindet wie `db:vorbereiten` über `src/lib/db/ziel.ts` nur mit localhost und bricht bei `APP_UMGEBUNG=produktion` ab (Regel 8).
-  - Legt Verein, Ansprechperson und `aktion_je_verein` mit erfundenen Daten an.
-  - Schreibt die Einladungsmail über die Mail-Schnittstelle, lokal in `.mails/`.
+
+Skripte bis Schritt 4:
+- **`npm run verein:einladen`** legt Verein, Ansprechperson und `aktion_je_verein` mit erfundenen Daten an.
+- **`npm run verein:ersetzen`** ersetzt oder löscht eine Ansprechperson.
+- **`npm run aktion:freischalten`** schaltet eine Aktion frei.
+- Alle Skripte verbinden wie `db:vorbereiten` über `src/lib/db/ziel.ts` nur mit localhost und brechen bei `APP_UMGEBUNG=produktion` ab (Regel 8).
+- Das Token steht nur in der Mail-Datei unter `.mails/` und nie auf der Konsole.
 
 ## 2. Datenmodell und Mandantentrennung
 
-Neue Tabellen. Jede hat in derselben Migration RLS (`enable` und `force`), ein `revoke all` für `public`, `anon`, `authenticated` und `service_role` und einen Test dafür (Regel 4).
+Jede neue Tabelle hat in derselben Migration:
+- RLS mit `enable` und `force`,
+- ein `revoke all` für `public`, `anon`, `authenticated` und `service_role`,
+- einen Test dafür (Regel 4).
+
+„Nur anfügen“ heißt: ein Trigger sperrt Ändern, Löschen und Leeren, nicht nur fehlende Rechte. Zusammengesetzte Fremdschlüssel halten Verein und Bezug gleich, wie bei `teilnahme`.
 
 | Tabelle | Inhalt |
 |---|---|
-| `ansprechperson` | Verein, Vorname, Nachname, Mail, erstellt, ersetzt am. Genau eine aktive je Verein (eindeutiger Teilindex). `unique (id, verein_id)` |
+| `ansprechperson` | Verein, Vorname, Nachname, Mail, erstellt, ersetzt am, Daten entfernt am. Genau eine aktive je Verein, eine Mailadresse nur bei einer aktiven Person (eindeutige Teilindizes). Name und Mail sind leer erlaubt, aber Pflicht, solange die Person aktiv ist (Prüfregel). `unique (id, verein_id)` |
 | `verein_link` | Prüfwert des Tokens, Zweck (`einladung`, `login`), Ansprechperson, gültig bis, verbraucht am |
-| `verein_sitzung` | Prüfwert des Tokens, Ansprechperson und Verein (zusammengesetzter Fremdschlüssel auf `ansprechperson (id, verein_id)`), erstellt, läuft ab, beendet am |
-| `zusagetext` | Version, Text, Prüfsumme. Unveränderlich wie `einwilligungstext` (Trigger gegen Ändern, Löschen und Leeren). |
-| `zusage` | `aktion_je_verein`, Zusagetext, Ansprechperson, Zeitpunkt, Art (`erteilt`, `uebernommen`), bei Übernahme die Zusage, aus der sie stammt. Dazu die **Momentaufnahme** der angezeigten Werte: Betrag je Teilnahme in Cent, Obergrenze in Cent, Beginn, Ende, Sponsorname. Nur anfügen. |
-| `vereinsbild` | Verein, Wappen als PNG (bytea), Breite, Höhe, Prüfsumme, Rechte bestätigt am und durch, hochgeladen am. Die jüngste Zeile gilt. |
-| `vereinsfarbe` | Verein, Farbwert `#rrggbb`, Schriftfarbe (`schwarz`, `weiss`), gesetzt am und durch. Die jüngste Zeile gilt. |
-| `textvorschlag` | Aktion je Verein, Kanal (`whatsapp`, `instagram`, `aushang`), Tonlage, Rahmentext, Quelle (`vorlage`, `ki`), bei KI Modell und Zeitpunkt, Prüfergebnis, freigegeben am und durch. Nur anfügen, eine Freigabe ist ein Eintrag. |
-| `ki_aufruf` | Aktion je Verein, Zeitpunkt, Ergebnis (`ok`, `abgelehnt`, `fehler`). Ohne Prompt und Antwort, nur für die Begrenzung (Abschnitt 6). |
+| `verein_sitzung` | Prüfwert des Tokens, Ansprechperson und Verein (Fremdschlüssel auf `ansprechperson (id, verein_id)`), erstellt, läuft ab, beendet am |
+| `zusagetext` | Version, Text mit Platzhaltern, Prüfsumme. Unveränderlich wie `einwilligungstext`. Es gilt die höchste Version. |
+| `zusage` | `aktion_je_verein` und Verein (zusammengesetzt), Zusagetext, Ansprechperson (zusammengesetzt mit Verein), Zeitpunkt, Art (`erteilt`, `uebernommen`), bei Übernahme die Zusage, aus der sie stammt, Prüfsumme des angezeigten Textes mit eingesetzten Werten, Sponsorname, Beginn, Ende. Nur anfügen. |
+| `zusage_geld_je_teilnahme` | Typeigene Momentaufnahme zur Zusage: Betrag je Teilnahme in Cent, Obergrenze in Cent. Nur anfügen. Weitere Kampagnentypen bringen eigene Tabellen mit. |
+| `vereinsbild` | Verein, Wappen als PNG (bytea), Breite, Höhe, Prüfsumme, Rechte bestätigt am, hochgeladen von (zusammengesetzt mit Verein), hochgeladen am. Die jüngste Zeile gilt. Nur anfügen, Löschen nur durch die Frist. |
+| `vereinsfarbe` | Verein, Farbwert `#rrggbb`, Schriftfarbe (`schwarz`, `weiss`), gesetzt von (zusammengesetzt mit Verein), gesetzt am. Die jüngste Zeile gilt. Nur anfügen. |
+| `vorlage` | Kanal (`whatsapp`, `instagram`, `aushang`), Tonlage, Version, Rahmentext, Prüfsumme. Unveränderlich wie `einwilligungstext`. Kein Personen- oder Mandantenbezug, trotzdem RLS, Revoke und Test wie `einwilligungstext`. |
+| `textvorschlag` | `aktion_je_verein` und Verein (zusammengesetzt), Kanal, Tonlage, Rahmentext, Quelle (`vorlage` mit Fremdschlüssel auf die Vorlage-Version, oder `ki` mit Modell und Zeitpunkt), Prüfergebnis. Nur anfügen. |
+| `textfreigabe` | Textvorschlag, Ansprechperson (zusammengesetzt mit Verein), Zeitpunkt. Nur anfügen. |
+| `ki_aufruf` | `aktion_je_verein` und Verein, Zeitpunkt, Ergebnis (`laeuft`, `ok`, `abgelehnt`, `fehler`). Ohne Prompt und Antwort, nur für die Begrenzung (Abschnitt 6). Das Ergebnis darf nur einmal von `laeuft` auf einen Endwert wechseln. |
 
-Neue Spalten in `betrieb_einstellung`, ohne Standardwert: Gültigkeit von Einladung und Login, Dauer der Sitzung, Grenzwerte der Login-Ratenbegrenzung, KI-Aufrufe je Verein und Aktion (H4), Frist für alte Wappen (H6), Frist für Daten ersetzter Ansprechpersonen (P4).
+Neue Spalten in `betrieb_einstellung`:
+- Gültigkeit von Einladung und Login, Dauer der Sitzung.
+- Grenzwerte der Login-Ratenbegrenzung.
+- KI-Aufrufe je Verein und Aktion (H4).
+- Uploads je Verein und Tag (H7).
+- Frist für alte Wappen (H6).
+- Frist für Daten ersetzter Ansprechpersonen (P4).
+
+Die Werte bekommen wie in Abschnitt C von Schritt 2 nur in der Migration einen vorläufigen Standardwert, der sofort wieder entfernt wird (`drop default`). So scheitert die Migration nicht an der bestehenden Zeile, und im Code steht kein Wert. Das wird in `docs/umgebungen.md` vermerkt.
 
 **Neue Rolle `verein_zugang`.** Die Rolle `fan_vorgang` aus Schritt 2 darf im Vereinskontext Fan-Zeilen lesen. Deshalb nutzt der Vereinszugang sie nicht.
 - **Merkmale:** NOLOGIN, NOINHERIT, kein BYPASSRLS, Eigentümerin von nichts. Nur `hometurf_server` darf in sie wechseln.
 - **Rechte:**
-  - Kein Recht auf irgendeine Tabelle, auch nicht auf die neuen.
+  - `usage` auf das Schema `intern`, aber kein Recht auf irgendeine Tabelle.
   - Insbesondere kein Leserecht auf `fan`, `teilnahme`, `link_token`, `einwilligung_ereignis` und die Prüftabellen. Ein Test belegt das je Tabelle (Regel 7, V6).
-  - Alles läuft über SECURITY-DEFINER-Funktionen in `intern` mit `search_path=''`. Ausführen dürfen sie nur `verein_zugang`, alle anderen Rollen sind ausgeschlossen.
-  - Jede Funktion bekommt den Prüfwert der Sitzung, ermittelt daraus selbst den Verein und gibt nur dessen Daten heraus. Den Verein bestimmt nie eine Eingabe.
+- **Funktionen:** Alles läuft über SECURITY-DEFINER-Funktionen in `intern` mit `search_path=''`. Ausführen darf sie nur `verein_zugang`, `fan_vorgang` und alle anderen Rollen sind ausgeschlossen.
+  - Vor der Anmeldung, ohne Sitzung:
+    - `intern.verein_login_anfordern(mail, link_pruefwert)`
+    - `intern.verein_link_einloesen(link_pruefwert, sitzung_pruefwert)`
+    - die Ratenbegrenzung über `intern.rate_zaehlen`. Deren Prüfregel und Fallunterscheidung bekommen die neuen Arten mit eigenen Grenzwerten. Freigegeben wird sie zusätzlich für `verein_zugang`.
+  - Nach der Anmeldung: Jede Funktion bekommt den Prüfwert der Sitzung, ermittelt daraus selbst den Verein und gibt nur dessen Daten heraus. Den Verein bestimmt nie eine Eingabe.
   - Weil die Eigentümerin der Funktionen BYPASSRLS hat, schützt beim Schreiben der ausdrückliche Filter nach Verein in jeder Funktion, wie seit Abschnitt C in Schritt 2. Tests prüfen ihn für jede Funktion.
+- **Ausnahme Fristen:** Der neue Teil `verein` läuft über `intern.fristen` aus Schritt 2 und damit wie bisher über `fan_vorgang`. Er löscht nur Fälliges und gibt nichts heraus. Das wird als Ausnahme in `docs/umgebungen.md` vermerkt.
 - **Anpassung des Bestands:**
   - Die Prüfung in der Migration `grundlage` erlaubt bisher nur die Mitgliedschaft von `hometurf_server` in `fan_vorgang`. Da Rollen für den ganzen Server gelten, würde jede frische Testdatenbank sonst an `grundlage` scheitern.
-  - Ich passe die Prüfung in `grundlage` selbst an, sodass sie auch `verein_zugang` erlaubt. Das geht, weil auf Supabase noch nichts angewendet ist. Begründet wird das im Pull Request.
+  - Ich passe die Prüfung in `grundlage` selbst an, sodass sie auch `verein_zugang` erlaubt. Das geht, weil auf Supabase noch nichts angewendet ist. Begründet wird das im Pull Request und vermerkt in `docs/umgebungen.md`, mit Hinweis: Ältere Branches brauchen danach lokal `docker compose down -v`.
   - Nachgezogen werden die Rollentests in `rls.test.ts`, ein eigener Helfer `imVereinszugang` neben `imVereinsvorgang` und der Abschnitt „Rollen der Anwendung“ in `docs/umgebungen.md`.
 - **Tests für Mandantentrennung:**
   - Eine Sitzung von Verein A liest, ändert und lädt nichts von Verein B.
@@ -86,22 +123,43 @@ Neue Spalten in `betrieb_einstellung`, ohne Standardwert: Gültigkeit von Einlad
 
 ## 3. Zusage (Entscheidung Q6)
 
-- **Zusagetext:** versioniert und unveränderlich. Bis der Anwalt ihn freigibt, beginnt er mit „ENTWURF, nicht rechtsgeprüft.“ (V10 ist extern).
+Zusagetext:
+- **Versioniert und unveränderlich.** Bis der Anwalt ihn freigibt, beginnt er mit „ENTWURF, nicht rechtsgeprüft.“ (V10 ist extern).
 - **Inhalt des Entwurfs:**
   - Geld je bestätigter Teilnahme bis zur Obergrenze, mit den Werten der Aktion.
   - Auszahlung durch Hometurf nach dem Ende.
   - Der Verein sieht nur Zahlen.
   - Pflichten: Material verteilen, keine erfundenen Teilnahmen.
   - Hinweis: „Deine Bankverbindung schickst du per Mail an Hometurf. In der Plattform wird sie nicht gespeichert.“
-- **Gespeichert werden** je `aktion_je_verein`: Zusagetext, Ansprechperson, Zeitpunkt und die Momentaufnahme von Betrag, Obergrenze, Zeitraum und Sponsor, so wie sie angezeigt wurden. Zusätzlich wird `aktion_je_verein.zugesagt_am` gesetzt, das die Aktionsseite aus Schritt 2 schon prüft.
-- **Änderung nach der Zusage:** Ändern sich Betrag, Obergrenze, Zeitraum oder Sponsor einer Aktion im Entwurf nach einer Zusage, setzt ein Trigger `zugesagt_am` zurück, und der Verein muss neu zusagen. Ein Test belegt das. Nach der Freischaltung sind die Werte ohnehin gesperrt (Schritt 2).
-- **Zweite Aktion (Z3):**
-  - Die Zusage bleibt. Wird der Verein in eine weitere Aktion aufgenommen (Skript, ab Schritt 4 die Oberfläche) und gilt noch dieselbe Version des Zusagetextes, legt das System eine Zusage der Art `uebernommen` an, mit Momentaufnahme der neuen Werte und Verweis auf die ursprüngliche Zusage.
-  - Die Ansprechperson bekommt eine Mail mit den neuen Werten.
-  - Bei einer neuen Version des Zusagetextes sagt der Verein einmal aktiv neu zu.
-  - Wappen und Farbe gelten je Verein und bleiben ohnehin.
-  - Ob die Mail einen Widerspruch ermöglichen soll, ist offen **[P5]**.
-- **Kein Widerruf der Zusage in der Plattform.** Ein Rückzug läuft per Mail an Hometurf und wird in Schritt 4 vom Betreiber eingetragen **[P1]**.
+
+Zusagen:
+- **Voraussetzung:** Ohne vollständige Einstellungen des Kampagnentyps (für „Geld je Teilnahme“ also Betrag und Obergrenze) gibt es keine Zusage.
+- **Nur gesehene Werte zählen:** Das Formular schickt einen Prüfwert des angezeigten Textes mit den eingesetzten Werten mit. `intern.zusagen` liest die Werte unter Sperre aus der Datenbank, bildet daraus denselben Prüfwert und lehnt bei Abweichung ab („Die Werte haben sich geändert, bitte neu lesen“).
+  - Die Momentaufnahme stammt immer aus der Datenbank, nie aus dem Formular.
+  - Tests für jeden dieser Fälle.
+- **Gespeichert werden** je `aktion_je_verein`:
+  - Zusagetext, Ansprechperson, Zeitpunkt und die Prüfsumme des angezeigten Textes.
+  - Die Momentaufnahme: Sponsorname, Beginn, Ende und typeigen Betrag und Obergrenze.
+  - Zusätzlich wird `aktion_je_verein.zugesagt_am` gesetzt, das die Aktionsseite aus Schritt 2 schon prüft.
+
+Änderung nach der Zusage:
+- **Vor der Freischaltung** setzen Trigger `zugesagt_am` zurück, wenn sich etwas ändert, das in der Momentaufnahme steht:
+  - in `aktion`: Beginn, Ende, Sponsor,
+  - in `aktion_geld_je_teilnahme`: Einfügen, Ändern, Löschen,
+  - in `sponsor`: Name.
+  - Der Verein muss dann aktiv neu zusagen. Je ein Test.
+- **Nach der Freischaltung** sind Zeitraum, Sponsor und Geldwerte schon gesperrt (Schritt 2). Neu gesperrt wird der Name eines Sponsors, solange eine freigeschaltete Aktion an ihm hängt. Ein Test dafür.
+
+Zweite Aktion (Z3):
+- **Übernahme:** Die Zusage bleibt. Die übernommene Zusage entsteht erst bei der Freischaltung der neuen Aktion, wenn die Werte gesperrt sind, und nur, wenn noch dieselbe Version des Zusagetextes gilt.
+- **Inhalt:** Sie trägt die Momentaufnahme der endgültigen Werte und den Verweis auf die ursprüngliche Zusage.
+- **Mail:** Die Ansprechperson bekommt eine Mail mit den endgültigen Werten.
+- **Neue Version des Zusagetextes:** Der Verein sagt einmal aktiv neu zu.
+- **Bis zur Freischaltung** zeigt der Bereich `/verein` die neue Aktion als „wartet auf Freischaltung“. Einen Rücksetz-Trigger braucht es dafür nicht.
+- **Widerspruch:** Ob die Mail einen Widerspruch ermöglichen soll, ist offen **[P5]**.
+- **Wappen und Farbe** gelten je Verein und bleiben ohnehin.
+
+Rückzug: **Kein Widerruf der Zusage in der Plattform.** Ein Rückzug läuft per Mail an Hometurf und wird in Schritt 4 vom Betreiber eingetragen **[P1]**.
 
 ## 4. Wappen und Farbe (Entscheidungen Q4 und Q5)
 
@@ -111,12 +169,19 @@ Wappen:
 - **Neu berechnet mit `sharp`:**
   - `limitInputPixels` ist ausdrücklich gesetzt, gegen Dekompressionsbomben.
   - Bei JPEG wird zuerst die gespeicherte Ausrichtung angewendet (`rotate()`).
-  - Gespeichert wird ein PNG ohne Metadaten, höchstens 1000 Pixel breit. Die Originaldatei wird nie gespeichert und nie ausgeliefert.
+  - Dann wird das Bild auf höchstens 1000 × 1000 Pixel verkleinert (`fit: 'inside'`, nie vergrößert).
+  - Gespeichert wird ein PNG ohne Metadaten. Die Originaldatei wird nie gespeichert und nie ausgeliefert.
 - **Größe der Anfrage:** Server Actions nehmen standardmäßig höchstens 1 MB an. `experimental.serverActions.bodySizeLimit` wird auf `3mb` gesetzt, mit Spielraum für den Aufbau der Anfrage.
   - Das gilt für alle Server Actions, also auch die Formulare der Fans. Deren Felder prüfen ihre Länge weiterhin selbst.
-  - Tests: 2 MB werden angenommen, knapp darüber abgewiesen.
+  - Unit-Tests prüfen die eigene Grenze: 2 MB werden angenommen, knapp darüber abgewiesen.
+  - Die Grenze von Next.js selbst prüft der Rauchtest gegen den laufenden Server.
+- **Begrenzung:** höchstens eine Zahl an Uploads je Verein und Tag (Betriebseinstellung, Testdaten 10 **[H7]**), damit die Datenbank bis zur Frist nicht vollläuft.
 - **Rechte-Häkchen** ist Pflicht: „Wir dürfen dieses Wappen für die Aktion nutzen.“
-- **Speicherort** bis Supabase: in der Datenbank. Ausgeliefert nur über eine Route mit `Content-Type: image/png`, `X-Content-Type-Options: nosniff` und der Prüfsumme im Pfad.
+- **Speicherort und Auslieferung:**
+  - Bis Supabase liegt das Wappen in der Datenbank.
+  - Ausgeliefert nur über eine Route mit `Content-Type: image/png`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=31536000, immutable` und der Prüfsumme im Pfad.
+  - Die Route verlangt eine gültige Sitzung des eigenen Vereins und liest über eine Funktion von `verein_zugang`. Die Prüfsumme ist kein Zugriffsschutz.
+  - Aushang und Bild betten das Wappen serverseitig ein und brauchen die Route nicht.
 - **Ältere Wappen** nach dem Ersetzen werden nach einer Frist gelöscht (Betriebseinstellung, Testdaten 30 Tage **[H6]**).
 
 Farbe:
@@ -129,18 +194,26 @@ Farbe:
 
 Das Paket besteht aus drei Texten, dem QR-Aushang und einem Bild für soziale Medien.
 
+Wann was geht:
+- **Mit gültiger Zusage:** Vorschau des Materials, KI-Vorschläge und Freigabe von Texten.
+- **Erst bei freigeschalteter Aktion:** Herunterladen und Kopieren der endgültigen Fassung, wie in der Produktdefinition (Phase 3).
+- **Vorher** ist jedes Bild und jeder Text sichtbar als „Vorschau“ gekennzeichnet.
+- Tests für alle drei Zustände.
+
 Feste Bausteine:
 - **Was der Code einsetzt, nie die KI:**
   - Vereinsname, Sponsorname, Betrag je Teilnahme, Obergrenze, Zeitraum.
   - Link zur Aktionsseite.
   - Kennzeichnung als Werbung, je Kanal fest **[P2]**.
 - **Vorlage:** Ein Text ist ein Rahmen mit Platzhaltern wie `{betrag}` und `{link}`. Erst beim Anzeigen setzt der Code die Werte aus der Aktion ein.
-- **Zuständigkeit der Platzhalter:** Was zum Kampagnentyp gehört, also `{betrag}` und `{obergrenze}`, liefert der Kampagnentyp „Geld je Teilnahme“ über seine feste Schnittstelle unter `src/kampagnentypen/`. Allgemeine Platzhalter wie `{verein}`, `{sponsor}`, `{zeitraum}` und `{link}` liefert das Materialpaket.
+- **Zuständigkeit der Platzhalter:** Was zum Kampagnentyp gehört, also `{betrag}` und `{obergrenze}`, liefert der Kampagnentyp „Geld je Teilnahme“.
+  - Dafür bekommt die Schnittstelle in `src/kampagnentypen/typ.ts` die Methoden `platzhalter(einstellungen)` und `momentaufnahme(einstellungen)`.
+  - Allgemeine Platzhalter wie `{verein}`, `{sponsor}`, `{zeitraum}` und `{link}` liefert das Materialpaket.
 - **Beträge** werden aus Cent (Ganzzahl) erst bei der Anzeige in Euro umgewandelt (Regel 14).
 
 Feste Vorlage als Rückfall:
 - **Je Kanal mindestens zwei Tonlagen,** zum Beispiel „locker“ und „sachlich“ **[H2]**.
-- **Versioniert wie die Einwilligungstexte.** Diese Vorlagen gibt der Sponsor einmal frei (S7). Die Funktion dafür kommt in Schritt 4, bis dahin gelten sie als Entwurf.
+- **Gespeichert in `vorlage`,** versioniert und unveränderlich wie die Einwilligungstexte. Diese Vorlagen gibt der Sponsor einmal frei (S7). Die Funktion dafür kommt in Schritt 4, bis dahin gelten sie als Entwurf.
 
 Bilder:
 - **QR-Aushang:** PNG in A4 mit 1240 × 1754 Pixeln (150 dpi). Darauf Wappen, Vereinsfarbe, Aushangtext und QR-Code zur Aktionsseite. Kein PDF in Stufe 1 **[H3]**.
@@ -148,14 +221,14 @@ Bilder:
 - **Erzeugt mit `ImageResponse` aus `next/og`** (Satori, in Next.js enthalten):
   - Nur Flexbox.
   - Das Wappen wird zur Laufzeit aus der Datenbank geladen, nicht ins Bundle gepackt.
-  - Ein Test prüft, dass Umlaute und ß richtig erscheinen. Sonst liefern wir eine Schrift mit freier Lizenz mit (ttf, otf oder woff), begründet im Pull Request.
+  - Die mitgelieferte Schrift Geist enthält nach erster Prüfung Umlaute, ß und €. Ein Test prüft das am fertigen Bild.
 - **Ohne KI,** wie es die Produktdefinition für Grafiken verlangt.
 - **Layout als schlichter Platzhalter** in einer einzigen austauschbaren Datei, ohne eigene Gestaltungsentscheidungen. Sie wird ersetzt, sobald du ein Design freigibst.
 
 ## 6. KI-Textvorschläge
 
 - **Schnittstelle** `textvorschlagen(eingabe) → Rahmentext`. Es gibt zwei Umsetzungen:
-  - `ersatz`: in Tests und lokal, liefert feste Antworten.
+  - `ersatz`: in Tests und lokal, liefert feste Antworten. Außerhalb von `lokal` und `test` wird `ersatz` abgewiesen.
   - `bedrock`: Claude über AWS Bedrock mit EU-Profil. Bleibt ausgeschaltet, bis das Konto da ist. Modellwahl beim Anschluss nach aktuellem Stand.
 - **Eingabe an die KI:**
   - Nur Kanal, Tonlage und die Liste der Platzhalter, alles aus festen Wertelisten.
@@ -167,18 +240,22 @@ Bilder:
   - Keine Ziffern, Geldbeträge, Daten, Links, Mailadressen und `#`-Begriffe außer den Platzhaltern.
   - Höchstlänge je Kanal.
   - Fällt die Prüfung durch oder antwortet die KI nicht, kommt die feste Vorlage. Der Verein sieht dann den Hinweis „Vorschlag nicht verfügbar, hier die Vorlage“.
+- **Darstellung:** KI-Texte werden nur als Text dargestellt, nie als HTML.
 - **Kennzeichnung:** Gespeichert wird, dass und mit welchem Modell ein Text KI-erzeugt ist.
-- **Freigabe:** Kein Text gilt als freigegeben, bevor die Ansprechperson ihn ausdrücklich freigibt (ein Mensch gibt frei). Erst ein freigegebener Text erscheint im Materialpaket zum Kopieren. Eine Bearbeitung des Textes durch den Verein ist in Stufe 1 nicht vorgesehen **[P3]**.
+- **Freigabe:** Kein Text gilt als freigegeben, bevor die Ansprechperson ihn ausdrücklich freigibt (ein Mensch gibt frei, Tabelle `textfreigabe`). Erst ein freigegebener Text erscheint im Materialpaket. Eine Bearbeitung des Textes durch den Verein ist in Stufe 1 nicht vorgesehen **[P3]**.
 - **Begrenzung gegen Kosten und Missbrauch:**
-  - Höchstzahl der KI-Aufrufe je Verein und Aktion als Betriebseinstellung, Testdaten 10 **[H4]**, danach nur noch feste Vorlagen.
-  - Zählen und Eintragen in `ki_aufruf` laufen unter einer Sperre der Zeile in `aktion_je_verein`. Ein Test mit gleichzeitigen Aufrufen belegt die Grenze.
+  - Höchstzahl der KI-Aufrufe je Verein und Aktion als Betriebseinstellung, Testdaten 10 **[H4]**. Danach gibt es nur noch feste Vorlagen.
+  - In einer kurzen Transaktion wird gezählt und ein Platz in `ki_aufruf` mit Ergebnis `laeuft` reserviert. Gesperrt wird dabei die Zeile in `aktion_je_verein` mit `FOR NO KEY UPDATE`, damit Anmeldungen der Fans nicht warten.
+  - Der KI-Aufruf selbst läuft außerhalb der Transaktion. Danach wird das Ergebnis eingetragen.
+  - Tests: Die Grenze hält auch bei gleichzeitigen Aufrufen, und eine Anmeldung wartet nicht auf einen laufenden KI-Aufruf.
+  - Eine Gesamtgrenze über alle Vereine und zwischengespeicherte Vorschläge kommen mit dem echten Anschluss.
 - **Sponsor (Entscheidung Q3):** Eine Einzelfreigabe durch den Sponsor entfällt. Die Fakten setzt immer der Code ein, die KI formuliert nur den Rahmen.
 
 ## 7. Was der Verein sieht
 
 - **Bereich `/verein`:**
   - Je Verein, einmal erledigt: Wappen und Farbe.
-  - Je Aktion: Zusage und Material.
+  - Je Aktion: Zusage und Material, mit dem Zustand der Aktion (Entwurf, wartet auf Freischaltung, läuft, beendet).
   - Bei einer zweiten Aktion sind Wappen und Farbe schon abgehakt.
 - **Stand in Zahlen je Aktion:** bestätigte Teilnahmen und Geldbetrag, berechnet wie der Geldzähler aus Schritt 2 aus den Teilnahme-Datensätzen (Regel 10), mit Obergrenze.
 - **Keine Namen, keine Adressen, keine Listen und kein Export** (Regel 7, V6). Ein Test prüft die Antwort der Funktion gegen eine Liste erlaubter Felder.
@@ -187,16 +264,22 @@ Bilder:
 ## 8. Datenschutz der Ansprechperson
 
 - **Personendaten:** Name und Mail der Ansprechperson sind Personendaten. Es gelten RLS, Prüfwerte statt Tokens und erfundene Daten in Tests (Regel 2).
-- **Auskunft:** Die Ansprechperson sieht im Bereich `/verein` alle zu ihr gespeicherten Daten: Name, Mail, ihre Zusagen, Freigaben, hochgeladene Wappen und Sitzungen **[H5]**. Ein Test belegt, dass dort nur ihre eigenen Daten erscheinen.
+- **Auskunft:** Die Ansprechperson sieht im Bereich `/verein` alle zu ihr gespeicherten Daten: Name, Mail, ihre Zusagen, Freigaben, hochgeladene Wappen und Sitzungen **[H5]**.
+  - Nachweise einer früheren Ansprechperson erscheinen nur als „frühere Ansprechperson“, ohne Name und Mail.
+  - Tests: nur eigene Daten, nichts von der Vorgängerin.
 - **Ersetzen** (Skript, ab Schritt 4 die Oberfläche):
   - Beendet alle Sitzungen und macht offene Links ungültig.
   - Zusagen und Freigaben bleiben als Nachweis mit der Kennung der Person erhalten.
   - Name und Mail werden nach einer Frist entfernt **[P4]**.
-- **Löschen auf Wunsch** läuft in Stufe 1 per Mail an Hometurf und dann wie Ersetzen, mit sofortigem Entfernen von Name und Mail.
+- **Löschen auf Wunsch** läuft in Stufe 1 per Mail an Hometurf und dann per Skript wie Ersetzen. Name und Mail werden dabei sofort entfernt.
 - **Fristen** laufen über `fristen` aus Schritt 2, ergänzt um einen Teil `verein`:
   - abgelaufene Links und Sitzungen,
   - alte Wappen (H6),
   - Name und Mail ersetzter Ansprechpersonen (P4).
+- **Tests zuerst:**
+  - Name und Mail sind nach dem Löschen sofort weg und nach der Frist ebenfalls.
+  - Zusagen und Freigaben bleiben ohne Personendaten.
+  - Jede Frist hat einen eigenen Test.
 
 ## 9. Oberfläche
 
@@ -204,15 +287,17 @@ Kein Designsystem freigegeben (CLAUDE.md). Daher schlichtes, semantisches HTML o
 
 ## 10. Reihenfolge, jeweils Tests zuerst
 
-Je Abschnitt ein eigener Branch und ein Pull Request, aufeinander aufbauend, wie P8 in Schritt 2.
+Je Thema ein eigener Branch und ein Pull Request, aufeinander aufbauend, wie P8 in Schritt 2.
 
 | Nr. | Branch | Thema | Tests zuerst für |
 |---|---|---|---|
-| A | `claude/schritt3-a-zugang` | Rolle `verein_zugang` mit Anpassung von `grundlage`, Ansprechperson, Einladungsskript, Login-Link im Fragment, Sitzung, Abmelden, Sperre, Ersetzen, Auskunft der Ansprechperson, Fristen für Links und Sitzungen | Rollenmerkmale, kein Zugriff auf Fan-Daten, Link genau einmal auch gleichzeitig, Ablauf, exakte Adresssuche, neutrale Antwort, getrennte Ratenbegrenzung, Sitzung fremd, abgelaufen oder beendet, Ersetzen beendet Sitzungen und Links, Auskunft nur eigene Daten, Fristen, Skript nur gegen localhost |
-| B | `-b-zusage` | Zusagetext, Zusage mit Momentaufnahme, Übernahme für eine zweite Aktion, Stand in Zahlen | Unveränderlicher Zusagetext, Momentaufnahme, Änderung setzt Zusage zurück, Übernahme nur bei gleicher Version, Zahlen gleich Geldzähler, nur erlaubte Felder, Mandantentrennung, kein Bankfeld im Schema |
-| C | `-c-wappen-farbe` | Upload, Neuberechnung, Farbe, Auslieferung, Frist für alte Wappen | Formatprüfung an den Bytes, 2 MB angenommen und darüber abgewiesen, Metadaten entfernt, Ausrichtung, Rechte-Häkchen, Kontrastwahl, fremder Verein, Frist |
-| D | `-d-material` | Feste Vorlagen, Bausteine über den Kampagnentyp, QR-Code, Aushang und Bild | Bausteine aus der Aktion, Cent korrekt als Euro, Werbekennzeichnung je Kanal, QR-Code führt zur richtigen Seite, Umlaute im Bild |
-| E | `-e-ki` | KI-Schnittstelle, Ersatz, Prüfung, Rückfall, Freigabe, Begrenzung | Nur erlaubte Felder im Aufruf, Rückfall bei Fehler und bei falscher Zahl, Kennzeichnung, Freigabe durch Menschen, Begrenzung auch gleichzeitig |
+| A1 | `claude/schritt3-a1-rolle` | Rolle `verein_zugang` mit Anpassung von `grundlage`, Tabellen `ansprechperson`, `verein_link`, `verein_sitzung`, neue Betriebseinstellungen, Helfer `imVereinszugang` | Rollenmerkmale, kein Zugriff auf Fan-Daten, RLS und Revoke je Tabelle, Abfrage ohne Rollenwechsel scheitert, eindeutige Ansprechperson und Mail |
+| A2 | `-a2-login` | Einladungsskript, Login anfordern, Link im Fragment einlösen, Sitzung, Abmelden, Herkunftsprüfung, Sperre | Link genau einmal auch gleichzeitig, Ablauf, exakte Adresssuche, neutrale Antwort, getrennte Ratenbegrenzung, Sitzung fremd, abgelaufen oder beendet, fehlender oder fremder `Origin`, Skript nur gegen localhost |
+| A3 | `-a3-ansprechperson` | Ersetzen, Löschen auf Wunsch, Auskunft der Ansprechperson, Fristen für Links, Sitzungen und Personendaten | Ersetzen beendet Sitzungen und Links, Löschen entfernt sofort, Frist entfernt später, Nachweise bleiben ohne Personendaten, Auskunft nur eigene Daten |
+| B | `-b-zusage` | Zusagetext, Zusage mit Prüfwert und Momentaufnahme, Rücksetz-Trigger, Sperre des Sponsornamens, Freischalt-Skript mit Übernahme, Stand in Zahlen | Unveränderlicher Zusagetext, Abweichung wird abgelehnt, keine Zusage ohne Einstellungen, Momentaufnahme aus der Datenbank, jeder Rücksetz-Trigger, Übernahme nur bei Freischaltung und gleicher Version, Zahlen gleich Geldzähler, nur erlaubte Felder, Mandantentrennung, kein Bankfeld im Schema |
+| C | `-c-wappen-farbe` | Upload, Neuberechnung, Farbe, Auslieferung, Begrenzung, Frist für alte Wappen | Formatprüfung an den Bytes, 2 MB angenommen und darüber abgewiesen, Metadaten entfernt, Ausrichtung, Größe, Rechte-Häkchen, Kontrastwahl, Route nur für eigenen Verein, Begrenzung, Frist |
+| D | `-d-material` | Tabelle `vorlage`, Platzhalter über den Kampagnentyp, QR-Code, Aushang und Bild, Vorschau und endgültige Fassung | Bausteine aus der Aktion, Cent korrekt als Euro, Werbekennzeichnung je Kanal, QR-Code führt zur richtigen Seite, Umlaute im Bild, Vorschau ohne Freischaltung |
+| E | `-e-ki` | KI-Schnittstelle, Ersatz, Prüfung, Rückfall, Freigabe, Begrenzung | Nur erlaubte Felder im Aufruf, Rückfall bei Fehler und bei falscher Zahl, Kennzeichnung, Freigabe durch Menschen, nur mit Zusage, Begrenzung auch gleichzeitig, Anmeldung wartet nicht |
 
 Vor jedem Push laufen `npm run lint`, `npm run typecheck`, `npm test` und `npm run build`. Vor jedem Pull Request prüft ein unabhängiger Agent gegen CLAUDE.md, die Produktdefinition und diesen Plan.
 
@@ -223,14 +308,14 @@ Vor jedem Push laufen `npm run lint`, `npm run typecheck`, `npm test` und `npm r
   - Ohne Installationsskript (vorgebaute Pakete `@img/*`). Ich sehe es vor der Übernahme durch.
 - **QR-Code: ein kleines Paket ohne Abhängigkeiten und ohne Installationsskripte,** etwa `qrcode-generator`. Ich sehe es vor der Übernahme durch und begründe es im Pull Request. Ein eigener QR-Encoder wäre mehr Code und fehleranfälliger.
 - **Kein AWS-SDK in diesem Schritt.** Der Bedrock-Anschluss kommt mit dem Konto und wird dann eigens begründet.
-- **Satori** über `next/og`, ohne neues Paket. Eine Schrift nur, falls die mitgelieferte keine Umlaute kann (Abschnitt 5).
+- **Satori** über `next/og`, ohne neues Paket und ohne zusätzliche Schrift.
 
 ## 12. Neue Umgebungsvariablen und Einstellungen
 
 Nur Namen und erkennbar unkritische Beispielwerte in `.env.example`.
 
 - `SITZUNG_SCHLUESSEL`: Schlüssel für Prüfwerte von Sitzungen und Vereinslinks. Er läuft durch dieselben Prüfungen wie die bestehenden Schlüssel: mindestens 32 Zeichen, verschieden von den anderen, Beispielwert außerhalb von `lokal` abgewiesen. Dazu die Tabelle in `docs/umgebungen.md`.
-- `KI_ANBIETER`: `ersatz` (lokal und Tests) oder später `bedrock`.
+- `KI_ANBIETER`: `ersatz` (nur lokal und Tests) oder später `bedrock`.
 - In `next.config`: `experimental.serverActions.bodySizeLimit = '3mb'` (Abschnitt 4).
 
 ## 13. Entscheidungen des Inhabers (5. Dezember 2026)
@@ -254,8 +339,10 @@ Offen, bitte bestätigen oder ändern:
 | H4 | KI-Begrenzung | 10 Aufrufe je Verein und Aktion, als Betriebseinstellung |
 | H5 | Auskunft der Ansprechperson | Eigene Daten im Bereich `/verein` |
 | H6 | Frist für alte Wappen | 30 Tage nach dem Ersetzen, als Betriebseinstellung |
+| H7 | Uploads je Verein und Tag | 10, als Betriebseinstellung |
 | P1 | Rückzug einer Zusage | Per Mail an Hometurf, eingetragen in Schritt 4 |
 | P2 | Werbekennzeichnung | „Anzeige“ auf dem Aushang, „#Werbung“ in WhatsApp und Instagram. Endgültig klärt das der Anwalt. |
 | P3 | Text selbst bearbeiten | In Stufe 1 nicht. Sonst müssten bearbeitete Texte erneut geprüft werden. |
 | P4 | Frist für Daten ersetzter Ansprechpersonen | Name und Mail nach 90 Tagen entfernt, als Betriebseinstellung |
-| P5 | Übernommene Zusage bei einer zweiten Aktion | Mail mit den neuen Werten und dem Hinweis, dass ein Rückzug per Mail an Hometurf geht (wie P1) |
+| P5 | Übernommene Zusage bei einer zweiten Aktion | Mail mit den endgültigen Werten bei der Freischaltung und dem Hinweis, dass ein Rückzug per Mail an Hometurf geht (wie P1) |
+| P6 | Eine Person für zwei Vereine | Je Verein eine eigene Mailadresse. Eine Adresse kann nicht zwei Vereine vertreten. |
