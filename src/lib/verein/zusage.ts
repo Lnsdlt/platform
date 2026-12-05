@@ -1,5 +1,6 @@
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { imVereinszugang } from "@/lib/db/vereinsvorgang";
+import { geldJeTeilnahme, type GeldJeTeilnahmeStand } from "@/kampagnentypen/geld-je-teilnahme";
 import { euro } from "@/lib/geld";
 import { istTokenForm, sitzungPruefwert } from "@/lib/sicherheit/pruefwerte";
 import { herkunftErlaubt, type VereinsAbhaengigkeiten } from "@/lib/verein/zugang";
@@ -26,6 +27,10 @@ interface AktionRoh {
   jetzt: string;
   zugesagt_am: string | null;
   fruehere_zusage: boolean;
+  /** Entwurf mit gültiger Zusage zu einer anderen Aktion: wird bei Freischaltung übernommen. */
+  vorgemerkt: boolean;
+  /** Zählende Teilnahmen, berechnet aus den Teilnahme-Datensätzen (Regel 10). */
+  teilnahmen: number;
   zusagetext: { version: number; text: string; pruefsumme: string } | null;
   pruefwert: string | null;
 }
@@ -53,6 +58,10 @@ export interface AktionDesVereins {
   obergrenzeCent: number | null;
   zugesagtAm: Date | null;
   zustand: Zustand;
+  /** Die Zusage wird bei Freischaltung übernommen (Plan 3, Abschnitt 3). */
+  vorgemerkt: boolean;
+  /** Stand in Zahlen, nur bei freigeschalteter Aktion mit Zusage und Einstellungen. */
+  stand: GeldJeTeilnahmeStand | null;
   /** Eine frühere Zusage wurde zurückgesetzt, weil sich Werte oder der Zusagetext geändert haben. */
   bitteNeuZusagen: boolean;
   /** Nur bei offener Zusage: Version, gefüllter Text und der Prüfwert für das Formular. */
@@ -67,8 +76,10 @@ export function zustand(a: {
   jetzt: Date;
   zugesagt: boolean;
   zusageMoeglich: boolean;
+  vorgemerkt?: boolean;
 }): Zustand {
   if (a.jetzt >= a.ende) return a.zugesagt ? "beendet" : "beendet_ohne_zusage";
+  if (!a.zugesagt && a.vorgemerkt && a.status === "entwurf") return "wartet_auf_freischaltung";
   if (!a.zugesagt) return a.zusageMoeglich ? "zusage_offen" : "einstellungen_fehlen";
   if (a.status === "entwurf") return "wartet_auf_freischaltung";
   return a.jetzt < a.beginn ? "vor_beginn" : "laeuft";
@@ -116,8 +127,7 @@ function aufbereiten(r: AktionRoh): AktionDesVereins {
   const beginn = new Date(r.beginn);
   const ende = new Date(r.ende);
   const zugesagtAm = r.zugesagt_am ? new Date(r.zugesagt_am) : null;
-  const offen =
-    r.zusagetext !== null && r.pruefwert !== null && r.betrag_cent !== null && r.obergrenze_cent !== null;
+  const offen = r.zusagetext !== null && r.pruefwert !== null && r.betrag_cent !== null && r.obergrenze_cent !== null;
   const z = zustand({
     status: r.status,
     beginn,
@@ -125,7 +135,12 @@ function aufbereiten(r: AktionRoh): AktionDesVereins {
     jetzt: new Date(r.jetzt),
     zugesagt: zugesagtAm !== null,
     zusageMoeglich: offen,
+    vorgemerkt: r.vorgemerkt,
   });
+  const stand =
+    r.status === "freigeschaltet" && zugesagtAm !== null && r.betrag_cent !== null && r.obergrenze_cent !== null
+      ? geldJeTeilnahme.stand({ betragCent: r.betrag_cent, obergrenzeCent: r.obergrenze_cent }, r.teilnahmen)
+      : null;
   return {
     aktionJeVereinId: r.aktion_je_verein_id,
     kennung: r.kennung,
@@ -138,6 +153,8 @@ function aufbereiten(r: AktionRoh): AktionDesVereins {
     obergrenzeCent: r.obergrenze_cent,
     zugesagtAm,
     zustand: z,
+    vorgemerkt: r.vorgemerkt && zugesagtAm === null,
+    stand,
     bitteNeuZusagen: r.fruehere_zusage && z === "zusage_offen",
     zusage:
       z === "zusage_offen" && offen

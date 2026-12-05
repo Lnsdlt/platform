@@ -11,7 +11,8 @@ import type { AnsprechpersonAuskunft } from "@/lib/verein/ansprechperson";
 import { sitzungsCookie, vereinsAuskunft, vereinsBereich, type VereinsBereich } from "@/lib/verein/zugang";
 import { vereinsAktionen, zeitpunktText, type AktionDesVereins } from "@/lib/verein/zusage";
 import { abmeldenAktion, zusagenAktion } from "./aktionen";
-import { ABMELDE_TEXT, LOGIN_TEXT, NEU_ZUSAGEN_TEXT, ZUSTAND_TEXT } from "./texte";
+import { Teilen } from "@/app/aktion/[kennung]/teilen";
+import { ABMELDE_TEXT, LOGIN_TEXT, NEU_ZUSAGEN_TEXT, OBERGRENZE_TEXT, VORGEMERKT_TEXT, ZUSTAND_TEXT } from "./texte";
 import { ZusageFormular } from "./zusage-formular";
 
 // Bereich des Vereins (Plan 3, Abschnitte 7 und 8). Er hängt an der Sitzung und wird bei jedem
@@ -123,7 +124,7 @@ function Auskunft({ a }: { a: AnsprechpersonAuskunft }) {
 }
 
 /** Eine Aktion des Vereins mit Zustand und, wenn offen, Zusagetext und Knopf (Plan 3, Abschnitt 3). */
-function Aktion({ a }: { a: AktionDesVereins }) {
+function Aktion({ a, basisUrl }: { a: AktionDesVereins; basisUrl: string }) {
   return (
     <article>
       <h3>{a.titel}</h3>
@@ -135,9 +136,26 @@ function Aktion({ a }: { a: AktionDesVereins }) {
       </p>
       {a.bitteNeuZusagen && <p role="alert">{NEU_ZUSAGEN_TEXT}</p>}
       <p>
-        {ZUSTAND_TEXT[a.zustand]}
+        {a.vorgemerkt ? VORGEMERKT_TEXT : ZUSTAND_TEXT[a.zustand]}
         {a.zugesagtAm ? ` Zugesagt am ${zeitpunktText(a.zugesagtAm)}.` : ""}
       </p>
+      {a.stand && (
+        <>
+          <h4>Stand</h4>
+          <p>
+            {a.stand.teilnahmen} bestätigte Teilnahmen, {euro(a.stand.erreichtCent)} von höchstens{" "}
+            {euro(a.stand.obergrenzeCent)}.
+          </p>
+          {a.stand.obergrenzeErreicht && <p>{OBERGRENZE_TEXT}</p>}
+        </>
+      )}
+      {a.stand && a.zustand !== "beendet" && (
+        <>
+          <h4>Link zum Teilen</h4>
+          <p>{`${basisUrl}/aktion/${a.kennung}`}</p>
+          <Teilen kennung={a.kennung} titel={a.titel} />
+        </>
+      )}
       {a.zusage && (
         <>
           <h4>Zusagetext (Version {a.zusage.version})</h4>
@@ -155,8 +173,10 @@ function Bereich({
   b,
   a,
   aktionen,
+  basisUrl,
 }: {
   b: VereinsBereich;
+  basisUrl: string;
   a: AnsprechpersonAuskunft | null;
   aktionen: AktionDesVereins[];
 }) {
@@ -173,7 +193,7 @@ function Bereich({
         {aktionen.length === 0 ? (
           <p>Für deinen Verein gibt es noch keine Aktion.</p>
         ) : (
-          aktionen.map((x) => <Aktion key={x.aktionJeVereinId} a={x} />)
+          aktionen.map((x) => <Aktion key={x.aktionJeVereinId} a={x} basisUrl={basisUrl} />)
         )}
       </section>
       {a && <Auskunft a={a} />}
@@ -196,9 +216,11 @@ async function Inhalt() {
   let bereich: VereinsBereich | null | "ohne_datenbank";
   let auskunft: AnsprechpersonAuskunft | null = null;
   let aktionen: AktionDesVereins[] = [];
+  let basisUrl = "";
   try {
     const d = vereinsAbhaengigkeiten();
     if (d) {
+      basisUrl = d.basisUrl;
       const token = speicher.get(sitzungsCookie(d.umgebung).name)?.value;
       bereich = await vereinsBereich(d, token);
       if (bereich) {
@@ -224,7 +246,7 @@ async function Inhalt() {
       </>
     );
   }
-  return <Bereich b={bereich} a={auskunft} aktionen={aktionen} />;
+  return <Bereich b={bereich} a={auskunft} aktionen={aktionen} basisUrl={basisUrl} />;
 }
 
 export default function VereinSeite() {

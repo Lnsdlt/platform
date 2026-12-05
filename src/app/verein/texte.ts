@@ -74,3 +74,8 @@ export const ZUSTAND_TEXT = {
 
 export const NEU_ZUSAGEN_TEXT =
   "Bitte neu zusagen: Seit der Zusage eures Vereins haben sich Werte der Aktion oder der Zusagetext geändert.";
+
+export const VORGEMERKT_TEXT =
+  "Euer Verein hat einer früheren Aktion dieser Art zugestimmt. Diese Zusage gilt auch hier, sobald Hometurf die Aktion freischaltet. Du bekommst dann eine Mail mit den endgültigen Werten.";
+
+export const OBERGRENZE_TEXT = "Die Obergrenze ist erreicht. Weitere Teilnahmen bringen kein zusätzliches Geld.";
