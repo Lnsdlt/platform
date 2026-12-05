@@ -29,13 +29,13 @@ describe("leseSchluessel", () => {
   };
 
   it("liest die drei Schlüssel", () => {
-    expect(leseSchluessel(umgebung)).toEqual(S);
+    expect(leseSchluessel(umgebung, "lokal")).toEqual(S);
   });
 
   it("verlangt jeden Schlüssel mit mindestens 32 Zeichen und alle verschieden", () => {
-    expect(() => leseSchluessel({ ...umgebung, TOKEN_SCHLUESSEL: undefined })).toThrow(/TOKEN_SCHLUESSEL/);
-    expect(() => leseSchluessel({ ...umgebung, RATEN_SCHLUESSEL: "kurz" })).toThrow(/RATEN_SCHLUESSEL/);
-    expect(() => leseSchluessel({ ...umgebung, RATEN_SCHLUESSEL: S.token })).toThrow(/verschieden/);
+    expect(() => leseSchluessel({ ...umgebung, TOKEN_SCHLUESSEL: undefined }, "lokal")).toThrow(/TOKEN_SCHLUESSEL/);
+    expect(() => leseSchluessel({ ...umgebung, RATEN_SCHLUESSEL: "kurz" }, "lokal")).toThrow(/RATEN_SCHLUESSEL/);
+    expect(() => leseSchluessel({ ...umgebung, RATEN_SCHLUESSEL: S.token }, "lokal")).toThrow(/verschieden/);
   });
 
   it("nimmt die Beispielschlüssel aus .env.example nur lokal an", () => {
@@ -47,7 +47,7 @@ describe("leseSchluessel", () => {
 
   it("nennt in Fehlermeldungen nie den Wert", () => {
     try {
-      leseSchluessel({ ...umgebung, PRUEFWERT_SCHLUESSEL: "geheim-aber-zu-kurz" });
+      leseSchluessel({ ...umgebung, PRUEFWERT_SCHLUESSEL: "geheim-aber-zu-kurz" }, "lokal");
     } catch (fehler) {
       expect(String(fehler)).not.toContain("geheim-aber-zu-kurz");
     }

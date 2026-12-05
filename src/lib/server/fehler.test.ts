@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { KonfigurationsFehler } from "@/lib/konfiguration";
 import { fehlerCode, protokolliereFehler } from "./fehler";
 
 describe("Fehler ohne Personendaten (Regel 2)", () => {
@@ -15,6 +16,12 @@ describe("Fehler ohne Personendaten (Regel 2)", () => {
     expect(fehlerCode(new Error("erika@beispiel.invalid"))).toBe("unbekannt");
     expect(fehlerCode({ code: "erika@beispiel.invalid" })).toBe("unbekannt");
     expect(fehlerCode(null)).toBe("unbekannt");
+  });
+
+  it("schreibt bei Fehlern in der Einstellung die Meldung ins Log, sie nennt nur den Namen", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    protokolliereFehler("anmelden", new KonfigurationsFehler("TOKEN_SCHLUESSEL ist ein Beispielwert und gilt nur lokal."));
+    expect(JSON.stringify(log.mock.calls)).toContain("TOKEN_SCHLUESSEL ist ein Beispielwert");
   });
 
   it("schreibt ins Log nur Ort und Code", () => {
