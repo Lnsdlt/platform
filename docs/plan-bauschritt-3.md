@@ -1,6 +1,6 @@
 # Plan: Bauschritt 3, Durchstich Verein
 
-Stand: 5. Dezember 2026. Fassung 10, nach neun unabhängigen Prüfungen gegen CLAUDE.md, die Produktdefinition und den bestehenden Code. Wartet auf deine Freigabe. Gebaut wird erst danach.
+Stand: 5. Dezember 2026. Fassung 10, nach zehn unabhängigen Prüfungen gegen CLAUDE.md, die Produktdefinition und den bestehenden Code (letzte Prüfung: erfüllt, danach nur ihre Klarstellungen eingearbeitet). Wartet auf deine Freigabe. Gebaut wird erst danach.
 
 Ziel (Produktdefinition, Abschnitt 8): Zusage, Wappen und Farbe, Materialpaket mit KI-Textvorschlägen. Das belegt die KI-Komponente. Der Verein bekommt dafür seinen Zugang (V4: genau eine benannte Ansprechperson) und sieht seinen Stand in Zahlen (V6).
 
@@ -88,10 +88,10 @@ Jede neue Tabelle hat in derselben Migration:
 | `zusage_geld_je_teilnahme` | Typeigene Momentaufnahme zur Zusage: Betrag je Teilnahme in Cent, Obergrenze in Cent. Nur anfügen. Weitere Kampagnentypen bringen eigene Tabellen mit. |
 | `vereinsbild` | Verein, Wappen als PNG (bytea), Breite, Höhe, Prüfsumme, Rechte bestätigt am, hochgeladen von (zusammengesetzt mit Verein), hochgeladen am. Die jüngste Zeile gilt. Ändern ist gesperrt. Der Trigger gegen Löschen lässt nur Zeilen durch, die nicht die jüngste ihres Vereins sind und länger als die Frist ersetzt sind (Test dafür). |
 | `vereinsfarbe` | Verein, Farbwert `#rrggbb`, Schriftfarbe (`schwarz`, `weiss`), gesetzt von (zusammengesetzt mit Verein), gesetzt am. Die jüngste Zeile gilt. Nur anfügen. Eine unveränderte Wiederholung wird nicht erneut gespeichert. |
-| `vorlage` | Kampagnentyp, Kanal (`whatsapp`, `instagram`, `aushang`), Tonlage, Version, Rahmentext, Prüfsumme, `unique (kampagnentyp, kanal, tonlage, version)`. Erste Versionen per Migration. Unveränderlich wie `einwilligungstext`. Kein Personen- oder Mandantenbezug, trotzdem RLS, Revoke und Test wie `einwilligungstext`. |
+| `vorlage` | Kampagnentyp, Kanal (`whatsapp`, `instagram`, `aushang`), Tonlage, Version, Rahmentext, Prüfsumme, `unique (kampagnentyp, kanal, tonlage, version)`, `unique (id, kanal)`. Erste Versionen per Migration. Unveränderlich wie `einwilligungstext`. Kein Personen- oder Mandantenbezug, trotzdem RLS, Revoke und Test wie `einwilligungstext`. |
 | `werbekennzeichnung` | Kanal, Version, Text, Prüfsumme, `unique (kanal, version)`. Unveränderlich wie `einwilligungstext`, erste Version per Migration. RLS, Revoke und Test wie `vorlage`. Es gilt die höchste Version je Kanal. |
-| `textvorschlag` | `aktion_je_verein` und Verein (zusammengesetzt über `aktion_je_verein (id, verein_id)`), Kanal, Tonlage, Rahmentext, Quelle (`vorlage` mit Fremdschlüssel auf die Vorlage-Version, oder `ki` mit Modell und Zeitpunkt), Prüfergebnis. Nur anfügen. Vorschläge aus einer Vorlage sind eindeutig je `aktion_je_verein`, Kanal, Tonlage und Vorlage-Version und entstehen nicht bei jeder Vorschau neu. |
-| `textfreigabe` | Textvorschlag mit Verein und Kanal (zusammengesetzt über `textvorschlag (id, verein_id, kanal)`), Eine erneute Freigabe desselben Vorschlags mit derselben Version wird nicht erneut gespeichert. Version der Werbekennzeichnung (Fremdschlüssel über Kanal und Version auf `werbekennzeichnung`, damit an den Kanal des Textvorschlags gebunden), Ansprechperson (zusammengesetzt mit Verein), Zeitpunkt. Nur anfügen. |
+| `textvorschlag` | `aktion_je_verein` und Verein (zusammengesetzt über `aktion_je_verein (id, verein_id)`), Kanal, Tonlage, Rahmentext, Quelle (`vorlage` mit Fremdschlüssel über Vorlage und Kanal, damit der Kanal zur Vorlage passt, oder `ki` mit Modell und Zeitpunkt), Prüfergebnis. Nur anfügen. Vorschläge aus einer Vorlage sind eindeutig je `aktion_je_verein`, Kanal, Tonlage und Vorlage-Version und entstehen erst beim Freigeben, nicht beim Anzeigen. Die Vorschau aus einer Vorlage wird berechnet, ohne zu speichern. |
+| `textfreigabe` | Textvorschlag mit Verein und Kanal (zusammengesetzt über `textvorschlag (id, verein_id, kanal)`), Version der Werbekennzeichnung (Fremdschlüssel über Kanal und Version auf `werbekennzeichnung`, damit an den Kanal des Textvorschlags gebunden), Ansprechperson (zusammengesetzt mit Verein), Zeitpunkt. Nur anfügen. Eine erneute Freigabe desselben Vorschlags mit derselben Version wird nicht erneut gespeichert. |
 | `upload_versuch` | Verein, Zeitpunkt. Nur für die Upload-Begrenzung (Abschnitt 4), ohne Inhalt. |
 | `datenschutzhinweis_verein` | Version, Text, Prüfsumme. Unveränderlich wie `einwilligungstext`, erste Version per Migration, als ENTWURF gekennzeichnet. RLS, Revoke und Test. |
 | `ki_aufruf` | `aktion_je_verein` und Verein, Zeitpunkt, Ergebnis (`laeuft`, `ok`, `abgelehnt`, `fehler`). Ohne Prompt und Antwort, nur für die Begrenzung (Abschnitt 6). Das Ergebnis darf nur einmal von `laeuft` auf einen Endwert wechseln. Ein Aufruf, der länger als eine Höchstdauer auf `laeuft` steht, zählt als `fehler`. Nach Ablauf der Höchstdauer ist nur noch der Wechsel auf `fehler` erlaubt, und eine späte Antwort der KI wird nicht gespeichert (Test). |
@@ -121,6 +121,7 @@ Die Werte bekommen wie in Abschnitt C von Schritt 2 nur in der Migration einen v
     - die Ratenbegrenzung über `intern.rate_zaehlen`. Deren Prüfregel und Fallunterscheidung bekommen die neuen Arten mit eigenen Grenzwerten. Freigegeben wird sie zusätzlich für `verein_zugang`.
   - Nach der Anmeldung: Jede Funktion bekommt den Prüfwert der Sitzung, ermittelt daraus selbst den Verein und gibt nur dessen Daten heraus. Den Verein bestimmt nie eine Eingabe.
   - Weil die Eigentümerin der Funktionen BYPASSRLS hat, schützt beim Schreiben der ausdrückliche Filter nach Verein in jeder Funktion, wie seit Abschnitt C in Schritt 2. Tests prüfen ihn für jede Funktion.
+- **Nicht freigegeben:** Die Freischalt-Funktion und die Funktion für die Quelle der Übernahme sind weder `verein_zugang` noch `fan_vorgang` freigegeben. Die Funktionen des Vereins rufen die Quelle nur intern auf. Test in der RLS-Liste.
 - **Ausnahme Fristen:** Der neue Teil `verein` läuft über `intern.fristen` aus Schritt 2 und damit wie bisher über `fan_vorgang`. Er löscht nur Fälliges und gibt nichts heraus. Das wird als Ausnahme in `docs/umgebungen.md` vermerkt.
 - **Anpassung des Bestands:**
   - Die Prüfung in der Migration `grundlage` erlaubt bisher nur die Mitgliedschaft von `hometurf_server` in `fan_vorgang`. Da Rollen für den ganzen Server gelten, würde jede frische Testdatenbank sonst an `grundlage` scheitern.
@@ -150,6 +151,7 @@ Zusagen:
   - Die Seite bekommt Rohwerte und Prüfwert aus derselben Datenbankfunktion und schickt den Prüfwert mit dem Formular zurück.
   - `intern.zusagen` liest die Werte unter Sperre neu, bildet denselben Prüfwert und lehnt bei Abweichung ab („Die Werte haben sich geändert, bitte neu lesen“).
   - Eine beendete Aktion lehnt `intern.zusagen` ebenfalls ab.
+  - Ist `zugesagt_am` unter der Sperre schon gesetzt, etwa durch eine gleichzeitige Übernahme, legt `intern.zusagen` nichts an und antwortet „schon zugesagt“. Die Übernahme greift ebenso nur, wenn `zugesagt_am` leer ist.
   - Die Momentaufnahme stammt immer aus der Datenbank, nie aus dem Formular.
   - Tests für jeden dieser Fälle, auch für eine beendete Aktion.
 - **Gespeichert werden** je `aktion_je_verein`:
@@ -159,7 +161,7 @@ Zusagen:
 - **Reihenfolge der Sperren:** Alle Wege sperren in dieser Reihenfolge: `sponsor`, dann `aktion_geld_je_teilnahme`, dann `aktion`, dann `aktion_je_verein`, zuletzt `ansprechperson`. Sie folgt dem bestehenden Trigger `sperre_geld_je_teilnahme`, der erst die Geld-Zeile und dann die Aktion hält.
   - `intern.zusagen` liest die Bezüge zuerst ohne Sperre. Dann sperrt sie `sponsor`, `aktion_geld_je_teilnahme` und `aktion` mit `FOR SHARE`, `aktion_je_verein` mit `FOR NO KEY UPDATE` (blockiert keine Anmeldungen der Fans) und die Ansprechperson mit `FOR SHARE`, und prüft unter den Sperren erneut.
   - Die Freischalt-Funktion nutzt dieselbe Reihenfolge und ändert `aktion` erst, nachdem sie Sponsor und Geld-Zeile gesperrt hat.
-  - Die Rücksetz-Trigger halten die Reihenfolge von selbst ein, weil sie von der geänderten Zeile aus nur nach hinten sperren.
+  - Die Rücksetz-Trigger halten die Reihenfolge von selbst ein, weil sie von der geänderten Zeile aus nur nach hinten sperren. Der Trigger auf den Sponsornamen sperrt vorher die Entwurfs-Aktionen des Sponsors nach `id` geordnet, wie der Trigger auf `zusagetext`. Test: Sponsorname gleichzeitig mit Änderung der Aktion und mit neuer Version des Zusagetextes.
   - Tests: Zusage gleichzeitig mit Änderung der Geld-Zeile, der Aktion, des Sponsornamens und mit Freischaltung, Freischaltung gleichzeitig mit Änderung der Geld-Zeile und mit Ersetzen der Ansprechperson, jeweils ohne Deadlock.
 - **Nachfrist:** Die Nachfrist gehört in Momentaufnahme und Prüfwert, weil sie mitbestimmt, welche Teilnahmen Geld bringen.
 
@@ -305,7 +307,7 @@ Bilder:
 ## 8. Datenschutz der Ansprechperson
 
 - **Personendaten:** Name und Mail der Ansprechperson sind Personendaten. Es gelten RLS, Prüfwerte statt Tokens und erfundene Daten in Tests (Regel 2).
-- **Auskunft:** Die Ansprechperson sieht im Bereich `/verein` alle zu ihr gespeicherten Daten: Name, Mail, ihre Zusagen, Freigaben, hochgeladene Wappen und Sitzungen **[H5]**.
+- **Auskunft:** Die Ansprechperson sieht im Bereich `/verein` alle zu ihr gespeicherten Daten: Name, Mail, Links, Sitzungen, ihre Zusagen, Freigaben, hochgeladene Wappen und gesetzte Farben **[H5]**.
   - Nachweise einer früheren Ansprechperson erscheinen nur als „frühere Ansprechperson“, ohne Name und Mail.
   - Tests: nur eigene Daten, nichts von der Vorgängerin.
 - **Ersetzen** (Skript, ab Schritt 4 die Oberfläche):
@@ -336,7 +338,7 @@ Je Thema ein eigener Branch und ein Pull Request, aufeinander aufbauend, wie Sch
 
 | Nr. | Branch | Thema | Tests zuerst für |
 |---|---|---|---|
-| A1 | `claude/schritt3-a1-rolle` | Rolle `verein_zugang` mit Anpassung von `grundlage`, Tabellen `ansprechperson`, `verein_link`, `verein_sitzung`, neue Betriebseinstellungen samt Anpassung von `legeBetriebseinstellungAn` in `testdaten.ts` (spätere Pull Requests ziehen ihre Spalten dort ebenso nach), Helfer `imVereinszugang` | Rollenmerkmale, kein Zugriff auf Fan-Daten, RLS und Revoke je Tabelle, Abfrage ohne Rollenwechsel scheitert, eindeutige Ansprechperson und Mail |
+| A1 | `claude/schritt3-a1-rolle` | Rolle `verein_zugang` mit Anpassung von `grundlage`, Tabellen `ansprechperson`, `verein_link`, `verein_sitzung`, neue Betriebseinstellungen samt Anpassung von `legeBetriebseinstellungAn` in `testdaten.ts` und des Tests „genau eine Zeile Betriebseinstellung“ in `datenmodell.test.ts` (spätere Pull Requests ziehen ihre Spalten dort ebenso nach), Helfer `imVereinszugang` | Rollenmerkmale, kein Zugriff auf Fan-Daten, RLS und Revoke je Tabelle, Abfrage ohne Rollenwechsel scheitert, eindeutige Ansprechperson und Mail |
 | A2 | `-a2-login` | Datenschutzhinweis für die Ansprechperson, Einladungsskript, Login anfordern, Link im Fragment einlösen, Sitzung, Abmelden, Herkunftsprüfung, Sperre | Link genau einmal auch gleichzeitig, Ablauf, exakte Adresssuche, neutrale Antwort, getrennte Ratenbegrenzung, Sitzung fremd, abgelaufen oder beendet, fehlender oder fremder `Origin`, Skript nur gegen localhost, unveränderlicher Datenschutzhinweis mit RLS |
 | A3 | `-a3-ansprechperson` | Ersetzen, Löschen auf Wunsch, Auskunft der Ansprechperson (auch per Skript für frühere Personen) und Fristen, zunächst für Ansprechperson, Links und Sitzungen | Ersetzen beendet Sitzungen und Links, auch gleichzeitig mit Einlösen, Löschen entfernt sofort, Frist entfernt später, Auskunft nur eigene Daten |
 | B1 | `-b1-zusage` | Zusagetext mit Trigger für neue Versionen, Zusage mit Prüfwert und Momentaufnahme, Rücksetz-Trigger, Sperre des Sponsornamens, Anzeige des Zustands in `/verein`, Umstellung der Testdaten auf eine Zusage-Zeile (Helfer `legeZusageAn`) | Unveränderlicher Zusagetext, neue Version setzt nicht freigeschaltete Zusagen zurück, Abweichung wird abgelehnt, keine Zusage ohne Einstellungen oder nach dem Ende, Momentaufnahme aus der Datenbank, jeder Rücksetz-Trigger, `zugesagt_am` nur mit passender Zusage, Nebenläufigkeit ohne Deadlock mit Geld-Zeile, Aktion und Sponsorname, neue Version des Zusagetextes gleichzeitig mit einer Zusage, alle Tests aus Schritt 2 bleiben grün, Mandantentrennung, kein Bankfeld im Schema, Sperre in Produktion, Auskunft enthält Zusagen, Ersetzen und Löschen lassen sie ohne Personendaten |
