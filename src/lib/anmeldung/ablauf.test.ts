@@ -1,0 +1,244 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  legeAktionAn,
+  legeAktionJeVereinAn,
+  legeBetriebseinstellungAn,
+  legeSponsorAn,
+  legeTexteAn,
+  legeVereinAn,
+  type AktionsEinstellungen,
+  type Texte,
+} from "@/lib/db/testdaten";
+import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
+import { formularMarke } from "@/lib/sicherheit/pruefwerte";
+import type { Schluessel } from "@/lib/sicherheit/schluessel";
+import type { Umgebung } from "@/lib/umgebung";
+import { anmelden, type AnmeldeEingabe, type Abhaengigkeiten } from "./anmelden";
+import { antwortFuerFormular } from "./antwort";
+import { bestaetigeTeilnahme, istBestaetigungslink } from "./bestaetigen";
+
+// Ablauf der Anmeldung in der Anwendung, gegen eine echte Testdatenbank.
+const S: Schluessel = {
+  pruefwert: "test-pruefwert-schluessel-nur-fuer-tests-0001",
+  token: "test-token-schluessel-nur-fuer-tests-000000002",
+  raten: "test-raten-schluessel-nur-fuer-tests-000000003",
+};
+const BASIS = "http://localhost:3000";
+
+let db: Testdatenbank;
+let sponsor: string;
+let texte: Texte;
+let nummer = 0;
+
+beforeAll(async () => {
+  db = await erzeugeTestdatenbank();
+  sponsor = await legeSponsorAn(db.sql, "Beispiel Stadtwerke");
+  texte = await legeTexteAn(db.sql);
+  await legeBetriebseinstellungAn(db.sql);
+});
+afterAll(async () => {
+  await db.entfernen();
+});
+
+function abh(umgebung: Umgebung = "lokal"): Abhaengigkeiten {
+  return { sql: db.appSql, schluessel: S, umgebung, basisUrl: BASIS };
+}
+
+async function seite(einstellungen: Partial<AktionsEinstellungen> = {}, aktionId?: string) {
+  const aktion = aktionId ?? (await legeAktionAn(db.sql, { sponsorId: sponsor, texte, ...einstellungen }));
+  const verein = await legeVereinAn(db.sql, `TSV Beispiel ${++nummer}`);
+  const av = await legeAktionJeVereinAn(db.sql, aktion, verein);
+  const [{ kennung }] = await db.sql`select kennung from aktion_je_verein where id = ${av}`;
+  return { aktion, verein, av, kennung: kennung as string };
+}
+
+function eingabe(kennung: string, mehr: Partial<AnmeldeEingabe> = {}): AnmeldeEingabe {
+  return {
+    kennung,
+    vorname: "Erika",
+    nachname: "Beispiel",
+    email: `fan-${++nummer}@beispiel.invalid`,
+    werbung: false,
+    alter: false,
+    falle: "",
+    marke: formularMarke(S, new Date(Date.now() - 10_000)),
+    ip: `203.0.${nummer % 250}.10`,
+    ...mehr,
+  };
+}
+
+function tokenAus(text: string, pfad: string): string {
+  const treffer = new RegExp(`${BASIS}/${pfad}/([A-Za-z0-9_-]+)`).exec(text);
+  if (!treffer) throw new Error(`Kein Link ${pfad} in der Mail`);
+  return treffer[1];
+}
+
+describe("anmelden", () => {
+  it("speichert die Anmeldung und liefert die Bestätigungsmail an genau diese Adresse", async () => {
+    const s = await seite();
+    const e = eingabe(s.kennung);
+    const ergebnis = await anmelden(abh(), e);
+    expect(ergebnis.art).toBe("angenommen");
+    if (ergebnis.art !== "angenommen" || !ergebnis.mail) throw new Error("Mail fehlt");
+    expect(ergebnis.mail.an).toBe(e.email);
+    expect(ergebnis.mail.absenderName).toMatch(/^TSV Beispiel \d+ x Beispiel Stadtwerke$/);
+    const [{ n }] = await db.sql`select count(*)::int as n from teilnahme where aktion_je_verein_id = ${s.av}`;
+    expect(n).toBe(1);
+  });
+
+  it("speichert die normalisierte Adresse und die Prüfmerkmale", async () => {
+    const s = await seite();
+    await anmelden(abh(), eingabe(s.kennung, { email: " Erika.B+test@GoogleMail.com ", ip: "203.0.113.57" }));
+    const [z] = await db.sql`
+      select f.email, f.email_normalisiert, t.pruef_domain, t.pruef_wegwerf, t.pruef_ip_wert
+      from teilnahme t join fan f on f.id = t.fan_id where t.aktion_je_verein_id = ${s.av}`;
+    expect(z.email).toBe("Erika.B+test@GoogleMail.com");
+    expect(z.email_normalisiert).toBe("erikab@gmail.com");
+    expect(z.pruef_domain).toBe("gmail.com");
+    expect(z.pruef_wegwerf).toBe(false);
+    expect(z.pruef_ip_wert).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("markiert Wegwerf-Adressen nur und nimmt sie an [P3]", async () => {
+    const s = await seite();
+    const ergebnis = await anmelden(abh(), eingabe(s.kennung, { email: "erika@mailinator.com" }));
+    expect(ergebnis.art).toBe("angenommen");
+    const [{ pruef_wegwerf }] = await db.sql`select pruef_wegwerf from teilnahme where aktion_je_verein_id = ${s.av}`;
+    expect(pruef_wegwerf).toBe(true);
+  });
+
+  it("meldet Fehler nur zur eigenen Eingabe: Namen, Adresse, Pflicht-Einwilligung, Alter", async () => {
+    const s = await seite({ werbeEinwilligung: "pflicht", mindestalter: 16 });
+    const leer = await anmelden(abh(), eingabe(s.kennung, { vorname: " ", nachname: "", email: "kaputt" }));
+    expect(leer).toEqual({ art: "eingabe_fehler", felder: ["vorname", "nachname", "email"] });
+    const lang = await anmelden(abh(), eingabe(s.kennung, { vorname: "x".repeat(101) }));
+    expect(lang).toEqual({ art: "eingabe_fehler", felder: ["vorname"] });
+    expect(await anmelden(abh(), eingabe(s.kennung, { werbung: false, alter: true }))).toEqual({
+      art: "eingabe_fehler",
+      felder: ["werbung"],
+    });
+    expect(await anmelden(abh(), eingabe(s.kennung, { werbung: true, alter: false }))).toEqual({
+      art: "eingabe_fehler",
+      felder: ["alter"],
+    });
+    expect((await anmelden(abh(), eingabe(s.kennung, { werbung: true, alter: true }))).art).toBe("angenommen");
+  });
+
+  it("meldet eine nicht offene oder unbekannte Aktionsseite", async () => {
+    const tag = 24 * 3600 * 1000;
+    const vorbei = await seite({ beginn: new Date(Date.now() - 2 * tag), ende: new Date(Date.now() - tag) });
+    expect(await anmelden(abh(), eingabe(vorbei.kennung))).toEqual({ art: "nicht_offen" });
+    expect(await anmelden(abh(), eingabe("gibt-es-nicht"))).toEqual({ art: "nicht_offen" });
+  });
+
+  it("antwortet bei Bot-Falle, zu schnellem Absenden und gefälschter Marke neutral, ohne zu speichern", async () => {
+    const s = await seite();
+    const faelle = [
+      eingabe(s.kennung, { falle: "https://beispiel.invalid" }),
+      eingabe(s.kennung, { marke: formularMarke(S, new Date()) }),
+      eingabe(s.kennung, { marke: "123.abc" }),
+    ];
+    for (const e of faelle) {
+      expect(await anmelden(abh(), e)).toEqual({ art: "angenommen", mail: null });
+    }
+    const [{ n }] = await db.sql`select count(*)::int as n from fan where verein_id = ${s.verein}`;
+    expect(n).toBe(0);
+  });
+
+  it("begrenzt Mails je Adresse und Anmeldungen je IP und antwortet dabei neutral [P10]", async () => {
+    const s = await seite();
+    const email = `rate-${++nummer}@beispiel.invalid`;
+    const mails = [];
+    for (let i = 0; i < 4; i++) {
+      const r = await anmelden(abh(), eingabe(s.kennung, { email, ip: `198.51.100.${i}` }));
+      expect(r.art).toBe("angenommen");
+      mails.push(r.art === "angenommen" && r.mail !== null);
+    }
+    expect(mails).toEqual([true, true, true, false]);
+
+    const ip = "192.0.2.77";
+    const proIp = [];
+    for (let i = 0; i < 21; i++) {
+      const r = await anmelden(abh(), eingabe(s.kennung, { ip }));
+      proIp.push(r.art === "angenommen" && r.mail !== null);
+    }
+    expect(proIp.filter(Boolean)).toHaveLength(20);
+    expect(proIp[20]).toBe(false);
+  });
+
+  it("antwortet bei schon bestätigter Adresse genauso und schickt keine Mail", async () => {
+    const s = await seite();
+    const e = eingabe(s.kennung);
+    const erste = await anmelden(abh(), e);
+    if (erste.art !== "angenommen" || !erste.mail) throw new Error("Mail fehlt");
+    expect(await bestaetigeTeilnahme(abh(), tokenAus(erste.mail.text, "bestaetigen"))).toBe("bestaetigt");
+    const zweite = await anmelden(abh(), { ...e, ip: "198.51.100.200" });
+    expect(zweite).toEqual({ art: "angenommen", mail: null });
+    expect(antwortFuerFormular(zweite)).toEqual(antwortFuerFormular(erste));
+  });
+
+  it("gibt dem Formular nur die Art der Antwort, nie Mail oder Links", () => {
+    const antwort = antwortFuerFormular({
+      art: "angenommen",
+      mail: { an: "erika@beispiel.invalid", absenderName: "V x S", betreff: "B", text: "geheimer Link" },
+    });
+    expect(antwort).toEqual({ art: "angenommen" });
+    expect(antwortFuerFormular({ art: "eingabe_fehler", felder: ["email"] })).toEqual({
+      art: "eingabe_fehler",
+      felder: ["email"],
+    });
+  });
+
+  it("nimmt in Produktion nichts an (Sperre bis zur Abnahme)", async () => {
+    const s = await seite();
+    expect(await anmelden(abh("produktion"), eingabe(s.kennung))).toEqual({ art: "gesperrt" });
+    const [{ n }] = await db.sql`select count(*)::int as n from fan where verein_id = ${s.verein}`;
+    expect(n).toBe(0);
+  });
+});
+
+describe("bestaetigeTeilnahme", () => {
+  async function angemeldet(einstellungen: Partial<AktionsEinstellungen> = {}, aktionId?: string, email?: string) {
+    const s = await seite(einstellungen, aktionId);
+    const r = await anmelden(abh(), eingabe(s.kennung, email ? { email } : {}));
+    if (r.art !== "angenommen" || !r.mail) throw new Error("Mail fehlt");
+    return { ...s, token: tokenAus(r.mail.text, "bestaetigen"), abmelden: tokenAus(r.mail.text, "abmelden") };
+  }
+
+  it("bestätigt über den Link genau einmal (Regel 11)", async () => {
+    const a = await angemeldet();
+    expect(await istBestaetigungslink(abh(), a.token)).toBe(true);
+    const ergebnisse = await Promise.all([1, 2, 3].map(() => bestaetigeTeilnahme(abh(), a.token)));
+    expect(new Set(ergebnisse)).toEqual(new Set(["bestaetigt"]));
+    const [{ n }] = await db.sql`
+      select count(*)::int as n from adress_pruefwert where aktion_id = ${a.aktion}`;
+    expect(n).toBe(1);
+  });
+
+  it("zählt dieselbe Adresse, auch anders geschrieben, nur bei einem Verein (Regel 15)", async () => {
+    const a = await angemeldet({}, undefined, "erika.b@gmail.com");
+    const b = await angemeldet({}, a.aktion, "ErikaB+verein@googlemail.com");
+    expect(await bestaetigeTeilnahme(abh(), a.token)).toBe("bestaetigt");
+    expect(await bestaetigeTeilnahme(abh(), b.token)).toBe("schon_dabei");
+  });
+
+  it("weist unbekannte, kaputte und fremde Links ab", async () => {
+    const a = await angemeldet();
+    expect(await istBestaetigungslink(abh(), a.abmelden)).toBe(false);
+    expect(await bestaetigeTeilnahme(abh(), a.abmelden)).toBe("ungueltig");
+    expect(await istBestaetigungslink(abh(), "../kaputt")).toBe(false);
+    expect(await bestaetigeTeilnahme(abh(), "../kaputt")).toBe("ungueltig");
+    expect(await bestaetigeTeilnahme(abh(), a.token.slice(0, -1) + (a.token.endsWith("A") ? "B" : "A"))).toBe(
+      "ungueltig",
+    );
+  });
+
+  it("bestätigt in Produktion nichts (Sperre bis zur Abnahme)", async () => {
+    const a = await angemeldet();
+    expect(await bestaetigeTeilnahme(abh("produktion"), a.token)).toBe("gesperrt");
+    expect(await istBestaetigungslink(abh("produktion"), a.token)).toBe(false);
+    const [{ n }] = await db.sql`
+      select count(*)::int as n from teilnahme where aktion_je_verein_id = ${a.av} and bestaetigt_am is not null`;
+    expect(n).toBe(0);
+  });
+});

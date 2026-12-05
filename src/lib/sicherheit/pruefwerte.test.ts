@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import {
+  adressPruefwert,
+  formularMarke,
+  grobeIp,
+  ipPruefwert,
+  istTokenForm,
+  neuesToken,
+  pruefeFormularMarke,
+  ratenPruefwert,
+  tokenPruefwert,
+} from "./pruefwerte";
+import { leseSchluessel, type Schluessel } from "./schluessel";
+
+// Unkritische Beispielwerte nur für Tests.
+const S: Schluessel = {
+  pruefwert: "test-pruefwert-schluessel-nur-fuer-tests-0001",
+  token: "test-token-schluessel-nur-fuer-tests-000000002",
+  raten: "test-raten-schluessel-nur-fuer-tests-000000003",
+};
+const HEX64 = /^[0-9a-f]{64}$/;
+
+describe("leseSchluessel", () => {
+  const umgebung = {
+    PRUEFWERT_SCHLUESSEL: S.pruefwert,
+    TOKEN_SCHLUESSEL: S.token,
+    RATEN_SCHLUESSEL: S.raten,
+  };
+
+  it("liest die drei Schlüssel", () => {
+    expect(leseSchluessel(umgebung)).toEqual(S);
+  });
+
+  it("verlangt jeden Schlüssel mit mindestens 32 Zeichen und alle verschieden", () => {
+    expect(() => leseSchluessel({ ...umgebung, TOKEN_SCHLUESSEL: undefined })).toThrow(/TOKEN_SCHLUESSEL/);
+    expect(() => leseSchluessel({ ...umgebung, RATEN_SCHLUESSEL: "kurz" })).toThrow(/RATEN_SCHLUESSEL/);
+    expect(() => leseSchluessel({ ...umgebung, RATEN_SCHLUESSEL: S.token })).toThrow(/verschieden/);
+  });
+
+  it("nennt in Fehlermeldungen nie den Wert", () => {
+    try {
+      leseSchluessel({ ...umgebung, PRUEFWERT_SCHLUESSEL: "geheim-aber-zu-kurz" });
+    } catch (fehler) {
+      expect(String(fehler)).not.toContain("geheim-aber-zu-kurz");
+    }
+  });
+});
+
+describe("Prüfwerte [H Z1]", () => {
+  it("bildet den Prüfwert der Adresse je Aktion, ohne Schlüssel nicht nachrechenbar", () => {
+    const a = adressPruefwert(S, "aktion-1", "erika@beispiel.invalid");
+    expect(a).toMatch(HEX64);
+    expect(adressPruefwert(S, "aktion-1", "erika@beispiel.invalid")).toBe(a);
+    expect(adressPruefwert(S, "aktion-2", "erika@beispiel.invalid")).not.toBe(a);
+    expect(adressPruefwert({ ...S, pruefwert: S.pruefwert + "x" }, "aktion-1", "erika@beispiel.invalid")).not.toBe(a);
+  });
+
+  it("trennt die Zwecke, auch bei gleichem Eingabewert", () => {
+    const wert = "erika@beispiel.invalid";
+    const werte = new Set([
+      adressPruefwert(S, "a", wert),
+      tokenPruefwert(S, wert),
+      ratenPruefwert(S, "adresse", wert),
+      ratenPruefwert(S, "ip", wert),
+    ]);
+    expect(werte.size).toBe(4);
+    for (const w of werte) expect(w).toMatch(HEX64);
+  });
+
+  it("erzeugt zufällige Tokens in fester Form", () => {
+    const t = neuesToken();
+    expect(istTokenForm(t)).toBe(true);
+    expect(neuesToken()).not.toBe(t);
+    for (const falsch of ["", "kurz", t + "=", t.slice(1), "../" + t.slice(3)]) {
+      expect(istTokenForm(falsch)).toBe(false);
+    }
+  });
+
+  it("vergröbert IP-Adressen vor dem Prüfwert [P7]", () => {
+    expect(grobeIp("203.0.113.57")).toBe("203.0.113.0");
+    expect(grobeIp("2001:db8:85a3:8d3:1319:8a2e:370:7348")).toBe("2001:db8:85a3::");
+    expect(grobeIp("unsinn")).toBeNull();
+    expect(ipPruefwert(S, "203.0.113.57")).toBe(ipPruefwert(S, "203.0.113.9"));
+    expect(ipPruefwert(S, "unsinn")).toBeNull();
+  });
+});
+
+describe("Formularmarke gegen Bots [P3]", () => {
+  const start = new Date("2026-12-05T10:00:00Z");
+  const nach = (sekunden: number) => new Date(start.getTime() + sekunden * 1000);
+
+  it("lässt eine echte Marke nach der Mindestzeit zu", () => {
+    const marke = formularMarke(S, start);
+    expect(pruefeFormularMarke(S, marke, 3, nach(3))).toBe(true);
+  });
+
+  it("weist zu schnelles Absenden, gefälschte und kaputte Marken ab", () => {
+    const marke = formularMarke(S, start);
+    expect(pruefeFormularMarke(S, marke, 3, nach(2))).toBe(false);
+    const [zeit, sig] = marke.split(".");
+    expect(pruefeFormularMarke(S, `${Number(zeit) - 60_000}.${sig}`, 3, nach(3))).toBe(false);
+    expect(pruefeFormularMarke({ ...S, token: S.token + "x" }, marke, 3, nach(3))).toBe(false);
+    for (const kaputt of ["", "123", "abc.def", `${zeit}.`, `.${sig}`]) {
+      expect(pruefeFormularMarke(S, kaputt, 3, nach(3))).toBe(false);
+    }
+  });
+
+  it("weist eine Marke aus der Zukunft ab", () => {
+    expect(pruefeFormularMarke(S, formularMarke(S, nach(60)), 3, start)).toBe(false);
+  });
+});

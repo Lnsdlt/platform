@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { domainVon, normalisiereAdresse } from "./adresse";
+import { istWegwerfDomain } from "./wegwerf";
+
+describe("normalisiereAdresse [P2]", () => {
+  it("schreibt klein und entfernt Leerzeichen am Rand", () => {
+    expect(normalisiereAdresse("  Erika.Beispiel@Beispiel.INVALID ")).toBe("erika.beispiel@beispiel.invalid");
+  });
+
+  it("entfernt den Zusatz nach + bei jedem Anbieter", () => {
+    expect(normalisiereAdresse("erika+verein@beispiel.invalid")).toBe("erika@beispiel.invalid");
+    expect(normalisiereAdresse("erika+a+b@web.example")).toBe("erika@web.example");
+  });
+
+  it("entfernt bei Gmail die Punkte und führt googlemail.com und gmail.com zusammen", () => {
+    expect(normalisiereAdresse("E.Rika.B@gmail.com")).toBe("erikab@gmail.com");
+    expect(normalisiereAdresse("e.rika+x@googlemail.com")).toBe("erika@gmail.com");
+  });
+
+  it("lässt Punkte bei anderen Anbietern stehen", () => {
+    expect(normalisiereAdresse("e.rika@beispiel.invalid")).toBe("e.rika@beispiel.invalid");
+  });
+
+  it("weist Ungültiges ab", () => {
+    for (const roh of ["", "erika", "erika@", "@beispiel.invalid", "erika@beispiel", "er ika@beispiel.invalid",
+      "+@beispiel.invalid", "erika@@beispiel.invalid", `${"a".repeat(250)}@beispiel.invalid`]) {
+      expect(normalisiereAdresse(roh)).toBeNull();
+    }
+  });
+});
+
+describe("domainVon und Wegwerf-Adressen [P3]", () => {
+  it("liefert die Domain einer normalisierten Adresse", () => {
+    expect(domainVon("erika@beispiel.invalid")).toBe("beispiel.invalid");
+  });
+
+  it("erkennt Wegwerf-Domains aus der Liste, auch Unterdomains, andere nicht", () => {
+    expect(istWegwerfDomain("mailinator.com")).toBe(true);
+    expect(istWegwerfDomain("post.mailinator.com")).toBe(true);
+    expect(istWegwerfDomain("beispiel.invalid")).toBe(false);
+    expect(istWegwerfDomain("notmailinator.com")).toBe(false);
+  });
+});
