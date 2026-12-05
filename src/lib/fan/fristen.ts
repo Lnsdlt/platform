@@ -1,0 +1,37 @@
+import type { Sql } from "postgres";
+import { imVorgang } from "@/lib/db/vereinsvorgang";
+
+// Fristen (Plan 4.9). Läuft auch in Produktion: Löschen nach Frist ist Pflicht und gibt nichts
+// heraus. Den Zeitplan, der sie regelmäßig aufruft, gibt es erst mit dem Hosting.
+
+export interface FristenBericht {
+  /** Gelöschte unbestätigte Teilnahmen. */
+  unbestaetigteTeilnahmen: number;
+  /** Entfernte Fans ohne geltende Werbe-Einwilligung. */
+  fans: number;
+  /** Gelöschte Prüfwerte, geleerte Prüfmerkmale und gelöschte Nachweise nach der Prüffrist. */
+  pruefung: number;
+  /** Gelöschte Zähler der Ratenbegrenzung. */
+  zaehler: number;
+}
+
+const TEILE = [
+  ["unbestaetigteTeilnahmen", "unbestaetigt"],
+  ["fans", "fans"],
+  ["pruefung", "pruefung"],
+  ["zaehler", "zaehler"],
+] as const;
+
+/**
+ * Arbeitet alle fälligen Fristen ab, in dieser Reihenfolge und jeden Teil in einer eigenen
+ * Transaktion. So hält kein Teil die Sperren eines anderen, und ein Abbruch trifft nur ihn.
+ * Der Bericht enthält nur Zahlen.
+ */
+export async function fristenAbarbeiten(d: { sql: Sql }): Promise<FristenBericht> {
+  const bericht = {} as FristenBericht;
+  for (const [feld, teil] of TEILE) {
+    const [{ anzahl }] = await imVorgang(d.sql, (tx) => tx`select intern.fristen(${teil}) as anzahl`);
+    bericht[feld] = Number(anzahl);
+  }
+  return bericht;
+}

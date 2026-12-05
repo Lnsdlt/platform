@@ -83,7 +83,7 @@ async function anmelden(f: Fassung, e: Eingabe = {}, vereinId = f.vereinId): Pro
       ${f.avId}, ${e.vorname ?? "Erika"}, ${e.nachname ?? "Beispiel"}, ${email}, ${e.normalisiert ?? email},
       ${e.werbung ?? false}, ${e.alter ?? null},
       'beispiel.invalid', false, ${testPruefwert()},
-      ${links.bestaetigen}, ${links.abmelden}, ${links.loeschen}
+      ${links.bestaetigen}, ${links.abmelden}, ${links.loeschen}, ${testPruefwert()}
     ) as ergebnis`);
   return { ergebnis, email, links };
 }
@@ -323,7 +323,7 @@ describe("Anmelden", () => {
         select intern.anmelden(
           ${f.avId}, 'Erika', 'Beispiel', ${email}, ${email}, false, null,
           'beispiel.invalid', false, ${testPruefwert()},
-          ${spaet.bestaetigen}, ${spaet.abmelden}, ${spaet.loeschen}
+          ${spaet.bestaetigen}, ${spaet.abmelden}, ${spaet.loeschen}, ${testPruefwert()}
         )`;
     });
     const adresse = testPruefwert();

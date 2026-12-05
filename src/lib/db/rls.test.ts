@@ -336,12 +336,18 @@ describe("Mandantentrennung", () => {
         and n.nspname not in ('extensions', 'auth')
       order by 1`;
     expect(funktionen.map((f) => f.proname)).toEqual([
+      "abmelden",
       "aktionsseite",
       "anmelden",
+      "auskunft",
+      "auskunft_anzahl",
       "bestaetigen",
       "bestaetigungslink_verein",
+      "fan_link_verein",
       "formular_zeiten",
+      "fristen",
       "geldzaehler",
+      "loeschen",
       "rate_zaehlen",
       "verein_id",
     ]);
@@ -356,12 +362,18 @@ describe("Mandantentrennung", () => {
       expect(f.proconfig, f.proname).toEqual(['search_path=""']);
     }
     expect(funktionen.filter((f) => f.prosecdef).map((f) => f.proname)).toEqual([
+      "abmelden",
       "aktionsseite",
       "anmelden",
+      "auskunft",
+      "auskunft_anzahl",
       "bestaetigen",
       "bestaetigungslink_verein",
+      "fan_link_verein",
       "formular_zeiten",
+      "fristen",
       "geldzaehler",
+      "loeschen",
       "rate_zaehlen",
     ]);
   });

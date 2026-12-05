@@ -3,6 +3,7 @@ import { imVereinsvorgang, imVorgang } from "@/lib/db/vereinsvorgang";
 import { baueBestaetigungsmail } from "@/lib/mail/bestaetigungsmail";
 import type { Mail } from "@/lib/mail/versand";
 import {
+  adressPruefwert,
   ipPruefwert,
   neuesToken,
   pruefeFormularMarke,
@@ -126,6 +127,10 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
   const vereinId: string = seite.treffer.verein_id;
 
   const ergebnis = await imVereinsvorgang(d.sql, vereinId, async (tx) => {
+    // Prüfwert der Adresse für die Einwilligungs-Ereignisse. Er bleibt als Nachweis, wenn der
+    // Fan gelöscht wird [P6].
+    const [{ aktion_id: aktionId }] = await tx`
+      select av.aktion_id from aktion_je_verein av where av.id = ${seite.treffer.aktion_je_verein_id}`;
     const [{ ergebnis: art }] = await tx`
       select intern.anmelden(
         ${seite.treffer.aktion_je_verein_id}, ${vorname}, ${nachname}, ${adresse}, ${normalisiert},
@@ -134,7 +139,8 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
         ${e.ip === null ? null : ipPruefwert(d.schluessel, e.ip)},
         ${tokenPruefwert(d.schluessel, links.bestaetigen)},
         ${tokenPruefwert(d.schluessel, links.abmelden)},
-        ${tokenPruefwert(d.schluessel, links.loeschen)}
+        ${tokenPruefwert(d.schluessel, links.loeschen)},
+        ${adressPruefwert(d.schluessel, aktionId, normalisiert)}
       ) as ergebnis`;
     // Die Daten für die Mail werden bei jedem Ergebnis gelesen, damit alle neutralen Antworten
     // gleich lange dauern und niemand an der Antwortzeit eine fremde Teilnahme erkennt.
