@@ -163,11 +163,29 @@ export async function legeVereinMitDatenAn(
   return { aktionId, vereinId, aktionJeVereinId, fanId, teilnahmeId };
 }
 
-/** Testwerte für den ganzen Betrieb aus docs/plan-bauschritt-2.md [P10]. */
+/**
+ * Testwerte für den ganzen Betrieb aus docs/plan-bauschritt-2.md [P10] und
+ * docs/plan-bauschritt-3.md (Abschnitte 1 und 2, H1).
+ */
 export async function legeBetriebseinstellungAn(sql: Sql): Promise<void> {
   await sql`
     insert into betrieb_einstellung (
       raten_mails_je_adresse, raten_anmeldungen_je_ip, raten_fenster_minuten,
-      raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden, formular_hoechstalter_minuten
-    ) values (3, 20, 60, 24, 3, 60)`;
+      raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden, formular_hoechstalter_minuten,
+      verein_einladung_gueltig_stunden, verein_login_gueltig_minuten, verein_sitzung_tage,
+      raten_verein_login_je_adresse, raten_verein_login_je_ip
+    ) values (3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20)`;
+}
+
+/** Erfundene Ansprechperson eines Vereins (Regel 2), aktiv. */
+export async function legeAnsprechpersonAn(
+  sql: Sql,
+  vereinId: string,
+  email = `vorstand-${zufall()}@beispiel.invalid`,
+): Promise<string> {
+  const [{ id }] = await sql`
+    insert into ansprechperson (verein_id, vorname, nachname, email)
+    values (${vereinId}, 'Erika', 'Beispiel', ${email})
+    returning id`;
+  return id;
 }

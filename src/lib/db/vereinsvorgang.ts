@@ -41,3 +41,23 @@ export async function imVorgang<T>(sql: Sql, arbeit: (tx: TransactionSql) => Pro
   });
   return ergebnis as T;
 }
+
+/** Rolle des Zugangs der Vereine (Bauschritt 3). Sie hat kein Recht an Tabellen. */
+export const ZUGANGSROLLE = "verein_zugang";
+
+/**
+ * Führt Arbeit für den Zugang eines Vereins in einer Transaktion in der Rolle verein_zugang
+ * aus. Diese Rolle liest keine Tabelle, auch keine Fan-Daten (Regel 7, V6). Alles läuft über
+ * Funktionen in intern, die den Verein selbst aus dem Prüfwert der Sitzung ermitteln. Einen
+ * Verein setzt dieser Helfer deshalb nicht.
+ */
+export async function imVereinszugang<T>(
+  sql: Sql,
+  arbeit: (tx: TransactionSql) => Promise<T>,
+): Promise<T> {
+  const ergebnis = await sql.begin(async (tx) => {
+    await tx.unsafe(`set local role ${ZUGANGSROLLE}`);
+    return arbeit(tx);
+  });
+  return ergebnis as T;
+}
