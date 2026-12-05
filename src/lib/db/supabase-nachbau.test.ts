@@ -98,6 +98,15 @@ describe("Supabase-Nachbau", () => {
     ]);
   });
 
+  it("hat auf allen Verbindungen der Testdatenbank extensions im Suchpfad", async () => {
+    const pfade = await Promise.all(
+      [1, 2, 3, 4, 5, 6].map(() =>
+        db.sql.begin((tx) => tx`select pg_sleep(0.05), current_setting('search_path') as pfad`),
+      ),
+    );
+    for (const [zeile] of pfade) expect(zeile.pfad).toContain("extensions");
+  });
+
   it("liest auth.uid() und auth.jwt() aus request.jwt.claims", async () => {
     const ergebnis = await db.sql.begin(async (tx) => {
       await tx`select set_config('request.jwt.claims', ${JSON.stringify({
