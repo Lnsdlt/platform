@@ -5,7 +5,9 @@ export type FormularAntwort =
   | { art: "angenommen" }
   | { art: "eingabe_fehler"; felder: Feld[] }
   | { art: "nicht_offen" }
-  | { art: "gesperrt" };
+  | { art: "gesperrt" }
+  /** Unerwarteter Fehler. Ins Log kommt nur der Code (Regel 2). */
+  | { art: "fehler" };
 
 export function antwortFuerFormular(ergebnis: AnmeldeErgebnis): FormularAntwort {
   switch (ergebnis.art) {

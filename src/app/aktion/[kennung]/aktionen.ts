@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { anmelden } from "@/lib/anmeldung/anmelden";
 import { antwortFuerFormular, type FormularAntwort } from "@/lib/anmeldung/antwort";
 import { fanVorgaengeGesperrt, serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
+import { protokolliereFehler } from "@/lib/server/fehler";
 
 function text(formData: FormData, feld: string): string {
   const wert = formData.get(feld);
@@ -30,17 +31,23 @@ export async function anmeldenAktion(
   if (fanVorgaengeGesperrt()) return { art: "gesperrt" };
   const d = serverAbhaengigkeiten();
   if (!d) return { art: "nicht_offen" };
-  const ergebnis = await anmelden(d, {
-    kennung,
-    vorname: text(formData, "vorname"),
-    nachname: text(formData, "nachname"),
-    email: text(formData, "email"),
-    werbung: formData.get("werbung") === "ja",
-    alter: formData.get("alter") === "ja",
-    falle: text(formData, "webseite"),
-    marke: text(formData, "marke"),
-    ip: await ipDerAnfrage(),
-  });
+  let ergebnis;
+  try {
+    ergebnis = await anmelden(d, {
+      kennung,
+      vorname: text(formData, "vorname"),
+      nachname: text(formData, "nachname"),
+      email: text(formData, "email"),
+      werbung: formData.get("werbung") === "ja",
+      alter: formData.get("alter") === "ja",
+      falle: text(formData, "webseite"),
+      marke: text(formData, "marke"),
+      ip: await ipDerAnfrage(),
+    });
+  } catch (fehler) {
+    protokolliereFehler("anmelden", fehler);
+    return { art: "fehler" };
+  }
   if (ergebnis.art === "angenommen" && ergebnis.mail) {
     const mail = ergebnis.mail;
     after(() => d.versand.senden(mail));

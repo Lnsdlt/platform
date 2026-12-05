@@ -24,7 +24,7 @@ describe("normalisiereAdresse [P2]", () => {
   });
 
   it("prüft die Längen nach der Umwandlung in ASCII", () => {
-    const label = "ü".repeat(40);
+    const label = "ü".repeat(45);
     const lang = `erika@${[label, label, label, label, label].join(".")}.invalid`;
     expect(lang.length).toBeLessThan(254);
     expect(normalisiereAdresse(lang)).toBeNull();

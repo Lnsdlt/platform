@@ -11,7 +11,14 @@ export interface BestaetigungsAbhaengigkeiten {
   umgebung: Umgebung;
 }
 
-export type BestaetigungsErgebnis = "bestaetigt" | "schon_dabei" | "abgelaufen" | "ungueltig" | "gesperrt";
+export type BestaetigungsErgebnis =
+  | "bestaetigt"
+  | "schon_dabei"
+  | "abgelaufen"
+  | "ungueltig"
+  | "gesperrt"
+  /** Nur in der Server Action bei einem unerwarteten Fehler. */
+  | "fehler";
 
 async function vereinDesLinks(d: BestaetigungsAbhaengigkeiten, pruefwert: string): Promise<string | null> {
   const [{ verein }] = await imVorgang(

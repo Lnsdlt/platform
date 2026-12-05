@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { istBestaetigungslink } from "@/lib/anmeldung/bestaetigen";
 import { fanVorgaengeGesperrt, serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
+import { protokolliereFehler } from "@/lib/server/fehler";
 import { bestaetigenAktion } from "../aktionen";
 import { ERGEBNIS_TEXT } from "../texte";
 import { BestaetigenFormular } from "./formular";
@@ -13,7 +14,14 @@ async function Inhalt({ params }: { params: Promise<{ token: string }> }) {
   if (fanVorgaengeGesperrt()) return <p>{ERGEBNIS_TEXT.gesperrt}</p>;
   const d = serverAbhaengigkeiten();
   if (!d) return <p>Die Datenbank ist noch nicht eingerichtet.</p>;
-  if (!(await istBestaetigungslink(d, token))) return <p>{ERGEBNIS_TEXT.ungueltig}</p>;
+  let gueltig: boolean;
+  try {
+    gueltig = await istBestaetigungslink(d, token);
+  } catch (fehler) {
+    protokolliereFehler("bestaetigungsseite", fehler);
+    return <p>{ERGEBNIS_TEXT.fehler}</p>;
+  }
+  if (!gueltig) return <p>{ERGEBNIS_TEXT.ungueltig}</p>;
   return <BestaetigenFormular aktion={bestaetigenAktion.bind(null, token)} />;
 }
 

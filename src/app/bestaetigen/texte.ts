@@ -7,6 +7,7 @@ export const ERGEBNIS_TEXT: Record<BestaetigungsErgebnis, string> = {
   abgelaufen: "Dieser Link ist abgelaufen. Melde dich bitte noch einmal auf der Aktionsseite an.",
   ungueltig: "Dieser Link ist ungültig.",
   gesperrt: "Anmeldungen sind hier noch nicht möglich.",
+  fehler: "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.",
 };
 
 /**

@@ -57,8 +57,15 @@ function ipv6Gruppen(ip: string): string[] {
   return [...links, ...mitte, ...rechts].map((g) => g.replace(/^0+(?=.)/, ""));
 }
 
+/** IPv4 in IPv6-Schreibweise (::ffff:a.b.c.d) als IPv4, sonst unverändert. */
+function ohneIpv4Huelle(ip: string): string {
+  const treffer = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  return treffer && isIPv4(treffer[1]) ? treffer[1] : ip;
+}
+
 /** IPv4 auf /24, IPv6 auf /48 vergröbert [P7]. Null, wenn es keine IP-Adresse ist. */
-export function grobeIp(ip: string): string | null {
+export function grobeIp(roh: string): string | null {
+  const ip = ohneIpv4Huelle(roh);
   if (isIPv4(ip)) {
     const teile = ip.split(".");
     return `${teile[0]}.${teile[1]}.${teile[2]}.0`;
@@ -72,7 +79,8 @@ export function grobeIp(ip: string): string | null {
  * meist ein ganzes /64 hat und sonst beliebig viele Adressen nutzen könnte. Fehlende oder
  * unbrauchbare Angaben teilen sich einen Schlüssel, damit sie die Grenze nicht aufheben.
  */
-export function ratenIp(ip: string | null): string {
+export function ratenIp(roh: string | null): string {
+  const ip = roh === null ? null : ohneIpv4Huelle(roh);
   if (ip !== null && isIPv4(ip)) return ip;
   if (ip !== null && isIPv6(ip)) return `${ipv6Gruppen(ip).slice(0, 4).join(":")}::`;
   return "unbekannt";
