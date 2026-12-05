@@ -1,0 +1,125 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// Server Actions des Vereinsbereichs: Herkunft, Sitzung und Einstellung (Plan 3, Abschnitte 1 und 12).
+// Die Logik selbst prüft src/lib/verein/zugang.test.ts gegen eine echte Datenbank. Hier steht die
+// Anbindung an Next.js: Kopfzeilen, Cookie und das Verhalten bei fehlender Einstellung.
+
+const kopf = new Map<string, string>();
+const cookieSpeicher = {
+  get: vi.fn((): { value: string } | undefined => undefined),
+  set: vi.fn(),
+  delete: vi.fn(),
+};
+
+vi.mock("next/headers", () => ({
+  headers: async () => ({ get: (name: string) => kopf.get(name) ?? null }),
+  cookies: async () => cookieSpeicher,
+}));
+vi.mock("next/server", () => ({ after: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: vi.fn(() => {
+    throw new Error("NEXT_REDIRECT");
+  }),
+}));
+
+const { abmeldenAktion, einloesenAktion, loginAnfordernAktion } = await import("./aktionen");
+
+const SCHLUESSEL = {
+  PRUEFWERT_SCHLUESSEL: "test-pruefwert-schluessel-nur-fuer-tests-0001",
+  TOKEN_SCHLUESSEL: "test-token-schluessel-nur-fuer-tests-000000002",
+  RATEN_SCHLUESSEL: "test-raten-schluessel-nur-fuer-tests-000000003",
+};
+
+function formular(werte: Record<string, string>): FormData {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(werte)) f.set(k, v);
+  return f;
+}
+
+beforeEach(() => {
+  kopf.clear();
+  cookieSpeicher.get.mockReset();
+  cookieSpeicher.get.mockReturnValue(undefined);
+  vi.stubEnv("VERCEL_ENV", "");
+  vi.stubEnv("APP_UMGEBUNG", "test");
+  // Wird nie verbunden: Alle Fälle hier enden vor der Datenbank.
+  vi.stubEnv("DATABASE_URL", "postgres://niemand@localhost:1/keine");
+  for (const [k, v] of Object.entries(SCHLUESSEL)) vi.stubEnv(k, v);
+  vi.stubEnv("SITZUNG_SCHLUESSEL", "test-sitzung-schluessel-nur-fuer-tests-0000004");
+  vi.stubEnv("APP_BASIS_URL", "http://localhost:3000");
+  vi.stubEnv("MAIL_VERSAND", "speicher");
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
+});
+
+describe("Herkunftsprüfung in den Server Actions", () => {
+  for (const [fall, origin] of [
+    ["ohne Origin", undefined],
+    ["mit fremdem Origin", "https://boese.invalid"],
+  ] as const) {
+    it(`lehnt Abmelden ${fall} ab und lässt den Cookie stehen`, async () => {
+      if (origin) kopf.set("origin", origin);
+      cookieSpeicher.get.mockReturnValue({ value: "A".repeat(43) });
+      expect(await abmeldenAktion()).toBe("abgelehnt");
+      expect(cookieSpeicher.delete).not.toHaveBeenCalled();
+    });
+
+    it(`lehnt Einlösen ${fall} ab und setzt keinen Cookie`, async () => {
+      if (origin) kopf.set("origin", origin);
+      expect(await einloesenAktion(null, formular({ token: "A".repeat(43) }))).toEqual({ art: "abgelehnt" });
+      expect(cookieSpeicher.set).not.toHaveBeenCalled();
+    });
+
+    it(`lehnt Login anfordern ${fall} ab`, async () => {
+      if (origin) kopf.set("origin", origin);
+      const antwort = await loginAnfordernAktion(null, formular({ email: "x@beispiel.invalid", webseite: "", marke: "" }));
+      expect(antwort).toEqual({ art: "abgelehnt" });
+    });
+  }
+
+  it("meldet ohne Sitzung ab und löscht den Cookie, ohne die Datenbank zu fragen", async () => {
+    kopf.set("origin", "http://localhost:3000");
+    expect(await abmeldenAktion()).toBe("abgemeldet");
+    expect(cookieSpeicher.delete).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "__Host-hometurf_verein", path: "/", secure: true, httpOnly: true }),
+    );
+  });
+});
+
+describe("Sperre und Einstellung", () => {
+  it("sperrt Login und Einlösen in Produktion vor allem anderen", async () => {
+    vi.stubEnv("VERCEL_ENV", "production");
+    kopf.set("origin", "http://localhost:3000");
+    expect(await loginAnfordernAktion(null, formular({ email: "x@beispiel.invalid" }))).toEqual({ art: "gesperrt" });
+    expect(await einloesenAktion(null, formular({ token: "A".repeat(43) }))).toEqual({ art: "gesperrt" });
+  });
+
+  it("antwortet ohne SITZUNG_SCHLUESSEL mit fehler und nennt im Log nur die Variable", async () => {
+    vi.stubEnv("SITZUNG_SCHLUESSEL", "");
+    kopf.set("origin", "http://localhost:3000");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await einloesenAktion(null, formular({ token: "A".repeat(43) }))).toEqual({ art: "fehler" });
+    expect(JSON.stringify(log.mock.calls)).toContain("SITZUNG_SCHLUESSEL");
+    log.mockRestore();
+  });
+
+  it("weist den Beispielwert von SITZUNG_SCHLUESSEL außerhalb von lokal ab, ohne ihn zu nennen", async () => {
+    const beispiel = "nur-lokal-beispiel-sitzung-schluessel-00";
+    vi.stubEnv("SITZUNG_SCHLUESSEL", beispiel);
+    kopf.set("origin", "http://localhost:3000");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await abmeldenAktion()).toBe("fehler");
+    const geschrieben = JSON.stringify(log.mock.calls);
+    expect(geschrieben).toContain("SITZUNG_SCHLUESSEL");
+    expect(geschrieben).not.toContain(beispiel);
+    log.mockRestore();
+  });
+
+  it("lässt die Abhängigkeiten der Fans ohne SITZUNG_SCHLUESSEL funktionieren", async () => {
+    vi.stubEnv("SITZUNG_SCHLUESSEL", "");
+    const { serverAbhaengigkeiten } = await import("@/lib/server/abhaengigkeiten");
+    expect(serverAbhaengigkeiten()).not.toBeNull();
+  });
+});

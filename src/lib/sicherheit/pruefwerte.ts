@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { isIPv4, isIPv6 } from "node:net";
-import type { Schluessel } from "./schluessel";
+// Ohne Laufzeit-Importe über "@/": Die Skripte unter scripts/ laden diese Datei direkt mit Node.
+import type { Schluessel } from "./schluessel.ts";
 
 // Alle Prüfwerte sind HMAC-SHA256 mit einem geheimen Schlüssel und einem festen Zweck
 // davor. So ergibt derselbe Eingabewert für jeden Zweck einen anderen Prüfwert.
@@ -26,8 +27,25 @@ export function tokenPruefwert(s: Schluessel, token: string): string {
 }
 
 /** Prüfwert für die Ratenbegrenzung. */
-export function ratenPruefwert(s: Schluessel, art: "adresse" | "ip", wert: string): string {
+export function ratenPruefwert(
+  s: Schluessel,
+  art: "adresse" | "ip" | "verein_login_adresse" | "verein_login_ip",
+  wert: string,
+): string {
   return hmac(s.raten, `rate:${art}`, wert);
+}
+
+/**
+ * Prüfwert eines Einladungs- oder Login-Links für einen Verein. Mit eigenem Schlüssel
+ * (SITZUNG_SCHLUESSEL), damit der Zugang der Vereine getrennt von den Links der Fans bleibt.
+ */
+export function vereinLinkPruefwert(sitzungSchluessel: string, token: string): string {
+  return hmac(sitzungSchluessel, "verein:link", token);
+}
+
+/** Prüfwert des Tokens einer Sitzung im Vereinsbereich. Gespeichert wird nur er. */
+export function sitzungPruefwert(sitzungSchluessel: string, token: string): string {
+  return hmac(sitzungSchluessel, "verein:sitzung", token);
 }
 
 const TOKEN_FORM = /^[A-Za-z0-9_-]{43}$/;

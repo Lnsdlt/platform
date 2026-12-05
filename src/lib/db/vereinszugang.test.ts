@@ -104,17 +104,26 @@ describe("Rolle verein_zugang", () => {
     expect(sequenzen).toEqual([]);
   });
 
-  it("darf das Schema intern nutzen, aber noch keine Funktion der Anwendung ausführen", async () => {
+  it("darf das Schema intern nutzen und genau die freigegebenen Funktionen ausführen", async () => {
     const [{ nutzen }] = await db.sql`
       select has_schema_privilege(${ZUGANGSROLLE}, 'intern', 'usage') as nutzen`;
     expect(nutzen).toBe(true);
-    // Die Funktionen des Vereinszugangs kommen mit Abschnitt A2. Bis dahin: keine.
+    // Abschnitt A2: Login, Einlösen, Bereich, Abmelden, dazu Ratenbegrenzung und Formularzeiten.
+    // verein_sitzung_gueltig ist ein innerer Baustein und für niemanden freigegeben.
     const funktionen = await db.sql`
       select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname not in ('pg_catalog', 'information_schema', 'extensions', 'auth')
         and n.nspname not like 'pg\\_%'
-        and has_function_privilege(${ZUGANGSROLLE}, p.oid, 'execute')`;
-    expect(funktionen).toEqual([]);
+        and has_function_privilege(${ZUGANGSROLLE}, p.oid, 'execute')
+      order by 2`;
+    expect(funktionen.map((f) => `${f.nspname}.${f.proname}`)).toEqual([
+      "intern.formular_zeiten",
+      "intern.rate_zaehlen",
+      "intern.verein_abmelden",
+      "intern.verein_bereich",
+      "intern.verein_link_einloesen",
+      "intern.verein_login_anfordern",
+    ]);
   });
 
   it("liest keine Fan-Daten, auch nicht über die Funktionen der Fan-Vorgänge", async () => {

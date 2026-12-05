@@ -1,5 +1,7 @@
-import { KonfigurationsFehler } from "@/lib/konfiguration";
-import type { Umgebung } from "@/lib/umgebung";
+// Ohne Laufzeit-Importe über "@/": Die Skripte unter scripts/ laden diese Datei direkt mit Node.
+import { KonfigurationsFehler } from "../konfiguration.ts";
+import type { Umgebung } from "../umgebung.ts";
+
 /** Geheime Schlüssel für Prüfwerte. Sie liegen nur in .env.local, Vercel und GitHub (Regel 1). */
 export interface Schluessel {
   /** Prüfwert der Adresse je Aktion [H Z1]. */
@@ -47,4 +49,24 @@ export function leseSchluessel(
     throw new KonfigurationsFehler("PRUEFWERT_SCHLUESSEL, TOKEN_SCHLUESSEL und RATEN_SCHLUESSEL müssen verschieden sein.");
   }
   return schluessel;
+}
+
+/**
+ * Schlüssel für Prüfwerte der Sitzungen und Links der Vereine (Plan 3, Abschnitt 12). Nur der
+ * Vereinsbereich liest ihn, damit ein fehlender Wert die Seiten der Fans nicht lahmlegt. Er
+ * durchläuft dieselben Prüfungen wie die anderen Schlüssel und muss von ihnen verschieden sein.
+ */
+export function leseSitzungsSchluessel(
+  umgebung: Record<string, string | undefined>,
+  art: Umgebung,
+  andere: Schluessel,
+): string {
+  if (art !== "lokal" && umgebung.SITZUNG_SCHLUESSEL?.startsWith(BEISPIEL)) {
+    throw new KonfigurationsFehler("SITZUNG_SCHLUESSEL ist ein Beispielwert und gilt nur lokal.");
+  }
+  const wert = lies(umgebung, "SITZUNG_SCHLUESSEL");
+  if (Object.values(andere).includes(wert)) {
+    throw new KonfigurationsFehler("SITZUNG_SCHLUESSEL muss von den anderen Schlüsseln verschieden sein.");
+  }
+  return wert;
 }

@@ -1,0 +1,102 @@
+// Ohne Laufzeit-Importe über "@/": scripts/verein-einladen.ts lädt diese Datei direkt mit Node.
+import type { Sql } from "postgres";
+import {
+  legeAktionAn,
+  legeAktionJeVereinAn,
+  legeBetriebseinstellungAn,
+  legeSponsorAn,
+  legeTexteAn,
+  legeVereinAn,
+} from "../db/testdaten.ts";
+import { baueEinladungsmail } from "../mail/vereinsmail.ts";
+import type { Mail } from "../mail/versand.ts";
+import { neuesToken, vereinLinkPruefwert } from "../sicherheit/pruefwerte.ts";
+
+// Einladung eines Vereins bis Schritt 4 (Plan 3, Abschnitt 1): nur lokal, nur erfundene Daten.
+// Das Token steht nur in der Mail, nie im Ergebnis für die Konsole.
+
+export interface EinladungsOptionen {
+  /** Bestehende Aktion. Fehlt sie, entstehen Sponsor, Aktion, Geldwerte und Texte neu. */
+  aktionId?: string;
+  vereinName?: string;
+  email?: string;
+  sitzungSchluessel: string;
+  basisUrl: string;
+}
+
+export interface Einladung {
+  /** Was auf die Konsole darf: nur Kennungen, kein Token. */
+  zusammenfassung: {
+    aktionId: string;
+    vereinId: string;
+    aktionJeVereinId: string;
+    ansprechpersonId: string;
+    betriebseinstellungAngelegt: boolean;
+  };
+  mail: Mail;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Erfundener Zusatz, damit Namen und Adressen bei mehreren Läufen verschieden sind. */
+function zufall(): string {
+  return neuesToken().replace(/[^a-z0-9]/gi, "").slice(0, 6).toLowerCase();
+}
+
+export async function ladeEin(sql: Sql, o: EinladungsOptionen): Promise<Einladung> {
+  if (o.aktionId !== undefined && !UUID.test(o.aktionId)) {
+    throw new Error("Die Kennung der Aktion ist keine UUID.");
+  }
+  return (await sql.begin(async (tx) => {
+    const t = tx as unknown as Sql;
+    let betriebseinstellungAngelegt = false;
+    let [b] = await t`select verein_einladung_gueltig_stunden as stunden from betrieb_einstellung`;
+    if (!b) {
+      // Nur lokal: die Testwerte aus den Plänen. Auf Supabase setzt der Inhaber sie selbst.
+      await legeBetriebseinstellungAn(t);
+      betriebseinstellungAngelegt = true;
+      [b] = await t`select verein_einladung_gueltig_stunden as stunden from betrieb_einstellung`;
+    }
+
+    let aktionId = o.aktionId;
+    if (aktionId === undefined) {
+      const sponsorId = await legeSponsorAn(t, `Beispiel Sponsor ${zufall()}`);
+      aktionId = await legeAktionAn(t, { sponsorId, texte: await legeTexteAn(t), freischalten: false });
+    } else {
+      const [vorhanden] = await t`select 1 from aktion where id = ${aktionId}`;
+      if (!vorhanden) throw new Error("Eine Aktion mit dieser Kennung gibt es nicht.");
+    }
+
+    const vereinName = o.vereinName ?? `SV Beispiel ${zufall()}`;
+    const vereinId = await legeVereinAn(t, vereinName);
+    const aktionJeVereinId = await legeAktionJeVereinAn(t, aktionId, vereinId, false);
+    const email = o.email ?? `vorstand-${zufall()}@beispiel.invalid`;
+    const [{ id: ansprechpersonId }] = await t`
+      insert into ansprechperson (verein_id, vorname, nachname, email)
+      values (${vereinId}, 'Erika', 'Beispiel', ${email})
+      returning id`;
+
+    const token = neuesToken();
+    await t`
+      insert into verein_link (pruefwert, zweck, ansprechperson_id, verein_id, gueltig_bis)
+      values (
+        ${vereinLinkPruefwert(o.sitzungSchluessel, token)}, 'einladung', ${ansprechpersonId}, ${vereinId},
+        now() + make_interval(hours => ${b.stunden as number})
+      )`;
+    const [hinweis] = await t`
+      select version, text from datenschutzhinweis_verein order by version desc limit 1`;
+    if (!hinweis) throw new Error("Es gibt keinen Datenschutzhinweis für Vereine.");
+
+    return {
+      zusammenfassung: { aktionId, vereinId, aktionJeVereinId, ansprechpersonId, betriebseinstellungAngelegt },
+      mail: baueEinladungsmail({
+        an: email,
+        verein: vereinName,
+        basisUrl: o.basisUrl,
+        token,
+        gueltigStunden: b.stunden as number,
+        datenschutzhinweis: { version: hinweis.version as number, text: hinweis.text as string },
+      }),
+    };
+  })) as Einladung;
+}

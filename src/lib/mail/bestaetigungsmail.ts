@@ -1,5 +1,6 @@
-import { KonfigurationsFehler } from "@/lib/konfiguration";
-import type { Mail } from "./versand";
+// Ohne Laufzeit-Importe über "@/": Die Skripte unter scripts/ laden diese Datei direkt mit Node.
+import { KonfigurationsFehler } from "../konfiguration.ts";
+import type { Mail } from "./versand.ts";
 
 export interface BestaetigungsmailDaten {
   an: string;
