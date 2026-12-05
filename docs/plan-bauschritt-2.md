@@ -1,0 +1,132 @@
+# Plan: Bauschritt 2, Durchstich Fan
+
+Stand: 5. Dezember 2026. Entwurf zur Freigabe, noch kein Code. Fassung 2, nach einer unabhängigen Prüfung gegen CLAUDE.md und die Produktdefinition.
+
+Ziel (Produktdefinition, Abschnitt 8): Die Aktionsseite speichert echt, es gibt eine Bestätigungs-Mail, einen Geldzähler, Abmelden und Löschen. Das belegt Datenbank, Mail und Trennung der Vereine. Kopplung der Einwilligung und Altersabfrage werden schaltbar gebaut.
+
+Nicht in diesem Schritt: Anmeldung von Verein oder Betreiber (Schritt 3 und 4), Aktion über eine Oberfläche anlegen (Schritt 4; bis dahin legt ein Skript erfundene Testdaten an), Streichungen, Auszahlungsliste, Einfrieren am Stichtag, Verlosung auslosen (alles Schritt 4), KI (Schritt 3), Brevo, Plausible, Gestaltung.
+
+Mit **[H Nr.]** markierte Stellen beruhen auf einer Hypothese aus der Checkliste. Sie werden so gebaut, gelten aber erst, wenn du sie bestätigst. Mit **[F Nr.]** markierte Stellen sind Fragen an dich (Abschnitt 11).
+
+## 1. Lokale Datenbank
+
+- Postgres, Migrationen als reine SQL-Dateien unter `supabase/migrations/`. Sie enthalten nur Tabellen, Regeln und Funktionen, damit sie später unverändert auf Supabase laufen.
+- Was Supabase schon mitbringt (Rollen `anon`, `authenticated`, `service_role`, Angaben in `request.jwt.claims`), legt ein eigenes Vorbereitungsskript an, das nur lokal und in der Prüfkette läuft, getrennt von den Migrationen.
+- Versionen: In der Prüfkette läuft Postgres 17 als Dienst. Lokal startet `docker compose up` dasselbe. In dieser Arbeitsumgebung sind Docker-Images gesperrt, deshalb laufen meine Tests hier gegen den installierten Postgres 16. Maßgeblich ist die Prüfkette. Die Supabase-Version prüfe ich beim Einrichten des Kontos.
+- Die Anwendung spricht serverseitig direkt per SQL mit der Datenbank (Paket `postgres`). Fans haben keine Anmeldung, alles läuft über Server Actions.
+- **RLS wirksam machen (Regel 4):** Jeder Vorgang wechselt in eine Rolle ohne BYPASSRLS, die nicht Eigentümerin der Tabellen ist. Ein Test prüft genau das. Der Geldzähler wird über eine Funktion gelesen, die nur Zahlen zurückgibt, nie einzelne Teilnahmen.
+- **RLS auf allen Tabellen**, auch `sponsor`, `aktion` und `einwilligungstext`, jeweils mit Test. Supabase macht jede Tabelle in `public` über seine API erreichbar.
+- **Schutz vor Produktion (Regel 8):** Tests und Skripte verbinden nur mit erlaubten Hosts (localhost, Dienst der Prüfkette) und brechen bei `APP_UMGEBUNG=produktion` ab. `leseUmgebung` wird ab jetzt beim Start aufgerufen.
+- Jeder Testprozess bekommt eine eigene frische Datenbank, damit parallel laufende Tests sich nicht stören.
+- Testumgebung: Supabase für Test wartet auf dein Konto. Bis dahin baut die Vercel-Vorschau, und die Aktionsseite zeigt dort einen Hinweis „Datenbank nicht eingerichtet“ statt eines Fehlers.
+
+## 2. Datenmodell
+
+| Tabelle | Inhalt | Bemerkung |
+|---|---|---|
+| `sponsor` | Name, Logo-Verweis | |
+| `verein` | Name, Kurzname | Mandant |
+| `aktion` | Sponsor, Titel, Kampagnentyp, Zeitraum, alle Einstellungen (Abschnitt 3), Verweis auf die geltenden Einwilligungstext-Versionen | |
+| `aktion_geld_je_teilnahme` | Betrag je Teilnahme in Cent, Obergrenze je Verein in Cent | Einstellungen des Kampagnentyps, Ganzzahl (Regel 14) |
+| `aktion_je_verein` | Aktion, Verein, Kennung in der Adresse | eine Fassung je Verein |
+| `einwilligungstext` | Art (Datenschutz, Werbung, Teilnahmebedingungen Verlosung), Version, Text, Prüfsumme | UPDATE, DELETE und TRUNCATE per Trigger gesperrt, auch für die Rolle der Anwendung (Regel 6) |
+| `fan` | Verein, Vorname, Nachname, E-Mail, normalisierte E-Mail | eindeutig je Verein und normalisierter Adresse |
+| `teilnahme` | AktionJeVerein, Verein, Fan (nach Löschen leer), angemeldet, bestätigt | Grundlage des Geldzählers (Regel 10) |
+| `adress_pruefwert` | Aktion, Prüfwert, Teilnahme | eindeutig je Aktion für bestätigte Teilnahmen (Regel 15) |
+| `einwilligung_ereignis` | Fan oder nach Löschen nur Prüfwert, Teilnahme, Verein, Text-Version, Art (erteilt, bestätigt, widerrufen), Altersbestätigung, Zeitpunkt | nur anfügen |
+| `link_token` | Prüfwert des Tokens, Zweck (bestätigen, abmelden, löschen, auskunft), Ablauf, verbraucht | im Klartext nur in der Mail |
+| `anfrage_zaehler` | Prüfwert von Adresse oder IP, Zeitfenster, Anzahl | Ratenbegrenzung, wird nach 24 Stunden gelöscht |
+
+- Zusammengesetzte Fremdschlüssel sorgen dafür, dass Verein in `teilnahme`, `fan` und `aktion_je_verein` nicht auseinanderlaufen. Dazu ein Test.
+- **Prüfwert der Adresse [H Z1]:** HMAC-SHA256 über Aktion und normalisierte Adresse mit einem geheimen Schlüssel. Ohne Schlüssel nicht rückrechenbar. Mit Schlüssel kann Hometurf ihn neu berechnen, er ist also pseudonym, nicht anonym. Das muss der Anwalt bei R3 wissen. Bei Verlust des Schlüssels ist nur die Doppelprüfung laufender Aktionen betroffen. Ein Wechsel ist erst nach dem Ende aller laufenden Aktionen möglich.
+- **Kampagnentyp** als Baustein mit fester Schnittstelle unter `src/kampagnentypen/`: Einstellungen prüfen und Stand aus Teilnahmen berechnen. Erster Typ: `geld-je-teilnahme`.
+
+## 3. Einstellungen je Aktion (nie im Code)
+
+| Einstellung | Testdaten |
+|---|---|
+| Betrag je Teilnahme (Cent) | 300 [H W6] |
+| Obergrenze je Verein (Cent) | 50.000 [H W6] |
+| Beginn, Ende | erfunden |
+| Nachfrist für Bestätigungen nach dem Ende | 48 Stunden [H Z2] |
+| Werbe-Einwilligung Pflicht oder Kür | beide Fälle getestet (F2 extern) |
+| Altersabfrage aus oder Mindestalter | beide Fälle getestet (F3 extern) |
+| Frist für unbestätigte Anmeldungen | 7 Tage [H R3] |
+| Prüffrist nach dem Ende (Prüfwert und Streichungen) | erfunden [H G6, R3] |
+| Verlosung an oder aus | beide Fälle getestet |
+
+Der Code kennt keine Standardwerte. Eine Gesamtobergrenze je Aktion [H W6: 15.000 €] wird nicht gespeichert, weil sie sich aus Obergrenze mal Vereine ergibt.
+
+## 4. Ablauf für den Fan
+
+1. **Aktionsseite** `/aktion/[kennung]`: Sponsor, Betrag je Teilnahme, Geldzähler, Formular mit Vorname, Nachname, E-Mail, Datenschutz-Hinweis, Werbe-Einwilligung je nach Einstellung, Altersbestätigung je nach Einstellung, bei Verlosung ein Hinweis mit Teilnahmebedingungen. Die Verlosung wird nicht an die Werbe-Einwilligung gekoppelt, das klärt laut Z4 der Anwalt. Anrede Du.
+2. **Absenden:** Der Server weist Anmeldungen vor dem Beginn und nach dem Ende ab, auch bei direktem Aufruf. Dazu die Prüfungen gegen erfundene Teilnahmen (Abschnitt 6). Danach wird die Teilnahme unbestätigt gespeichert und die Bestätigungs-Mail verschickt. Die Antwort ist immer gleich neutral und gleich schnell, damit niemand fremde Teilnahmen ausforschen kann.
+   - Ist die Adresse beim Verein schon bekannt, wird nichts überschrieben. Ein neuer Name gilt erst nach der Bestätigung.
+3. **Bestätigung [F1]:** Der Link aus der Mail öffnet eine Seite, das Bestätigen geschieht per Knopf (POST). Sicherheitsfilter in Mailprogrammen rufen Links sonst selbst auf.
+   - Die Teilnahme zählt genau einmal, auch bei mehrfachem oder gleichzeitigem Klick (Regel 11). Dafür laufen Bestätigung und Eintrag des Prüfwerts in einer Transaktion, mit bedingtem UPDATE und eindeutigem Index. Ein Test prüft gleichzeitige Bestätigungen bei zwei Vereinen.
+   - Das Token gilt bis zum früheren der beiden Zeitpunkte: Frist für unbestätigte Anmeldungen oder Ende plus Nachfrist [H Z2].
+   - Ist die Adresse in dieser Aktion schon bei einem Verein bestätigt, gilt die erste. Die zweite bekommt eine neutrale Antwort, und ihre Fan-Daten werden sofort gelöscht [H G5].
+   - Es zählt jede bestätigte Teilnahme unabhängig vom Werbe-Häkchen [H G3].
+4. **Danach:** Seite mit neuem Stand und Teilen-Knopf.
+5. **Geldzähler:** Anzahl aller bestätigten Teilnahmen mit Bestätigung im Zeitraum plus Nachfrist, mal Betrag, höchstens Obergrenze. Immer aus den Datensätzen gerechnet. Streichungen kommen erst mit Schritt 4 und wirken nur in der Abrechnung [H Z2]. Ist die Obergrenze erreicht, bleibt das Formular offen und der Zähler zeigt sichtbar, dass er steht [H G1].
+6. **Nach dem Ende:** Abschlussseite mit dem Ergebnis des Vereins, ohne Formular (F7).
+7. **Abmelden und Löschen:** Jede Mail enthält Links zum Abmelden und Löschen. Auch sie öffnen nur eine Seite, die Handlung geschieht per Knopf.
+   - Abmelden widerruft die Werbe-Einwilligung und stoppt Mails. Der Zähler bleibt [H G4].
+   - Löschen entfernt sofort Name und Adresse bei allen Vereinen, bei denen die Adresse geführt wird. Offene Tokens verfallen. Die Teilnahme bleibt als anonyme Zahl [H G4]. Die Einwilligungs-Ereignisse bleiben als Nachweis ohne Name und Adresse, nur mit Prüfwert, bis zum Ende der Prüffrist [H R3, F5].
+8. **Auskunft:** Eine Seite, auf der man seine Adresse eingibt. Die Daten aller Vereine gehen per Mail an genau diese Adresse, mit derselben neutralen Antwort und Ratenbegrenzung.
+9. **Fristen:** Eine Funktion löscht unbestätigte Anmeldungen nach Ablauf, alte Zähler der Ratenbegrenzung sowie Prüfwerte und Ereignisse nach der Prüffrist. Ein Zeitplan, der sie regelmäßig aufruft, ist Voraussetzung für Schritt 5 (echte Daten). Er kommt mit dem Hosting.
+
+## 5. Mail
+
+- Eine Schnittstelle `MailVersand`. Lokal schreibt sie Mails als Dateien in einen ignorierten Ordner, in Tests in den Speicher. Brevo kommt, wenn das Konto da ist.
+- Absender ist der Verein (W2): Der Name lautet „Verein x Sponsor“, die Adresse ist eine Hometurf-Adresse, die erst mit Brevo festgelegt wird.
+- Keine Mail-Inhalte und Adressen in Logs (Regel 2). Einwilligungstexte und Mails entstehen ohne KI. Die Texte sind als ungeprüfte Entwürfe gekennzeichnet, bis der Anwalt sie freigibt.
+
+## 6. Schutz gegen erfundene Teilnahmen [F3]
+
+- Fest: Double-Opt-in, eine bestätigte Teilnahme je Adresse und Aktion über den Prüfwert, Obergrenze je Verein, Zeitraum serverseitig geprüft.
+- Vorschlag:
+  - ein verstecktes Feld gegen Bots;
+  - eine Mindestzeit zum Ausfüllen;
+  - eine Ratenbegrenzung je Adresse und je IP in der Datenbank, nur als Prüfwert gespeichert und nach 24 Stunden gelöscht. Das schützt auch fremde Adressen vor Massen-Mails;
+  - Wegwerf-Adressen werden nur markiert, nicht abgewiesen, damit Hometurf sie in Schritt 4 prüfen kann [H G6]. Die Liste der Domains liegt als Datei im Repository, du pflegst sie über Pull Requests.
+
+## 7. Oberfläche [F4]
+
+Kein Designsystem freigegeben (CLAUDE.md). Daher nur schlichtes, semantisches HTML ohne eigene Gestaltung.
+
+## 8. Reihenfolge, jeweils Tests zuerst [F6]
+
+| Nr. | Thema | Tests zuerst für |
+|---|---|---|
+| A | Lokale Datenbank, Vorbereitungsskript, Migrationen, Testhelfer, Postgres in der Prüfkette | Migrationen laufen, Sperre gegen Produktion und fremde Hosts |
+| B | Datenmodell und RLS | Mandantentrennung je Tabelle, Rolle ohne BYPASSRLS, unveränderliche Einwilligungstexte, zusammengesetzte Schlüssel |
+| C | Anmeldung, Einwilligung, Double-Opt-in, Mail-Schnittstelle, Schutzmaßnahmen | Einwilligung je Einstellung, Bestätigung genau einmal auch gleichzeitig, doppelte Adresse, neutrale Antworten, Zeitraum, Ratenbegrenzung |
+| D | Geldzähler, Aktionsseite, Abschlussseite | Zählung, Obergrenze, Zeitraum und Nachfrist, Cent |
+| E | Abmelden, Löschen, Auskunft, Fristen | Widerruf, Löschen über alle Vereine ohne Zählerverlust, Auskunft, Fristen |
+
+Vor jedem Push laufen `npm run lint`, `npm run typecheck`, `npm test` und `npm run build`.
+
+## 9. Neue Abhängigkeiten
+
+- `postgres`: Datenbankzugriff, ohne eigene Abhängigkeiten und ohne Installationsskripte. Ich sehe es vor der Übernahme durch.
+- Sonst keine. Eingaben werden ohne Zusatzpaket geprüft.
+
+## 10. Neue Umgebungsvariablen
+
+In `.env.example` stehen nur Namen und erkennbar unkritische Beispielwerte. Gitleaks muss in der Prüfkette grün bleiben.
+
+- `DATABASE_URL`
+- `PRUEFWERT_SCHLUESSEL`
+- `TOKEN_SCHLUESSEL`
+- `MAIL_VERSAND` (`datei`, `speicher`, später `brevo`)
+- `APP_BASIS_URL`
+
+## 11. Fragen an dich
+
+- **F1:** Wird per Knopf bestätigt statt sofort beim Öffnen des Links? Das ist ein Klick mehr, als die Journey vorsieht, aber sicher gegen Mailfilter.
+- **F2:** Wie werden Adressen normalisiert? Vorschlag: Kleinschreibung und Leerzeichen entfernen. Offen ist, ob auch `+zusatz` und Punkte bei Gmail entfernt werden.
+- **F3:** Welche Schutzmaßnahmen aus Abschnitt 6 kommen in Schritt 2?
+- **F4:** Wird schlichtes HTML gebaut, oder gibt es den eingefrorenen Entwurf der Aktionsseite, der übernommen werden soll?
+- **F5:** Bleibt der Einwilligungsnachweis nach dem Löschen als Prüfwert bis zum Ende der Prüffrist? Das ist eine Frage für den Anwalt. Gebaut wird es bis dahin so.
+- **F6:** Ein Pull Request je Abschnitt A bis E, oder alles auf dem Branch `claude/zen-euler-mugmbg`?
