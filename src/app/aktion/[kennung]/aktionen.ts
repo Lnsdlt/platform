@@ -1,0 +1,48 @@
+"use server";
+
+import { headers } from "next/headers";
+import { after } from "next/server";
+import { anmelden } from "@/lib/anmeldung/anmelden";
+import { antwortFuerFormular, type FormularAntwort } from "@/lib/anmeldung/antwort";
+import { serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
+
+function text(formData: FormData, feld: string): string {
+  const wert = formData.get(feld);
+  return typeof wert === "string" ? wert : "";
+}
+
+/** Erste Adresse aus x-forwarded-for (von Vercel gesetzt). */
+async function ipDerAnfrage(): Promise<string | null> {
+  const liste = (await headers()).get("x-forwarded-for");
+  const erste = liste?.split(",")[0]?.trim();
+  return erste ? erste : null;
+}
+
+/**
+ * Server Action der Aktionsseite. Die Kennung bindet die Seite auf dem Server. Die Antwort ist
+ * immer eine FormularAntwort, die Mail geht erst nach der Antwort hinaus.
+ */
+export async function anmeldenAktion(
+  kennung: string,
+  _vorher: FormularAntwort | null,
+  formData: FormData,
+): Promise<FormularAntwort> {
+  const d = serverAbhaengigkeiten();
+  if (!d) return { art: "nicht_offen" };
+  const ergebnis = await anmelden(d, {
+    kennung,
+    vorname: text(formData, "vorname"),
+    nachname: text(formData, "nachname"),
+    email: text(formData, "email"),
+    werbung: formData.get("werbung") === "ja",
+    alter: formData.get("alter") === "ja",
+    falle: text(formData, "webseite"),
+    marke: text(formData, "marke"),
+    ip: await ipDerAnfrage(),
+  });
+  if (ergebnis.art === "angenommen" && ergebnis.mail) {
+    const mail = ergebnis.mail;
+    after(() => d.versand.senden(mail));
+  }
+  return antwortFuerFormular(ergebnis);
+}

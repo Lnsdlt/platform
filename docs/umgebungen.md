@@ -47,6 +47,23 @@ $$;
 
 Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie danach. Was ein abgebrochener Lauf liegen lässt, räumt ein späterer Lauf nach einer Stunde auf. `TEST_DATABASE_URL` aus `.env.local` gilt für Tests und Skripte. Tests und Skripte verbinden nur mit `localhost` oder `127.0.0.1` und brechen bei `APP_UMGEBUNG=produktion` ab (Regel 8, `src/lib/db/ziel.ts`). Die Adresse wird streng zerlegt, der Datenbanktreiber bekommt nur die geprüften Einzelangaben.
 
+## Anwendung lokal
+
+- Werte aus `.env.example` nach `.env.local` übernehmen. Die Schlüssel dort sind unkritische Beispielwerte nur für lokal.
+- `npm run db:vorbereiten`, danach `npm run dev`.
+- Mails landen mit `MAIL_VERSAND=datei` als Dateien im Ordner `.mails/`, der nicht ins Repository kommt.
+- Die Anwendung schreibt nur über die Funktionen `intern.anmelden` und `intern.bestaetigen` (SECURITY DEFINER). Sie setzen voraus, dass die Eigentümerin der Migrationen BYPASSRLS hat (lokal `nachbau_postgres`, auf Supabase `postgres`). Beim Einrichten von Supabase prüfen: `select rolbypassrls from pg_roles where rolname = 'postgres'`.
+- In Produktion nimmt die Anwendung bis zur Abnahme keine Anmeldung und keine Bestätigung an (`src/lib/anmeldung/sperre.ts`). Aufheben kann das nur der Inhaber mit einer Änderung im Code.
+
+| Variable | Zweck |
+|---|---|
+| `DATABASE_URL` | Verbindung als `hometurf_server` |
+| `PRUEFWERT_SCHLUESSEL` | Prüfwert der Adresse je Aktion. Wechsel erst nach dem Ende aller laufenden Aktionen |
+| `TOKEN_SCHLUESSEL` | Prüfwerte der Links aus Mails und Marke des Formulars. Ein Wechsel macht offene Links ungültig |
+| `RATEN_SCHLUESSEL` | Ratenbegrenzung und Prüfmerkmale |
+| `MAIL_VERSAND` | `datei` oder `speicher`, später `brevo` |
+| `APP_BASIS_URL` | Herkunft für Links in Mails, ohne Pfad |
+
 ## Stand
 
 Eingerichtet: lokal mit eigener Datenbank, automatische Prüfkette mit Postgres, Region `fra1` in `vercel.json`.
