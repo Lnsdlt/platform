@@ -458,6 +458,25 @@ describe("Bestätigen (Regel 11)", () => {
     expect(teilnahmen).toBe(0);
   });
 
+  it("löscht einen nie bestätigten Fan auch nach mehreren Aktionen, die alle schon anderswo zählen [P5]", async () => {
+    const a1 = await legeFassungAn();
+    const a2 = await legeFassungAn();
+    const v = await legeFassungAn({}, { aktionId: a1.aktionId });
+    const v2 = await legeFassungAn({}, { aktionId: a2.aktionId, vereinId: v.vereinId });
+    const email = neueAdresse();
+    const p1 = testPruefwert();
+    const p2 = testPruefwert();
+    // Beim anderen Verein ist die Adresse in beiden Aktionen schon bestätigt.
+    expect(await bestaetigen(a1, (await anmelden(a1, { email })).links.bestaetigen, p1)).toBe("bestaetigt");
+    expect(await bestaetigen(a2, (await anmelden(a2, { email })).links.bestaetigen, p2)).toBe("bestaetigt");
+    const bei1 = await anmelden(v, { email });
+    const bei2 = await anmelden(v2, { email });
+    expect(await bestaetigen(v, bei1.links.bestaetigen, p1)).toBe("schon_dabei");
+    expect(await bestaetigen(v2, bei2.links.bestaetigen, p2)).toBe("schon_dabei");
+    const [{ fans }] = await db.sql`select count(*)::int as fans from fan where verein_id = ${v.vereinId}`;
+    expect(fans).toBe(0);
+  });
+
   it("behält einen dem zweiten Verein schon bekannten Fan mit seiner Einwilligung [P5]", async () => {
     const a = await legeFassungAn();
     const vereinB = await legeVereinAn(db.sql);
