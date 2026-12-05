@@ -1,6 +1,6 @@
 # Plan: Bauschritt 3, Durchstich Verein
 
-Stand: 5. Dezember 2026. Fassung 10, nach zehn unabhängigen Prüfungen gegen CLAUDE.md, die Produktdefinition und den bestehenden Code (letzte Prüfung: erfüllt, danach nur ihre Klarstellungen eingearbeitet). Wartet auf deine Freigabe. Gebaut wird erst danach.
+Stand: 5. Dezember 2026. Fassung 10, nach zehn unabhängigen Prüfungen gegen CLAUDE.md, die Produktdefinition und den bestehenden Code (letzte Prüfung: erfüllt, danach nur ihre Klarstellungen eingearbeitet). Vom Inhaber am 5. Dezember 2026 freigegeben, einschließlich aller Vorschläge zu H1 bis H9 und P1 bis P6.
 
 Ziel (Produktdefinition, Abschnitt 8): Zusage, Wappen und Farbe, Materialpaket mit KI-Textvorschlägen. Das belegt die KI-Komponente. Der Verein bekommt dafür seinen Zugang (V4: genau eine benannte Ansprechperson) und sieht seinen Stand in Zahlen (V6).
 
@@ -16,7 +16,7 @@ Nicht in diesem Schritt:
 
 Verweise auf Entscheidungen aus Schritt 2 heißen „Schritt 2, P Nr.“, um sie von den offenen Fragen dieses Plans zu unterscheiden.
 
-Mit **[H Nr.]** markierte Stellen beruhen auf einer Hypothese. Sie werden so gebaut, gelten aber erst, wenn du sie bestätigst. Mit **[P Nr.]** markierte Stellen sind offene Fragen an dich (Abschnitt 13). F, S, V, Z und R meinen die Checkliste der Produktdefinition.
+Mit **[H Nr.]** und **[P Nr.]** markierte Stellen waren Hypothesen und Fragen an den Inhaber. Er hat sie am 5. Dezember 2026 wie vorgeschlagen bestätigt (Abschnitt 13). F, S, V, Z und R meinen die Checkliste der Produktdefinition.
 
 Vor dem Code lese ich die passenden Teile der Next.js-Doku in `node_modules/next/dist/docs/` (AGENTS.md): Server Actions, `cookies` mit Suspense-Grenze unter `cacheComponents`, `after`, Route Handler und `ImageResponse`.
 
@@ -377,7 +377,7 @@ Nur Namen und erkennbar unkritische Beispielwerte in `.env.example`.
 | Q5 | Farbe | Eine Hauptfarbe, Schrift darauf je nach Kontrast schwarz oder weiß. |
 | Q6 | Einladung und Zusage | Einladung per Skript, Zusagetext versioniert als Entwurf, danach Zahlen und Material. Wappen, Farbe und Zusage bleiben für eine zweite Aktion. |
 
-Offen, bitte bestätigen oder ändern:
+Bestätigt wie vorgeschlagen (5. Dezember 2026):
 
 | Nr. | Frage | Vorschlag |
 |---|---|---|
