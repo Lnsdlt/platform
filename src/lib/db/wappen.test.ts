@@ -153,9 +153,7 @@ describe("Begrenzung der Uploads (H7)", () => {
     for (let i = 0; i < 10; i++) expect(await zaehlen(v.sitzung)).toBe("erlaubt");
     expect(await zaehlen(v.sitzung)).toBe("begrenzt");
     // Die zehn Versuche auf gestern legen (Berliner Tag): heute geht es wieder.
-    await db.sql`set session_replication_role = replica`;
     await db.sql`update upload_versuch set zeitpunkt = zeitpunkt - interval '1 day' where verein_id = ${v.verein}`;
-    await db.sql`set session_replication_role = origin`;
     expect(await zaehlen(v.sitzung)).toBe("erlaubt");
   });
 
@@ -205,6 +203,18 @@ describe("Mandantentrennung und Sitzung", () => {
     const [{ eigen }] = await alsVerein((tx) => tx`select intern.verein_bereich(${a.sitzung}) as eigen`);
     expect(Object.keys(eigen.wappen).sort()).toEqual(["breite", "hochgeladen_am", "hoehe", "pruefsumme"]);
     expect(eigen.farbe).toMatchObject({ farbe: "#aa0000", schriftfarbe: "weiss" });
+  });
+
+  it("zählt Versuche und erkennt Wiederholungen je Verein getrennt", async () => {
+    const a = await verein();
+    const b = await verein();
+    for (let i = 0; i < 10; i++) await zaehlen(a.sitzung);
+    expect(await zaehlen(a.sitzung)).toBe("begrenzt");
+    expect(await zaehlen(b.sitzung)).toBe("erlaubt");
+    expect(await speichern(a.sitzung)).toBe("gespeichert");
+    expect(await speichern(b.sitzung)).toBe("gespeichert");
+    expect(await farbe(a.sitzung, "#445566")).toBe("gespeichert");
+    expect(await farbe(b.sitzung, "#445566")).toBe("gespeichert");
   });
 
   it("gibt abgelaufenen, beendeten, fremden und ersetzten Sitzungen nichts", async () => {

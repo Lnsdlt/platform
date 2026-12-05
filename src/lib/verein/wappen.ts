@@ -40,7 +40,11 @@ export interface Wappen {
  * Metadaten ausgeben. Wirft bei Bildern, die sich nicht dekodieren lassen oder zu groß sind.
  */
 export async function berechneWappen(bytes: Uint8Array): Promise<Wappen> {
-  const { data, info } = await sharp(bytes, { limitInputPixels: MAX_EINGANGS_PIXEL, failOn: "error" })
+  const eingang = sharp(bytes, { limitInputPixels: MAX_EINGANGS_PIXEL, failOn: "error" });
+  // Nur die Lader für PNG und JPEG, nie SVG, TIFF oder andere, auch wenn libvips sie erkennen würde.
+  const { format } = await eingang.metadata();
+  if (format !== bildFormat(bytes) || format === undefined) throw new Error("Das Bild ist kein PNG oder JPEG.");
+  const { data, info } = await eingang
     .rotate()
     .resize({ width: MAX_BREITE, height: MAX_HOEHE, fit: "inside", withoutEnlargement: true })
     .png()

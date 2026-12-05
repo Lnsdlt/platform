@@ -182,6 +182,23 @@ describe("Neuberechnung", () => {
     expect(await berechneWappen(await png(30, 20)).then((w) => [w.breite, w.hoehe])).toEqual([30, 20]);
   });
 
+  it("nimmt nur PNG und JPEG an, auch wenn sharp andere Formate lesen könnte", async () => {
+    await expect(
+      berechneWappen(
+        await sharp(await png(4, 4))
+          .gif()
+          .toBuffer(),
+      ),
+    ).rejects.toThrow(/kein PNG oder JPEG/);
+    await expect(
+      berechneWappen(
+        await sharp(await png(4, 4))
+          .tiff()
+          .toBuffer(),
+      ),
+    ).rejects.toThrow(/kein PNG oder JPEG/);
+  });
+
   it("weist Bilder über der Pixelgrenze und kaputte Bilder ab", async () => {
     await expect(berechneWappen(bombe())).rejects.toThrow(/pixel limit/i);
     const kaputt = Buffer.concat([(await png(10, 10)).subarray(0, 40)]);
