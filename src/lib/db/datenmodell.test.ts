@@ -341,7 +341,7 @@ describe("Löschen eines Fans", () => {
     await expect(
       db.sql`insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, ablauf)
              values (${testPruefwert()}, 'bestaetigen', ${verein}, ${teilnahme}, ${morgen})`,
-    ).rejects.toThrow(/check constraint/);
+    ).rejects.toThrow(/null value in column "fan_id"/);
     await expect(
       db.sql`insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id)
              values (${testPruefwert()}, 'bestaetigen', ${verein}, ${teilnahme}, ${fan})`,
@@ -369,6 +369,10 @@ describe("Löschen eines Fans", () => {
     await expect(
       db.sql`insert into link_token (pruefwert, zweck, verein_id, fan_id)
              values (${testPruefwert()}, 'auskunft', ${verein}, ${fan})`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      db.sql`insert into link_token (pruefwert, zweck, verein_id, fan_id, ablauf)
+             values (${testPruefwert()}, 'bestaetigen', ${verein}, ${fan}, ${new Date(Date.now() + 3600 * 1000)})`,
     ).rejects.toThrow(/check constraint/);
   });
 

@@ -470,7 +470,9 @@ describe("Mandantentrennung", () => {
       await expect(link(new Date(Date.UTC(9999, 11, 31)))).rejects.toThrow(/Ablauf/);
       // Testaktion: Frist für unbestätigte Anmeldungen 7 Tage, Ende in 27 Tagen.
       await expect(link(inStunden(8 * 24))).rejects.toThrow(/Ablauf/);
-      await expect(link(inStunden(1), null)).rejects.toThrow(/check constraint/);
+      // Ohne Teilnahme: Die Regel findet keine unbestätigte Teilnahme (der Check der
+      // Tabelle verlangt sie zusätzlich, siehe datenmodell.test.ts).
+      await expect(link(inStunden(1), null)).rejects.toThrow(/row-level security/);
       const andererFan = await legeFanAn(db.sql, a.vereinId);
       await expect(link(inStunden(1), offeneTeilnahme, andererFan)).rejects.toThrow(
         /Fan gehört nicht zur Teilnahme/,

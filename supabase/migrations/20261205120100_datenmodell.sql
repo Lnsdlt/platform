@@ -167,14 +167,16 @@ create table public.link_token (
   zweck text not null check (zweck in ('bestaetigen', 'abmelden', 'loeschen', 'auskunft')),
   verein_id uuid not null references public.verein (id),
   teilnahme_id uuid,
-  fan_id uuid,
-  ablauf timestamptz,  -- leer: läuft nicht ab (Abmelden und Löschen jederzeit)
+  -- Jeder Link hängt am Fan, damit er beim Löschen des Fans verfällt (Plan 4.7).
+  fan_id uuid not null,
+  ablauf timestamptz,  -- leer: läuft nicht ab, nur für Abmelden und Löschen
   verbraucht_am timestamptz,
   erstellt_am timestamptz not null default now(),
-  check (teilnahme_id is not null or fan_id is not null),
-  -- Ein Bestätigungslink gehört zu einer Teilnahme, läuft ab und hängt am Fan, damit er
-  -- beim Löschen des Fans verfällt. Die Obergrenze des Ablaufs prüft intern.pruefe_link_token.
-  check (zweck <> 'bestaetigen' or (fan_id is not null and teilnahme_id is not null and ablauf is not null)),
+  -- Bestätigungs- und Auskunftslinks laufen ab. Ein Bestätigungslink gehört zu einer
+  -- Teilnahme, die Obergrenze seines Ablaufs prüft intern.pruefe_link_token. Die Obergrenze
+  -- für Auskunftslinks kommt mit Abschnitt E als Einstellung.
+  check (zweck not in ('bestaetigen', 'auskunft') or ablauf is not null),
+  check (zweck <> 'bestaetigen' or teilnahme_id is not null),
   foreign key (teilnahme_id, verein_id) references public.teilnahme (id, verein_id) on delete cascade,
   foreign key (fan_id, verein_id) references public.fan (id, verein_id) on delete cascade
 );

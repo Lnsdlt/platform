@@ -112,9 +112,19 @@ grant insert (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
 create policy link_token_lesen on public.link_token
   for select to fan_vorgang
   using (verein_id = intern.verein_id());
+-- Bestätigungslinks nur für eine noch unbestätigte Teilnahme.
 create policy link_token_anlegen on public.link_token
   for insert to fan_vorgang
-  with check (verein_id = intern.verein_id());
+  with check (
+    verein_id = intern.verein_id()
+    and (
+      zweck <> 'bestaetigen'
+      or exists (
+        select 1 from public.teilnahme t
+        where t.id = link_token.teilnahme_id and t.bestaetigt_am is null
+      )
+    )
+  );
 
 -- Einwilligungen: nur anfügen und lesen, nie ändern oder löschen. Der Vorgang darf nur
 -- eine erteilte Einwilligung anfügen, mit dem Zeitpunkt der Datenbank. Bestätigt und
@@ -135,6 +145,12 @@ create policy einwilligung_ereignis_anfuegen on public.einwilligung_ereignis
     and art = 'erteilt'
     and fan_id is not null
     and teilnahme_id is not null
+    -- Nur bei der Anmeldung, also an einer noch unbestätigten Teilnahme. Eine neue
+    -- Einwilligung braucht eine neue Anmeldung mit Bestätigung.
+    and exists (
+      select 1 from public.teilnahme t
+      where t.id = einwilligung_ereignis.teilnahme_id and t.bestaetigt_am is null
+    )
   );
 
 -- adress_pruefwert, anfrage_zaehler und betrieb_einstellung: keine Rechte und keine Regel
