@@ -241,6 +241,19 @@ describe("anmelden", () => {
     expect(await bestaetigeTeilnahme(abh(), tokenAus(beiB.mail.text, "bestaetigen"))).toBe("schon_dabei");
   });
 
+  it("speichert und schreibt die Adresse in NFC an und weist zu lange Rohformen als Eingabefehler ab", async () => {
+    const s = await seite();
+    const nfd = `e\u0301rika${++nummer}@beispiel.invalid`;
+    const r = await anmelden(abh(), eingabe(s.kennung, { email: nfd }));
+    if (r.art !== "angenommen" || !r.mail) throw new Error("Mail fehlt");
+    expect(r.mail.an).toBe(nfd.normalize("NFC"));
+    const lang = `${"e\u0301".repeat(30)}@${["\u1EC7".repeat(50), "\u1EC7".repeat(50), "\u1EC7".repeat(50)].join(".")}.de`;
+    expect(await anmelden(abh(), eingabe(s.kennung, { email: lang.normalize("NFD") }))).toEqual({
+      art: "eingabe_fehler",
+      felder: ["email"],
+    });
+  });
+
   it("begrenzt auch Anfragen ohne erkennbare IP gemeinsam", async () => {
     const s = await seite();
     const mitMail = [];
