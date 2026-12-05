@@ -1,6 +1,6 @@
 # Plan: Bauschritt 2, Durchstich Fan
 
-Stand: 5. Dezember 2026. Entwurf zur Freigabe, noch kein Code. Fassung 3, nach zwei unabhängigen Prüfungen gegen CLAUDE.md und die Produktdefinition.
+Stand: 5. Dezember 2026. Entwurf zur Freigabe, noch kein Code. Fassung 4, nach drei unabhängigen Prüfungen gegen CLAUDE.md und die Produktdefinition.
 
 Ziel (Produktdefinition, Abschnitt 8): Die Aktionsseite speichert echt, es gibt eine Bestätigungs-Mail, einen Geldzähler, Abmelden und Löschen. Das belegt Datenbank, Mail und Trennung der Vereine. Kopplung der Einwilligung und Altersabfrage werden schaltbar gebaut.
 
@@ -17,9 +17,10 @@ Mit **[H Nr.]** markierte Stellen beruhen auf einer Hypothese aus der Checkliste
 - **RLS wirksam machen (Regel 4):**
   - Jeder Vorgang läuft in einer Transaktion, die mit `SET LOCAL ROLE` in die Rolle `fan_vorgang` wechselt. Die Rolle hat kein BYPASSRLS und ist nicht Eigentümerin der Tabellen. Ein Test prüft genau das.
   - Der Mandant wird je Transaktion gesetzt: `set_config('app.verein_id', …, true)`. Der Server liest ihn aus der AktionJeVerein der aufgerufenen Seite, nie aus einer Eingabe des Fans. Die Regeln lassen nur Zeilen dieses Vereins zu. Für jede Tabelle gibt es einen Test, dass Verein A nichts von Verein B liest oder schreibt.
-  - Drei Vorgänge greifen absichtlich über alle Vereine: die Doppelprüfung über den Prüfwert, Löschen bei allen Vereinen und die Auskunft. Sie laufen nur über benannte SECURITY-DEFINER-Funktionen mit festem `search_path` und schmaler Rückgabe. Jede bekommt einen Test, dass sie keine Daten eines anderen Vereins herausgibt.
+  - Vier Vorgänge greifen absichtlich über alle Vereine: das Auflösen eines Link-Tokens (es liefert nur Zweck, Teilnahme oder Fan und Verein, danach wird der Mandant gesetzt), die Doppelprüfung über den Prüfwert, Löschen bei allen Vereinen und die Auskunft. Sie laufen nur über benannte SECURITY-DEFINER-Funktionen mit festem `search_path` und schmaler Rückgabe. Jede bekommt einen Test, dass sie keine Daten eines anderen Vereins herausgibt.
   - Der Geldzähler wird über eine Funktion gelesen, die nur Zahlen zurückgibt, nie einzelne Teilnahmen.
-  - Die Rolle der Anwendung wird in der Migration als `NOLOGIN` angelegt. Die Login-Rolle und ihr Passwort richtest du außerhalb des Repositorys ein (Regel 1).
+  - Die Rolle `fan_vorgang` wird in der Migration als `NOLOGIN` angelegt. Die Anwendung meldet sich mit einer eigenen Login-Rolle an, nie mit `postgres` oder `service_role`. Diese Login-Rolle hat keine Rechte an Tabellen und kein BYPASSRLS, ist nicht Eigentümerin und darf nur in `fan_vorgang` wechseln. Passwort und Anmeldung richtest du außerhalb des Repositorys ein (Regel 1).
+  - Ein Test prüft, dass jede Abfrage ohne `SET LOCAL ROLE` scheitert. Vergisst ein Codepfad den Rollenwechsel, fällt das sofort auf.
 - **RLS auf allen Tabellen**, auch `sponsor`, `aktion` und `einwilligungstext`, jeweils mit Test. Supabase macht jede Tabelle in `public` über seine API erreichbar. Deshalb bekommen `anon` und `authenticated` keine Rechte an Tabellen. Für alle Funktionen gilt `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated`.
 - **Schutz vor Produktion (Regel 8):** Tests und Skripte verbinden nur mit erlaubten Hosts (localhost, Dienst der Prüfkette) und brechen bei `APP_UMGEBUNG=produktion` ab. `leseUmgebung` wird ab jetzt beim Start aufgerufen.
 - Jeder Testprozess bekommt eine eigene frische Datenbank, damit parallel laufende Tests sich nicht stören.
@@ -32,7 +33,7 @@ Mit **[H Nr.]** markierte Stellen beruhen auf einer Hypothese aus der Checkliste
 |---|---|---|
 | `sponsor` | Name, Logo-Verweis | |
 | `verein` | Name, Kurzname | Mandant |
-| `aktion` | Sponsor, Titel, Kampagnentyp, Zeitraum, alle Einstellungen (Abschnitt 3), Verweis auf die geltenden Einwilligungstext-Versionen, Status (Entwurf, freigeschaltet) | Geldrelevante Einstellungen und Zeitraum sind ab der Freischaltung per Trigger gesperrt (Regeln 10 und 12) |
+| `aktion` | Sponsor, Titel, Kampagnentyp, Zeitraum, alle Einstellungen (Abschnitt 3), Verweis auf die geltenden Einwilligungstext-Versionen, Status (Entwurf, freigeschaltet) | Geldrelevante Einstellungen und Zeitraum sind ab der Freischaltung per Trigger gesperrt, auch in `aktion_geld_je_teilnahme` (Regeln 10 und 12) |
 | `aktion_geld_je_teilnahme` | Betrag je Teilnahme in Cent, Obergrenze je Verein in Cent | Einstellungen des Kampagnentyps, Ganzzahl (Regel 14) |
 | `aktion_je_verein` | Aktion, Verein, Kennung in der Adresse, Zusage des Vereins | Anmeldungen nur bei freigeschalteter Aktion und zugesagtem Verein |
 | `einwilligungstext` | Art (Datenschutz, Werbung, Teilnahmebedingungen Verlosung), Version, Text, Prüfsumme | UPDATE, DELETE und TRUNCATE per Trigger gesperrt, auch für die Rolle der Anwendung (Regel 6) |
@@ -40,8 +41,9 @@ Mit **[H Nr.]** markierte Stellen beruhen auf einer Hypothese aus der Checkliste
 | `teilnahme` | AktionJeVerein, Verein, Fan (nach Löschen leer), angemeldet, bestätigt, vorläufiger Vor- und Nachname, Prüfmerkmale [P7] | Grundlage des Geldzählers (Regel 10). Je AktionJeVerein und Fan höchstens eine Teilnahme, auch bei gleichzeitigem Absenden (Test) |
 | `adress_pruefwert` | Aktion, Prüfwert, Teilnahme | eindeutig je Aktion für bestätigte Teilnahmen (Regel 15) |
 | `einwilligung_ereignis` | Fan oder nach Löschen nur Prüfwert, Teilnahme, Verein, Text-Version, Art (erteilt, bestätigt, widerrufen), Altersbestätigung, Zeitpunkt | Die Rolle der Anwendung darf nur anfügen. Fan-Bezug entfernen und Löschen nach Frist gehen nur über die Lösch-Funktionen (Test) |
-| `link_token` | Prüfwert des Tokens, Zweck (bestätigen, abmelden, löschen, auskunft), Ablauf, verbraucht | im Klartext nur in der Mail. Abmelde- und Löschlinks laufen nicht ab, solange es den Fan gibt (Journey: jederzeit) |
-| `anfrage_zaehler` | Prüfwert von Adresse oder IP, Zeitfenster, Anzahl | Ratenbegrenzung, wird nach 24 Stunden gelöscht. Die 24 Stunden stehen bewusst fest im Code, weil sie nicht an einer Aktion hängen. Die Prüfwerte bildet ein eigener Schlüssel `RATEN_SCHLUESSEL` |
+| `link_token` | Prüfwert des Tokens, Zweck (bestätigen, abmelden, löschen, auskunft), Verein, Teilnahme oder Fan, Ablauf, verbraucht | im Klartext nur in der Mail. Abmelde- und Löschlinks laufen nicht ab, solange es den Fan gibt (Journey: jederzeit) |
+| `anfrage_zaehler` | Prüfwert von Adresse oder IP, Zeitfenster, Anzahl | Ratenbegrenzung, wird nach 24 Stunden gelöscht. Zeitfenster und Löschfrist hängen nicht an einer Aktion. Sie stehen deshalb als Betriebseinstellung in der Tabelle `betrieb_einstellung`, nicht im Code [P10]. Die Prüfwerte bildet ein eigener Schlüssel `RATEN_SCHLUESSEL` |
+| `betrieb_einstellung` | Werte, die für den ganzen Betrieb gelten, etwa die Ratenbegrenzung | nur Betreiber ändert |
 
 - Zusammengesetzte Fremdschlüssel sorgen dafür, dass Verein in `teilnahme`, `fan` und `aktion_je_verein` nicht auseinanderlaufen. Dazu ein Test.
 - **Prüfwert der Adresse [H Z1]:** HMAC-SHA256 über Aktion und normalisierte Adresse mit einem geheimen Schlüssel. Ohne Schlüssel nicht rückrechenbar. Mit Schlüssel kann Hometurf ihn neu berechnen, er ist also pseudonym, nicht anonym. Das muss der Anwalt bei R3 wissen. Bei Verlust des Schlüssels ist nur die Doppelprüfung laufender Aktionen betroffen. Ein Wechsel ist erst nach dem Ende aller laufenden Aktionen möglich.
@@ -59,15 +61,15 @@ Mit **[H Nr.]** markierte Stellen beruhen auf einer Hypothese aus der Checkliste
 | Altersabfrage aus oder Mindestalter | beide Fälle getestet (F3 extern) |
 | Frist für unbestätigte Anmeldungen | 7 Tage [H R3] |
 | Prüffrist nach dem Ende (Prüfwert und Streichungen) | erfunden [H G6, R3] |
-| Löschfrist für bestätigte Fans ohne Werbe-Einwilligung | Ende der Prüffrist, bei Verlosung nach der Auslosung (Vorschlag) |
+| Löschfrist für bestätigte oder abgemeldete Fans ohne Werbe-Einwilligung, in Tagen nach dem Ende | erfunden [P9] |
 | Verlosung an oder aus | beide Fälle getestet |
-| Verlosung an Werbe-Einwilligung gekoppelt | aus (Z4: klärt der Anwalt) |
+| Verlosung an Werbe-Einwilligung gekoppelt | beide Fälle getestet, Testdaten „aus“ (Z4: klärt der Anwalt) |
 
 Der Code kennt keine Standardwerte. Eine Gesamtobergrenze je Aktion [H W6: 15.000 €] wird nicht gespeichert, weil sie sich aus Obergrenze mal Vereine ergibt.
 
 ## 4. Ablauf für den Fan
 
-1. **Aktionsseite** `/aktion/[kennung]`: Sponsor, Betrag je Teilnahme, Geldzähler, Formular mit Vorname, Nachname, E-Mail, Datenschutz-Hinweis, Werbe-Einwilligung je nach Einstellung, Altersbestätigung je nach Einstellung, bei Verlosung ein Hinweis mit Teilnahmebedingungen. Ob die Verlosung an die Werbe-Einwilligung gekoppelt ist, ist eine Einstellung, Standard „nicht gekoppelt“ (Z4: klärt der Anwalt). Anrede Du.
+1. **Aktionsseite** `/aktion/[kennung]`: Sponsor, Betrag je Teilnahme, Geldzähler, Formular mit Vorname, Nachname, E-Mail, Datenschutz-Hinweis, Werbe-Einwilligung je nach Einstellung, Altersbestätigung je nach Einstellung, bei Verlosung ein Hinweis mit Teilnahmebedingungen. Ob die Verlosung an die Werbe-Einwilligung gekoppelt ist, ist eine Pflicht-Einstellung ohne Standardwert (Z4: klärt der Anwalt). Anrede Du.
 2. **Absenden:** Der Server weist Anmeldungen vor dem Beginn, nach dem Ende, bei nicht freigeschalteter Aktion und bei Vereinen ohne Zusage ab, auch bei direktem Aufruf. Dazu die Prüfungen gegen erfundene Teilnahmen (Abschnitt 6). Danach wird die Teilnahme unbestätigt gespeichert und die Bestätigungs-Mail verschickt. Die Antwort ist immer gleich neutral und gleich schnell, damit niemand fremde Teilnahmen ausforschen kann.
    - Ist die Adresse beim Verein schon bekannt, wird nichts überschrieben. Ein abweichender Name wird vorläufig an der Teilnahme gespeichert und gilt erst nach der Bestätigung.
 3. **Bestätigung [P1]:** Der Link aus der Mail öffnet eine Seite, das Bestätigen geschieht per Knopf (POST). Sicherheitsfilter in Mailprogrammen rufen Links sonst selbst auf.
@@ -80,9 +82,9 @@ Der Code kennt keine Standardwerte. Eine Gesamtobergrenze je Aktion [H W6: 15.00
 6. **Nach dem Ende:** Abschlussseite mit dem Ergebnis des Vereins, ohne Formular (F7).
 7. **Abmelden und Löschen:** Jede Mail enthält Links zum Abmelden und Löschen. Auch sie öffnen nur eine Seite, die Handlung geschieht per Knopf.
    - Abmelden widerruft die Werbe-Einwilligung und stoppt Mails. Der Zähler bleibt [H G4].
-   - Löschen entfernt sofort Name und Adresse bei allen Vereinen, bei denen die Adresse geführt wird. Offene Tokens verfallen. Die Teilnahme bleibt als anonyme Zahl [H G4]. Die Einwilligungs-Ereignisse bleiben als Nachweis ohne Name und Adresse, nur mit Prüfwert, bis zum Ende der Prüffrist [H R3, P6].
-8. **Auskunft:** Eine Seite, auf der man seine Adresse eingibt. Die Daten aller Vereine gehen per Mail an genau diese Adresse, mit derselben neutralen Antwort und Ratenbegrenzung.
-9. **Fristen:** Eine Funktion löscht unbestätigte Anmeldungen nach Ablauf, alte Zähler der Ratenbegrenzung, Prüfwerte, Prüfmerkmale und Ereignisse nach der Prüffrist sowie Name und Adresse bestätigter Fans ohne Werbe-Einwilligung nach ihrer Frist. Für jede Frist gibt es einen Test. Ein Zeitplan, der sie regelmäßig aufruft, ist Voraussetzung für Schritt 5 (echte Daten). Er kommt mit dem Hosting.
+   - Löschen entfernt sofort Name und Adresse bei allen Vereinen, bei denen die Adresse geführt wird, dazu vorläufige Namen an Teilnahmen und die Domain in den Prüfmerkmalen. Ob das über alle Vereine geht, hängt davon ab, wer verantwortlich ist (R1, extern). Bis dahin wird es so gebaut. Offene Tokens verfallen. Die Teilnahme bleibt als anonyme Zahl [H G4]. Die Einwilligungs-Ereignisse bleiben als Nachweis ohne Name und Adresse, nur mit Prüfwert, bis zum Ende der Prüffrist [H R3, P6].
+8. **Auskunft:** Eine Seite, auf der man seine Adresse eingibt. Die Daten aller Vereine (R1, extern) gehen per Mail an genau diese Adresse, mit derselben neutralen Antwort und Ratenbegrenzung.
+9. **Fristen:** Eine Funktion löscht unbestätigte Anmeldungen nach Ablauf (nur die Teilnahme und einen dafür neu angelegten Fan, nie einen schon bekannten), alte Zähler der Ratenbegrenzung, Prüfwerte, Prüfmerkmale und Ereignisse nach der Prüffrist sowie Name und Adresse bestätigter oder abgemeldeter Fans ohne Werbe-Einwilligung nach ihrer Frist. Für jede Frist gibt es einen Test. Ein Zeitplan, der sie regelmäßig aufruft, ist Voraussetzung für Schritt 5 (echte Daten). Er kommt mit dem Hosting.
 
 ## 5. Mail
 
@@ -144,3 +146,5 @@ In `.env.example` stehen nur Namen und erkennbar unkritische Beispielwerte. Gitl
 - **P8:** Der Branch `claude/zen-euler-mugmbg` ist von der Arbeitsumgebung fest vorgegeben. Es gibt zwei Wege:
   - Ein Pull Request je Abschnitt A bis E, nacheinander auf diesem Branch. Du führst jeden zusammen, bevor der nächste kommt.
   - Du erlaubst mir weitere Branches, dann laufen die Pull Requests aufeinander aufbauend.
+- **P9:** Wie lange bleiben Name und Adresse von Fans ohne Werbe-Einwilligung nach dem Ende gespeichert? Sie ist eine Einstellung je Aktion. Ist die Verlosung an, muss in Schritt 4 vor Ablauf dieser Frist ausgelost werden.
+- **P10:** Welche Werte gelten für die Ratenbegrenzung? Vorschlag: höchstens 3 Mails je Adresse und 20 Anmeldungen je IP in einer Stunde, die Prüfwerte werden nach 24 Stunden gelöscht.
