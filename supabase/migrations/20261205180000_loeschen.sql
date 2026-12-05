@@ -131,6 +131,7 @@ set search_path = ''
 as $$
 declare
   v_fan uuid;
+  v_zeit timestamptz;
 begin
   select l.fan_id into v_fan from public.link_token l
     where l.pruefwert = p_link and l.zweck = 'abmelden' and l.verein_id = intern.verein_id();
@@ -143,11 +144,15 @@ begin
     return 'ungueltig';
   end if;
   if intern.werbung_aktiv(v_fan) then
+    -- Der Widerruf liegt immer nach jedem schon gespeicherten Ereignis des Fans, auch wenn
+    -- diese Transaktion begann, bevor eine andere Bestätigung festgeschrieben wurde.
+    select greatest(clock_timestamp(), max(e.zeitpunkt) + interval '1 microsecond') into v_zeit
+      from public.einwilligung_ereignis e where e.fan_id = v_fan;
     insert into public.einwilligung_ereignis (
-      verein_id, fan_id, teilnahme_id, einwilligungstext_id, art, adress_pruefwert
+      verein_id, fan_id, teilnahme_id, einwilligungstext_id, art, adress_pruefwert, zeitpunkt
     )
     select distinct e.verein_id, e.fan_id, e.teilnahme_id, e.einwilligungstext_id, 'widerrufen',
-           e.adress_pruefwert
+           e.adress_pruefwert, v_zeit
     from public.einwilligung_ereignis e
     join public.einwilligungstext t on t.id = e.einwilligungstext_id
     where e.fan_id = v_fan and t.art = 'werbung' and e.art = 'bestaetigt';
@@ -218,10 +223,13 @@ as $$
   fans as (
     select f.* from public.fan f where lower(f.email) = lower(p_email)
   ),
+  -- Nur offene Links. Name nur, wenn er an diesem Link steht. Sonst stimmte er mit dem
+  -- gespeicherten Namen des Fans überein, und der gehört zu einer anderen Schreibweise.
   varianten as (
-    select l.*, f.vorname as fan_vorname, f.nachname as fan_nachname
+    select l.*
     from public.link_token l join public.fan f on f.id = l.fan_id
-    where l.zweck = 'bestaetigen' and lower(l.email_neu) = lower(p_email)
+    where l.zweck = 'bestaetigen' and l.verbraucht_am is null
+      and lower(l.email_neu) = lower(p_email)
       and lower(f.email) <> lower(p_email)
   ),
   ergebnis as (
@@ -283,8 +291,8 @@ as $$
         select jsonb_agg(jsonb_build_object(
           'verein', ve.name,
           'aktion', a.titel,
-          'vorname', coalesce(x.vorname_neu, x.fan_vorname),
-          'nachname', coalesce(x.nachname_neu, x.fan_nachname),
+          'vorname', x.vorname_neu,
+          'nachname', x.nachname_neu,
           'email', x.email_neu,
           'am', x.erstellt_am,
           'einwilligungen', coalesce((
@@ -329,22 +337,21 @@ as $$
   )
 $$;
 
--- Fristen (Plan 4.9) über alle Vereine. Zurück kommen nur Zahlen.
-create or replace function intern.fristen()
-returns jsonb
+-- Fristen (Plan 4.9) über alle Vereine, je Teil in einer eigenen Transaktion der Anwendung
+-- ('unbestaetigt', 'fans', 'pruefung', 'zaehler'). So hält kein Teil Sperren aus einem
+-- anderen, und jeder Teil sperrt Fans aufsteigend nach id wie intern.loeschen. Fan vor
+-- Teilnahme wie überall. Zurück kommt nur eine Zahl.
+create or replace function intern.fristen(p_teil text)
+returns integer
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 declare
   v_r record;
-  v_unbestaetigt integer := 0;
-  v_fans integer := 0;
-  v_pruefwerte integer := 0;
-  v_merkmale integer := 0;
-  v_nachweise integer := 0;
-  v_zaehler integer := 0;
+  v_anzahl integer := 0;
   v_loeschfrist_stunden integer;
 begin
+  if p_teil = 'unbestaetigt' then
   -- a) Unbestätigte Teilnahmen nach ihrer Frist oder nach Ende plus Nachfrist. Danach kann
   -- kein Link sie mehr bestätigen. Ein Fan ohne weitere Teilnahme wurde nur für sie angelegt.
   for v_r in
@@ -352,7 +359,7 @@ begin
     where t.bestaetigt_am is null
       and (t.angemeldet_am + make_interval(days => a.frist_unbestaetigt_tage) <= now()
            or a.ende + make_interval(hours => a.nachfrist_stunden) <= now())
-    order by t.fan_id, t.id
+    order by t.fan_id nulls last, t.id
   loop
     if v_r.fan_id is not null then
       perform 1 from public.fan f where f.id = v_r.fan_id for update;
@@ -366,13 +373,16 @@ begin
     continue when not found;
     delete from public.einwilligung_ereignis e where e.teilnahme_id = v_r.id;
     delete from public.teilnahme t where t.id = v_r.id;
-    v_unbestaetigt := v_unbestaetigt + 1;
+    v_anzahl := v_anzahl + 1;
     if v_r.fan_id is not null
        and not exists (select 1 from public.teilnahme t where t.fan_id = v_r.fan_id) then
       delete from public.fan f where f.id = v_r.fan_id;
     end if;
   end loop;
+  return v_anzahl;
+  end if;
 
+  if p_teil = 'fans' then
   -- d) Name und Adresse von Fans ohne geltende Werbe-Einwilligung, wenn für jede ihrer
   -- Teilnahmen Ende plus Löschfrist vorbei ist [P9], frühestens nach Ende plus Nachfrist.
   for v_r in
@@ -384,12 +394,25 @@ begin
     perform 1 from public.fan f where f.id = v_r.id for update;
     continue when not found or intern.werbung_aktiv(v_r.id) or intern.fan_in_frist(v_r.id);
     perform intern.fan_entfernen(v_r.id);
-    v_fans := v_fans + 1;
+    v_anzahl := v_anzahl + 1;
   end loop;
+  return v_anzahl;
+  end if;
 
+  if p_teil = 'pruefung' then
   -- c) Nach Ende plus Prüffrist, frühestens nach Ende plus Nachfrist, damit die Doppelprüfung
   -- bis zur letzten möglichen Bestätigung greift (Regel 15): Prüfwerte der Adressen,
   -- Prüfmerkmale und die Nachweise gelöschter Fans [P6, P7]. Die Teilnahmen bleiben.
+  -- Zuerst die Fans der betroffenen Teilnahmen sperren, aufsteigend, dann die Teilnahmen.
+  perform 1 from public.fan f
+    where f.id in (
+      select t.fan_id from public.teilnahme t join public.aktion a on a.id = t.aktion_id
+      where now() >= a.ende + make_interval(days => a.pruef_frist_tage)
+        and now() >= a.ende + make_interval(hours => a.nachfrist_stunden)
+        and (t.pruef_domain is not null or t.pruef_wegwerf is not null
+             or t.pruef_ip_wert is not null or t.fan_neu is not null)
+    )
+    order by f.id for update;
   with faellig as (
     select a.id from public.aktion a
     where now() >= a.ende + make_interval(days => a.pruef_frist_tage)
@@ -397,7 +420,7 @@ begin
   ), weg as (
     delete from public.adress_pruefwert p where p.aktion_id in (select id from faellig) returning 1
   )
-  select count(*) into v_pruefwerte from weg;
+  select count(*) into v_anzahl from weg;
 
   with faellig as (
     select a.id from public.aktion a
@@ -411,7 +434,7 @@ begin
              or t.pruef_ip_wert is not null or t.fan_neu is not null)
       returning 1
   )
-  select count(*) into v_merkmale from geaendert;
+  select v_anzahl + count(*) into v_anzahl from geaendert;
 
   with faellig as (
     select a.id from public.aktion a
@@ -423,8 +446,11 @@ begin
       where e.teilnahme_id = t.id and e.fan_id is null and t.aktion_id in (select id from faellig)
       returning 1
   )
-  select count(*) into v_nachweise from weg;
+  select v_anzahl + count(*) into v_anzahl from weg;
+  return v_anzahl;
+  end if;
 
+  if p_teil = 'zaehler' then
   -- b) Zähler der Ratenbegrenzung nach ihrer Löschfrist [P10].
   select b.raten_loeschfrist_stunden into v_loeschfrist_stunden from public.betrieb_einstellung b;
   if found then
@@ -433,17 +459,12 @@ begin
         where z.fenster_beginn <= now() - make_interval(hours => v_loeschfrist_stunden)
         returning 1
     )
-    select count(*) into v_zaehler from weg;
+    select count(*) into v_anzahl from weg;
+  end if;
+  return v_anzahl;
   end if;
 
-  return jsonb_build_object(
-    'unbestaetigteTeilnahmen', v_unbestaetigt,
-    'fans', v_fans,
-    'adressPruefwerte', v_pruefwerte,
-    'pruefmerkmale', v_merkmale,
-    'nachweise', v_nachweise,
-    'zaehler', v_zaehler
-  );
+  raise exception 'Unbekannter Teil der Fristen.' using errcode = 'invalid_parameter_value';
 end
 $$;
 
@@ -457,7 +478,7 @@ revoke all on function intern.fan_in_frist(uuid) from public, anon, authenticate
 revoke all on function intern.fan_entfernen(uuid) from public, anon, authenticated, service_role;
 revoke all on function intern.loeschen(text) from public, anon, authenticated, service_role;
 revoke all on function intern.auskunft(text) from public, anon, authenticated, service_role;
-revoke all on function intern.fristen() from public, anon, authenticated, service_role;
+revoke all on function intern.fristen(text) from public, anon, authenticated, service_role;
 
 grant execute on function intern.anmelden(uuid, text, text, text, text, boolean, boolean, text, boolean, text, text, text, text, text)
   to fan_vorgang;
@@ -466,4 +487,4 @@ grant execute on function intern.fan_link_verein(text, text) to fan_vorgang;
 grant execute on function intern.abmelden(text) to fan_vorgang;
 grant execute on function intern.loeschen(text) to fan_vorgang;
 grant execute on function intern.auskunft(text) to fan_vorgang;
-grant execute on function intern.fristen() to fan_vorgang;
+grant execute on function intern.fristen(text) to fan_vorgang;

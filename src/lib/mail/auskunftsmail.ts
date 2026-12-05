@@ -34,8 +34,9 @@ export interface AuskunftDaten {
   anmeldungen: {
     verein: string;
     aktion: string;
-    vorname: string;
-    nachname: string;
+    /** Nur, wenn bei dieser Anmeldung ein eigener Name gespeichert ist. */
+    vorname: string | null;
+    nachname: string | null;
     email: string;
     am: string;
     einwilligungen: AuskunftEinwilligung[];
@@ -111,7 +112,8 @@ export function baueAuskunftsmail(an: string, d: AuskunftDaten): Mail {
     for (const a of d.anmeldungen) {
       zeilen.push(
         `- Verein ${einzeilig(a.verein)}, Aktion "${einzeilig(a.aktion)}": ` +
-          `${einzeilig(a.vorname)} ${einzeilig(a.nachname)}, ${einzeilig(a.email)}, am ${zeit(a.am)}`,
+          (a.vorname && a.nachname ? `${einzeilig(a.vorname)} ${einzeilig(a.nachname)}, ` : "") +
+          `${einzeilig(a.email)}, am ${zeit(a.am)}`,
       );
       if (a.einwilligungen.length > 0) zeilen.push(...a.einwilligungen.map(einwilligung));
     }

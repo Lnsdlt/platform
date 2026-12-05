@@ -11,8 +11,9 @@ import {
   type Texte,
 } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
-import { adressPruefwert } from "@/lib/sicherheit/pruefwerte";
+import { adressPruefwert, tokenPruefwert } from "@/lib/sicherheit/pruefwerte";
 import { fristenAbarbeiten } from "./fristen";
+import { loeschen } from "./links";
 import { abh, melde, naechste, S, seite as seiteMit } from "./testhilfe";
 
 // Fristen (Plan 4.9). Jede Frist hat einen Test. Fristen gelten über alle Vereine, deshalb
@@ -58,12 +59,19 @@ interface Daten {
  */
 async function fanMitTeilnahme(
   aktion: string,
-  o: { verein?: string; fan?: { id: string; email: string }; bestaetigt?: boolean; werbung?: Werbung; angemeldetVorTagen?: number } = {},
+  o: {
+    verein?: string;
+    fan?: { id: string; email: string };
+    email?: string;
+    bestaetigt?: boolean;
+    werbung?: Werbung;
+    angemeldetVorTagen?: number;
+  } = {},
 ): Promise<Daten> {
   const verein = o.verein ?? (await legeVereinAn(db.sql, `SV Frist ${naechste()}`));
   const [vorhanden] = await db.sql`select id from aktion_je_verein where aktion_id = ${aktion} and verein_id = ${verein}`;
   const av = vorhanden?.id ?? (await legeAktionJeVereinAn(db.sql, aktion, verein));
-  const email = o.fan?.email ?? `frist-${naechste()}@beispiel.invalid`;
+  const email = o.fan?.email ?? o.email ?? `frist-${naechste()}@beispiel.invalid`;
   const fan =
     o.fan?.id ??
     (
@@ -248,6 +256,26 @@ describe("Prüffrist", () => {
   });
 });
 
+describe("Gleichzeitig mit Löschen", () => {
+  it("verklemmt sich nicht mit einer Löschung über mehrere Vereine", async () => {
+    // Zwei Fans derselben Adresse: einer fällig für die Löschfrist, einer mit abgelaufener
+    // unbestätigter Teilnahme. Fristen und Löschen laufen gleichzeitig, mehrmals.
+    for (let runde = 0; runde < 5; runde++) {
+      const email = `gleichzeitig-${naechste()}@beispiel.invalid`;
+      const alt = await fanMitTeilnahme(await aktionBeendetVor(31, { pruefFristTage: 90 }), { email });
+      const offen = await fanMitTeilnahme(await aktionBeendetVor(-10), { email, bestaetigt: false, angemeldetVorTagen: 8 });
+      // Löschlink mit bekanntem Token für den zweiten Fan.
+      const klartext = randomBytes(32).toString("base64url");
+      await db.sql`insert into link_token (pruefwert, zweck, verein_id, fan_id)
+                   values (${tokenPruefwert(S, klartext)}, 'loeschen', ${offen.verein}, ${offen.fan})`;
+      const ergebnisse = await Promise.allSettled([fristenAbarbeiten(abh(db)), loeschen(abh(db), klartext)]);
+      for (const e of ergebnisse) expect(e.status).toBe("fulfilled");
+      expect(await gibtFan(alt.fan)).toBe(false);
+      expect(await gibtFan(offen.fan)).toBe(false);
+    }
+  });
+});
+
 describe("Zähler der Ratenbegrenzung [P10]", () => {
   it("löscht Zähler nach der Löschfrist", async () => {
     const alt = randomBytes(32).toString("hex");
@@ -270,6 +298,15 @@ describe("Bericht", () => {
     expect(erster.unbestaetigteTeilnahmen).toBeGreaterThan(0);
     const zweiter = await fristenAbarbeiten(abh(db));
     expect(Object.values(zweiter).every((w) => w === 0)).toBe(true);
+  });
+
+  it("kennt nur die vorgesehenen Teile", async () => {
+    await expect(
+      db.appSql.begin(async (tx) => {
+        await tx.unsafe("set local role fan_vorgang");
+        return tx`select intern.fristen('alles')`;
+      }),
+    ).rejects.toThrow(/Unbekannter Teil/);
   });
 
   it("läuft auch in Produktion, denn Löschen nach Frist ist Pflicht", async () => {

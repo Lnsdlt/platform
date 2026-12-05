@@ -98,6 +98,35 @@ describe("Auskunft", () => {
     expect(ohne).toEqual({ art: "angenommen", mail: null });
   });
 
+  it("verrät einer anderen Schreibweise weder den Namen des Fans noch erledigte Anmeldungen [P2]", async () => {
+    const s = await seite();
+    const n = naechste();
+    const original = `anna.${n}@beispiel.invalid`;
+    const variante = `anna.${n}+x@beispiel.invalid`;
+    await melde(db, s, { email: original, vorname: "Anna", nachname: "Alt" }, false);
+    // Variante mit demselben Namen: Am Link steht kein eigener Name.
+    await anmelden(abh(db), eingabe(s.kennung, { email: variante, vorname: "Anna", nachname: "Alt" }));
+    // Das Original meldet sich mit neuem Namen an und bestätigt.
+    await melde(db, s, { email: original, vorname: "Anna", nachname: "Geheimname" });
+
+    const r = await auskunft(abh(db), anfrage(variante));
+    // Der Link der Variante ist mit der Bestätigung verbraucht: nichts mehr zu berichten.
+    expect(r).toEqual({ art: "angenommen", mail: null });
+  });
+
+  it("nennt bei einer offenen Anmeldung einer anderen Schreibweise ohne eigenen Namen keinen Namen", async () => {
+    const s = await seite();
+    const n = naechste();
+    const original = `bert.${n}@beispiel.invalid`;
+    const variante = `bert.${n}+x@beispiel.invalid`;
+    await melde(db, s, { email: original, vorname: "Bert", nachname: "Bekannt" }, false);
+    await anmelden(abh(db), eingabe(s.kennung, { email: variante, vorname: "Bert", nachname: "Bekannt" }));
+    const r = await auskunft(abh(db), anfrage(variante));
+    if (r.art !== "angenommen" || !r.mail) throw new Error("Mail fehlt");
+    expect(r.mail.text).toContain(variante);
+    expect(r.mail.text).not.toContain("Bekannt");
+  });
+
   it("antwortet ohne Daten gleich und schickt keine Mail", async () => {
     const r = await auskunft(abh(db), anfrage(`unbekannt-${naechste()}@beispiel.invalid`));
     expect(r).toEqual({ art: "angenommen", mail: null });

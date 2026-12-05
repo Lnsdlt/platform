@@ -5,21 +5,33 @@ import { imVorgang } from "@/lib/db/vereinsvorgang";
 // heraus. Den Zeitplan, der sie regelmäßig aufruft, gibt es erst mit dem Hosting.
 
 export interface FristenBericht {
+  /** Gelöschte unbestätigte Teilnahmen. */
   unbestaetigteTeilnahmen: number;
+  /** Entfernte Fans ohne geltende Werbe-Einwilligung. */
   fans: number;
-  adressPruefwerte: number;
-  pruefmerkmale: number;
-  nachweise: number;
+  /** Gelöschte Prüfwerte, geleerte Prüfmerkmale und gelöschte Nachweise nach der Prüffrist. */
+  pruefung: number;
+  /** Gelöschte Zähler der Ratenbegrenzung. */
   zaehler: number;
 }
 
-const FELDER = ["unbestaetigteTeilnahmen", "fans", "adressPruefwerte", "pruefmerkmale", "nachweise", "zaehler"] as const;
+const TEILE = [
+  ["unbestaetigteTeilnahmen", "unbestaetigt"],
+  ["fans", "fans"],
+  ["pruefung", "pruefung"],
+  ["zaehler", "zaehler"],
+] as const;
 
-/** Arbeitet alle fälligen Fristen ab. Der Bericht enthält nur Zahlen. */
+/**
+ * Arbeitet alle fälligen Fristen ab, in dieser Reihenfolge und jeden Teil in einer eigenen
+ * Transaktion. So hält kein Teil die Sperren eines anderen, und ein Abbruch trifft nur ihn.
+ * Der Bericht enthält nur Zahlen.
+ */
 export async function fristenAbarbeiten(d: { sql: Sql }): Promise<FristenBericht> {
-  const [{ bericht }] = await imVorgang(d.sql, (tx) => tx`select intern.fristen() as bericht`);
-  const roh = bericht as Record<string, unknown>;
-  const ergebnis = {} as FristenBericht;
-  for (const feld of FELDER) ergebnis[feld] = Number(roh[feld]);
-  return ergebnis;
+  const bericht = {} as FristenBericht;
+  for (const [feld, teil] of TEILE) {
+    const [{ anzahl }] = await imVorgang(d.sql, (tx) => tx`select intern.fristen(${teil}) as anzahl`);
+    bericht[feld] = Number(anzahl);
+  }
+  return bericht;
 }

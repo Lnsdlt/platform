@@ -10,7 +10,8 @@ import {
   type Texte,
 } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
-import { adressPruefwert } from "@/lib/sicherheit/pruefwerte";
+import { imVereinsvorgang } from "@/lib/db/vereinsvorgang";
+import { adressPruefwert, tokenPruefwert } from "@/lib/sicherheit/pruefwerte";
 import { abmelden, istFanLink, loeschen } from "./links";
 import { abh, eingabe, melde, naechste, S, seite as seiteMit, tokenAus, type Seite } from "./testhilfe";
 
@@ -94,6 +95,32 @@ describe("Abmelden", () => {
     await abmelden(abh(db), beiA.abmelden);
     expect((await ereignisse(a.verein)).some((z) => z.art === "widerrufen")).toBe(true);
     expect((await ereignisse(b.verein)).some((z) => z.art === "widerrufen")).toBe(false);
+  });
+
+  it("wirkt in der Datenbank nur im Vorgang des Vereins, zu dem der Link gehört", async () => {
+    const a = await seite();
+    const b = await seite();
+    const links = await melde(db, a, { werbung: true });
+    const [{ e }] = await imVereinsvorgang(
+      db.appSql,
+      b.verein,
+      (tx) => tx`select intern.abmelden(${tokenPruefwert(S, links.abmelden)}) as e`,
+    );
+    expect(e).toBe("ungueltig");
+    expect((await ereignisse(a.verein)).some((z) => z.art === "widerrufen")).toBe(false);
+  });
+
+  it("gilt auch gegen eine Bestätigung, die erst nach Beginn des Abmeldens gespeichert wurde", async () => {
+    const s = await seite();
+    const links = await melde(db, s, { werbung: true });
+    // Simuliert eine Bestätigung, deren Zeitpunkt nach dem Beginn der Abmelde-Transaktion liegt.
+    await db.sql`
+      update einwilligung_ereignis set zeitpunkt = now() + interval '2 seconds'
+      where verein_id = ${s.verein} and art = 'bestaetigt'`;
+    expect(await abmelden(abh(db), links.abmelden)).toBe("abgemeldet");
+    const [{ aktiv }] = await db.sql`
+      select intern.werbung_aktiv(t.fan_id) as aktiv from teilnahme t where t.verein_id = ${s.verein}`;
+    expect(aktiv).toBe(false);
   });
 
   it("nimmt keinen Lösch- oder Bestätigungslink und kein erfundenes Token an", async () => {
