@@ -1,6 +1,6 @@
 # Plan: Bauschritt 2, Durchstich Fan
 
-Stand: 5. Dezember 2026. Entwurf zur Freigabe, noch kein Code. Fassung 4, nach drei unabhängigen Prüfungen gegen CLAUDE.md und die Produktdefinition.
+Stand: 5. Dezember 2026. Entwurf zur Freigabe, noch kein Code. Fassung 5 mit deinen Entscheidungen, nach vier unabhängigen Prüfungen gegen CLAUDE.md und die Produktdefinition.
 
 Ziel (Produktdefinition, Abschnitt 8): Die Aktionsseite speichert echt, es gibt eine Bestätigungs-Mail, einen Geldzähler, Abmelden und Löschen. Das belegt Datenbank, Mail und Trennung der Vereine. Kopplung der Einwilligung und Altersabfrage werden schaltbar gebaut.
 
@@ -61,7 +61,7 @@ Mit **[H Nr.]** markierte Stellen beruhen auf einer Hypothese aus der Checkliste
 | Altersabfrage aus oder Mindestalter | beide Fälle getestet (F3 extern) |
 | Frist für unbestätigte Anmeldungen | 7 Tage [H R3] |
 | Prüffrist nach dem Ende (Prüfwert und Streichungen) | erfunden [H G6, R3] |
-| Löschfrist für bestätigte oder abgemeldete Fans ohne Werbe-Einwilligung, in Tagen nach dem Ende | erfunden [P9] |
+| Löschfrist für bestätigte oder abgemeldete Fans ohne Werbe-Einwilligung, in Tagen nach dem Ende | 30 [P9] |
 | Verlosung an oder aus | beide Fälle getestet |
 | Verlosung an Werbe-Einwilligung gekoppelt | beide Fälle getestet, Testdaten „aus“ (Z4: klärt der Anwalt) |
 
@@ -134,17 +134,17 @@ In `.env.example` stehen nur Namen und erkennbar unkritische Beispielwerte. Gitl
 - `MAIL_VERSAND` (`datei`, `speicher`, später `brevo`)
 - `APP_BASIS_URL`
 
-## 11. Fragen an dich
+## 11. Entscheidungen des Inhabers (5. Dezember 2026)
 
-- **P1:** Wird per Knopf bestätigt statt sofort beim Öffnen des Links? Das ist ein Klick mehr, als die Journey vorsieht, aber sicher gegen Mailfilter.
-- **P2:** Wie werden Adressen normalisiert? Vorschlag: Kleinschreibung und Leerzeichen entfernen. Offen ist, ob auch `+zusatz` und Punkte bei Gmail entfernt werden.
-- **P3:** Welche Schutzmaßnahmen aus Abschnitt 6 kommen in Schritt 2?
-- **P4:** Wird schlichtes HTML gebaut, oder gibt es den eingefrorenen Entwurf der Aktionsseite, der übernommen werden soll?
-- **P5:** Was passiert mit den Daten einer zweiten Anmeldung bei einem anderen Verein (Abschnitt 4, Punkt 3)?
-- **P6:** Bleibt der Einwilligungsnachweis nach dem Löschen als Prüfwert bis zum Ende der Prüffrist? Das ist eine Frage für den Anwalt. Gebaut wird es bis dahin so.
-- **P7:** Welche Prüfmerkmale werden je Teilnahme gespeichert (Abschnitt 6)?
-- **P8:** Der Branch `claude/zen-euler-mugmbg` ist von der Arbeitsumgebung fest vorgegeben. Es gibt zwei Wege:
-  - Ein Pull Request je Abschnitt A bis E, nacheinander auf diesem Branch. Du führst jeden zusammen, bevor der nächste kommt.
-  - Du erlaubst mir weitere Branches, dann laufen die Pull Requests aufeinander aufbauend.
-- **P9:** Wie lange bleiben Name und Adresse von Fans ohne Werbe-Einwilligung nach dem Ende gespeichert? Sie ist eine Einstellung je Aktion. Ist die Verlosung an, muss in Schritt 4 vor Ablauf dieser Frist ausgelost werden.
-- **P10:** Welche Werte gelten für die Ratenbegrenzung? Vorschlag: höchstens 3 Mails je Adresse und 20 Anmeldungen je IP in einer Stunde, die Prüfwerte werden nach 24 Stunden gelöscht.
+| Nr. | Frage | Entscheidung |
+|---|---|---|
+| P1 | Bestätigen | Der Link öffnet eine Seite, bestätigt wird per Knopf (POST). |
+| P2 | Normalisierung der Adresse | Kleinschreibung, Leerzeichen entfernen, `+zusatz` bei allen Anbietern entfernen, bei Gmail zusätzlich die Punkte. |
+| P3 | Schutzmaßnahmen | Alle vier: verstecktes Feld und Mindestzeit, Ratenbegrenzung, Wegwerf-Adressen markieren, Prüfmerkmale speichern. Kein Captcha-Dienst. |
+| P4 | Oberfläche | Schlichtes, semantisches HTML ohne Gestaltung. |
+| P5 | Zweite Anmeldung bei anderem Verein | Was nur dafür neu angelegt wurde, wird sofort gelöscht. Ein bestehender Kontakt bleibt. |
+| P6 | Nachweis nach dem Löschen | Bleibt ohne Name und Adresse, nur mit Prüfwert, bis zum Ende der Prüffrist. Endgültig klärt das der Anwalt. |
+| P7 | Prüfmerkmale | Domain, Wegwerf-Hinweis, grober IP-Prüfwert und Zeitpunkt, gelöscht zur Prüffrist (mit P3). |
+| P8 | Pull Requests | Je Abschnitt ein eigener Branch und ein Pull Request, aufeinander aufbauend: `claude/schritt2-a-datenbank`, `-b-datenmodell`, `-c-anmeldung`, `-d-geldzaehler`, `-e-loeschen`. |
+| P9 | Löschfrist für Fans ohne Werbe-Einwilligung | Einstellung je Aktion. Testdaten und erste Aktion: 30 Tage nach dem Ende. |
+| P10 | Ratenbegrenzung | Betriebseinstellung: höchstens 3 Mails je Adresse und 20 Anmeldungen je IP in einer Stunde, Prüfwerte nach 24 Stunden gelöscht. |
