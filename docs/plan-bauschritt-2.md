@@ -1,6 +1,6 @@
 # Plan: Bauschritt 2, Durchstich Fan
 
-Stand: 5. Dezember 2026. Freigegeben, Umsetzung läuft (A und B als Pull Request, C fertig zur Prüfung). Fassung 5 mit deinen Entscheidungen, nach vier unabhängigen Prüfungen gegen CLAUDE.md und die Produktdefinition.
+Stand: 5. Dezember 2026. Freigegeben, Umsetzung läuft (A, B und C als Pull Request, D fertig zur Prüfung). Fassung 5 mit deinen Entscheidungen, nach vier unabhängigen Prüfungen gegen CLAUDE.md und die Produktdefinition.
 
 Ziel (Produktdefinition, Abschnitt 8): Die Aktionsseite speichert echt, es gibt eine Bestätigungs-Mail, einen Geldzähler, Abmelden und Löschen. Das belegt Datenbank, Mail und Trennung der Vereine. Kopplung der Einwilligung und Altersabfrage werden schaltbar gebaut.
 
@@ -85,7 +85,8 @@ Der Code kennt keine Standardwerte. Eine Gesamtobergrenze je Aktion [H W6: 15.00
    - Es zählt jede bestätigte Teilnahme unabhängig vom Werbe-Häkchen [H G3].
 4. **Danach:** Seite mit neuem Stand und Teilen-Knopf.
 5. **Geldzähler:** Anzahl aller bestätigten Teilnahmen mit Bestätigung im Zeitraum plus Nachfrist, mal Betrag, höchstens Obergrenze. Immer aus den Datensätzen gerechnet. Streichungen kommen erst mit Schritt 4 und wirken nur in der Abrechnung [H Z2]. Ist die Obergrenze erreicht, bleibt das Formular offen und der Zähler zeigt sichtbar, dass er steht [H G1].
-6. **Nach dem Ende:** Abschlussseite mit dem Ergebnis des Vereins, ohne Formular (F7).
+6. **Nach dem Ende:** Abschlussseite mit dem Ergebnis des Vereins, ohne Formular (F7). Während der Nachfrist steht dabei, dass das Ergebnis vorläufig ist und bis wann Bestätigungen noch zählen.
+   - Umsetzung D: Der Zähler wird bei jedem Aufruf als `fan_vorgang` unter RLS aus `teilnahme` gezählt (`src/lib/aktion/aktionsseite.ts`) und vom Kampagnentyp in Cent umgerechnet (`src/kampagnentypen/`). Eine nicht freigeschaltete Aktion oder eine ohne Zusage des Vereins zeigt nur „noch nicht offen“, ohne Sponsor und Titel. Vor dem Beginn zeigt die Seite Sponsor, Verein und Beginn, aber kein Formular. Die Seite nach dem Bestätigen zeigt den Stand des Vereins, dessen Link geklickt wurde, bei „bestätigt“ und „schon dabei“ gleich, und solange die Aktion läuft einen Teilen-Knopf. Er teilt nur den Link der Aktionsseite.
 7. **Abmelden und Löschen:** Jede Mail enthält Links zum Abmelden und Löschen. Auch sie öffnen nur eine Seite, die Handlung geschieht per Knopf.
    - Abmelden widerruft die Werbe-Einwilligung und stoppt Mails. Der Zähler bleibt [H G4].
    - Löschen entfernt sofort Name und Adresse bei allen Vereinen, bei denen die Adresse geführt wird, dazu abweichende Namen und Schreibweisen der Adresse an Bestätigungslinks und die Domain in den Prüfmerkmalen. Ob das über alle Vereine geht, hängt davon ab, wer verantwortlich ist (R1, extern). Bis dahin wird es so gebaut. Offene Tokens verfallen. Die Teilnahme bleibt als anonyme Zahl [H G4]. Die Einwilligungs-Ereignisse bleiben als Nachweis ohne Name und Adresse, nur mit Prüfwert, bis zum Ende der Prüffrist [H R3, P6].

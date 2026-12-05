@@ -69,6 +69,7 @@ Bekannte Grenzen bis zum Einrichten von Vercel und Brevo:
 - Das Zeitfenster der Ratenbegrenzung ist fest. An der Grenze zweier Fenster sind bis zu doppelt so viele Anfragen möglich.
 - Die Migration von Abschnitt C setzt das Höchstalter der Formularmarke in schon vorhandenen Betriebseinstellungen auf 60 Minuten. Auf Supabase setzt der Inhaber den Wert bewusst.
 - Das Token eines Links steht im Pfad (`/bestaetigen/<token>`). Hosting-Anbieter wie Vercel schreiben Pfade vermutlich in ihre Zugriffsprotokolle. Personendaten sind das nicht, das Token aber im Klartext außerhalb der Mail. Vor echten Daten prüfen, ob es in ein Fragment (`#…`) wandern soll.
+- Eine unbekannte Kennung zeigt auf `/aktion/<kennung>` die Seite „nicht gefunden“, aber mit Status 200: Die Seite wird gestreamt, bevor die Kennung geprüft ist. Suchmaschinen sind für die ganze Anwendung ausgeschlossen (`robots: noindex`).
 - Die IP für Ratenbegrenzung und Prüfmerkmale kommt aus `x-forwarded-for`. Das ist nur hinter Vercel vertrauenswürdig, weil Vercel den Kopf setzt. Lokal kann jeder ihn fälschen.
 
 | Variable | Zweck |

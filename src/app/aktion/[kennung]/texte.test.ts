@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import type { Feld } from "@/lib/anmeldung/anmelden";
+import { ANTWORT_TEXT, FELD_TEXT, standZeilen, zeitpunkt } from "./texte";
+
+const STAND = { teilnahmen: 7, erreichtCent: 2_100, betragJeTeilnahmeCent: 300, obergrenzeCent: 50_000 };
+
+describe("Texte der Aktionsseite", () => {
+  it("nennt Betrag, Obergrenze, Teilnahmen und Betrag je Teilnahme", () => {
+    const z = standZeilen({ ...STAND, obergrenzeErreicht: false }, "TSV Beispielstadt", true);
+    expect(z.betrag).toBe("21,00 € von 500,00 € für TSV Beispielstadt");
+    expect(z.teilnahmen).toBe("7 bestätigte Teilnahmen, je Teilnahme 3,00 €");
+    expect(z.steht).toBeNull();
+  });
+
+  it("sagt sichtbar, dass der Zähler an der Obergrenze steht [H G1]", () => {
+    const z = standZeilen(
+      { teilnahmen: 170, erreichtCent: 50_000, betragJeTeilnahmeCent: 300, obergrenzeCent: 50_000, obergrenzeErreicht: true },
+      "TSV Beispielstadt",
+      true,
+    );
+    expect(z.betrag).toBe("500,00 € von 500,00 € für TSV Beispielstadt");
+    expect(z.steht).toMatch(/Obergrenze ist erreicht/);
+    expect(z.steht).toMatch(/Zähler steht/);
+    expect(z.steht).toMatch(/Mitmachen kannst du trotzdem/);
+  });
+
+  it("lädt nach dem Ende nicht mehr zum Mitmachen ein", () => {
+    const z = standZeilen({ ...STAND, erreichtCent: 50_000, obergrenzeErreicht: true }, "V", false);
+    expect(z.steht).toMatch(/Zähler steht/);
+    expect(z.steht).not.toMatch(/Mitmachen/);
+  });
+
+  it("schreibt eine einzelne Teilnahme in der Einzahl", () => {
+    expect(standZeilen({ ...STAND, teilnahmen: 1, erreichtCent: 300, obergrenzeErreicht: false }, "V", true).teilnahmen).toBe(
+      "1 bestätigte Teilnahme, je Teilnahme 3,00 €",
+    );
+  });
+
+  it("schreibt Zeitpunkte in deutscher Zeit", () => {
+    expect(zeitpunkt(new Date("2026-12-31T22:59:00Z"))).toBe("31.12.2026, 23:59 Uhr");
+    expect(zeitpunkt(new Date("2026-07-01T10:00:00Z"))).toBe("01.07.2026, 12:00 Uhr");
+  });
+
+  it("hat einen Text für jedes Feld und jede Antwort", () => {
+    const felder: Feld[] = ["vorname", "nachname", "email", "werbung", "alter"];
+    for (const f of felder) expect(FELD_TEXT[f]).toBeTruthy();
+    for (const art of ["angenommen", "nicht_offen", "gesperrt", "fehler"] as const) {
+      expect(ANTWORT_TEXT[art]).toBeTruthy();
+    }
+  });
+
+  it("antwortet nach dem Absenden neutral, ohne zu sagen, ob die Adresse bekannt ist", () => {
+    expect(ANTWORT_TEXT.angenommen).not.toMatch(/bereits|schon|bekannt|neu/i);
+  });
+});

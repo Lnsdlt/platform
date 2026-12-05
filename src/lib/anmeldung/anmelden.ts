@@ -15,6 +15,7 @@ import type { Umgebung } from "@/lib/umgebung";
 import { domainVon, normalisiereAdresse } from "./adresse";
 import { istGesperrt } from "./sperre";
 import { istWegwerfDomain } from "./wegwerf";
+import { istKennung } from "./kennung";
 
 export interface Abhaengigkeiten {
   /** Verbindung als Login-Rolle der Anwendung. */
@@ -51,7 +52,6 @@ const NEUTRAL: AnmeldeErgebnis = { art: "angenommen", mail: null };
 const MAX_NAME = 100;
 const MAX_ADRESSE = 254;
 
-const KENNUNG = /^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/;
 // Steuer- und unsichtbare Formatzeichen (etwa Richtungswechsel), Unicode-Kategorien Cc und Cf.
 const STEUERZEICHEN = /[\p{Cc}\p{Cf}]/u;
 
@@ -84,7 +84,7 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
 
   // Form der Kennung wie in der Tabelle aktion_je_verein. Alles andere gibt es nicht.
   // Server Actions lassen sich direkt mit beliebigen Werten aufrufen, nicht nur mit Text.
-  if (typeof e.kennung !== "string" || !KENNUNG.test(e.kennung)) return { art: "nicht_offen" };
+  if (!istKennung(e.kennung)) return { art: "nicht_offen" };
 
   const seite = await imVorgang(d.sql, async (tx) => {
     const [treffer] = await tx`select * from intern.aktionsseite(${e.kennung})`;

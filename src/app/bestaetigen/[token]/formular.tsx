@@ -1,16 +1,40 @@
 "use client";
 
 import { useActionState } from "react";
-import type { BestaetigungsErgebnis } from "@/lib/anmeldung/bestaetigen";
+import { Stand } from "@/app/aktion/[kennung]/stand";
+import { Teilen } from "@/app/aktion/[kennung]/teilen";
+import type { BestaetigungsAntwort } from "../aktionen";
 import { ERGEBNIS_TEXT } from "../texte";
 
 export function BestaetigenFormular({
   aktion,
 }: {
-  aktion: (vorher: BestaetigungsErgebnis | null) => Promise<BestaetigungsErgebnis>;
+  aktion: (vorher: BestaetigungsAntwort | null) => Promise<BestaetigungsAntwort>;
 }) {
-  const [ergebnis, ausfuehren, laeuft] = useActionState(aktion, null);
-  if (ergebnis) return <p role="status">{ERGEBNIS_TEXT[ergebnis]}</p>;
+  const [antwort, ausfuehren, laeuft] = useActionState(aktion, null);
+  if (antwort) {
+    const danach = antwort.danach;
+    return (
+      <>
+        <p role="status">{ERGEBNIS_TEXT[antwort.ergebnis]}</p>
+        {danach && (
+          <>
+            <h2>So steht es jetzt</h2>
+            <Stand stand={danach.stand} verein={danach.kopf.verein} offen={danach.offen} />
+            {danach.offen && (
+              <>
+                <p>Erzähl anderen davon, jede bestätigte Teilnahme zählt.</p>
+                <Teilen kennung={danach.kennung} titel={danach.kopf.titel} />
+              </>
+            )}
+            <p>
+              <a href={`/aktion/${danach.kennung}`}>Zur Aktionsseite</a>
+            </p>
+          </>
+        )}
+      </>
+    );
+  }
   return (
     <form action={ausfuehren}>
       <button type="submit" disabled={laeuft}>
