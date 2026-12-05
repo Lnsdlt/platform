@@ -1,8 +1,9 @@
-import { KonfigurationsFehler } from "@/lib/konfiguration";
+// Ohne Laufzeit-Importe über "@/": Die Skripte unter scripts/ laden diese Datei direkt mit Node.
+import { KonfigurationsFehler } from "../konfiguration.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import type { Umgebung } from "@/lib/umgebung";
+import type { Umgebung } from "../umgebung.ts";
 
 // Mails verlassen die Anwendung nur über diese Schnittstelle. Brevo kommt mit dem Konto.
 // Inhalte und Adressen stehen nie im Protokoll (Regel 2).
@@ -28,7 +29,11 @@ export class SpeicherVersand implements MailVersand {
 
 /** Lokal: schreibt jede Mail als Datei in einen Ordner, der nicht ins Repository kommt. */
 export class DateiVersand implements MailVersand {
-  constructor(private readonly ordner: string) {}
+  // Ohne Parameter-Property: Node versteht sie beim Entfernen der Typen nicht.
+  private readonly ordner: string;
+  constructor(ordner: string) {
+    this.ordner = ordner;
+  }
   async senden(mail: Mail): Promise<void> {
     mkdirSync(this.ordner, { recursive: true });
     const name = `${new Date().toISOString().replaceAll(":", "-")}-${randomBytes(4).toString("hex")}.json`;

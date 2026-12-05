@@ -25,6 +25,7 @@ const ALLE_TABELLEN = [
   "anfrage_zaehler",
   "ansprechperson",
   "betrieb_einstellung",
+  "datenschutzhinweis_verein",
   "einwilligung_ereignis",
   "einwilligungstext",
   "fan",
@@ -297,7 +298,7 @@ describe("Mandantentrennung", () => {
 
   it("verweigert den Zugriff auf Prüfwerte, Ratenbegrenzung, Betriebseinstellung und Vereinszugang ganz", async () => {
     for (const tabelle of ["adress_pruefwert", "anfrage_zaehler", "betrieb_einstellung",
-      "ansprechperson", "verein_link", "verein_sitzung"]) {
+      "ansprechperson", "verein_link", "verein_sitzung", "datenschutzhinweis_verein"]) {
       await expect(alsVerein(a.vereinId, `select * from public.${tabelle}`)).rejects.toThrow(
         /permission denied/,
       );
@@ -381,6 +382,10 @@ describe("Mandantentrennung", () => {
       "geldzaehler",
       "loeschen",
       "rate_zaehlen",
+      "verein_abmelden",
+      "verein_bereich",
+      "verein_link_einloesen",
+      "verein_login_anfordern",
     ]);
   });
 
