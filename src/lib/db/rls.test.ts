@@ -12,7 +12,7 @@ import {
   type VereinMitDaten,
 } from "./testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
-import { imVereinsvorgang, VORGANGSROLLE } from "./vereinsvorgang";
+import { imVereinsvorgang, VORGANGSROLLE, ZUGANGSROLLE } from "./vereinsvorgang";
 
 // Regel 4: Jede Tabelle mit Personen- oder Mandantenbezug hat RLS, mit Test.
 // Hier gilt das für jede Tabelle in public. Kommt eine Tabelle dazu, schlägt der erste
@@ -23,6 +23,7 @@ const ALLE_TABELLEN = [
   "aktion_geld_je_teilnahme",
   "aktion_je_verein",
   "anfrage_zaehler",
+  "ansprechperson",
   "betrieb_einstellung",
   "einwilligung_ereignis",
   "einwilligungstext",
@@ -31,6 +32,8 @@ const ALLE_TABELLEN = [
   "sponsor",
   "teilnahme",
   "verein",
+  "verein_link",
+  "verein_sitzung",
 ];
 
 const API_ROLLEN = ["anon", "authenticated", "service_role"];
@@ -114,7 +117,7 @@ describe("Rechte und Rollen", () => {
     await db.migrationsSql`drop table spaetere_tabelle`;
   });
 
-  it("legt die Login-Rolle der Anwendung ohne eigene Rechte an: kein Superuser, kein BYPASSRLS, nur Mitglied von fan_vorgang", async () => {
+  it("legt die Login-Rolle der Anwendung ohne eigene Rechte an: kein Superuser, kein BYPASSRLS, nur Mitglied von fan_vorgang und verein_zugang", async () => {
     const [rolle] = await db.sql`
       select rolcanlogin, rolsuper, rolbypassrls, rolinherit, rolcreaterole, rolcreatedb
       from pg_roles where rolname = ${APP_ROLLE}`;
@@ -132,8 +135,9 @@ describe("Rechte und Rollen", () => {
       select distinct g.rolname, m.admin_option from pg_auth_members m
       join pg_roles g on g.oid = m.roleid join pg_roles u on u.oid = m.member
       where u.rolname = ${APP_ROLLE}`;
-    expect(mitglied.map((m) => ({ ...m }))).toEqual([
+    expect(mitglied.map((m) => ({ ...m })).sort((x, y) => x.rolname.localeCompare(y.rolname))).toEqual([
       { rolname: VORGANGSROLLE, admin_option: false },
+      { rolname: ZUGANGSROLLE, admin_option: false },
     ]);
   });
 
@@ -187,6 +191,7 @@ describe("Rechte und Rollen", () => {
   });
 
   it("lässt die Anwendung in keine andere Rolle wechseln", async () => {
+    // verein_zugang ist erlaubt und in vereinszugang.test.ts geprüft.
     for (const rolle of ["postgres", "nachbau_postgres", "service_role", "authenticated", "anon"]) {
       await expect(
         db.appSql.begin((tx) => tx.unsafe(`set local role ${rolle}`)),
@@ -290,8 +295,9 @@ describe("Mandantentrennung", () => {
     expect(sponsorenB.map((z) => z.id)).toContain(sponsorNurB);
   });
 
-  it("verweigert den Zugriff auf Prüfwerte, Ratenbegrenzung und Betriebseinstellung ganz", async () => {
-    for (const tabelle of ["adress_pruefwert", "anfrage_zaehler", "betrieb_einstellung"]) {
+  it("verweigert den Zugriff auf Prüfwerte, Ratenbegrenzung, Betriebseinstellung und Vereinszugang ganz", async () => {
+    for (const tabelle of ["adress_pruefwert", "anfrage_zaehler", "betrieb_einstellung",
+      "ansprechperson", "verein_link", "verein_sitzung"]) {
       await expect(alsVerein(a.vereinId, `select * from public.${tabelle}`)).rejects.toThrow(
         /permission denied/,
       );

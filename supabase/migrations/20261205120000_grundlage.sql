@@ -51,7 +51,11 @@ begin
     select 1 from pg_auth_members m
     join pg_roles g on g.oid = m.roleid
     join pg_roles u on u.oid = m.member
-    where (u.rolname = 'hometurf_server' and (g.rolname <> 'fan_vorgang' or m.admin_option))
+    -- verein_zugang kommt mit Bauschritt 3 (Migration vereinszugang). Rollen gelten für den
+    -- ganzen Server, deshalb muss diese Prüfung die spätere Mitgliedschaft schon erlauben,
+    -- sonst scheitert jede frische Testdatenbank. Geändert, bevor auf Supabase etwas lief.
+    where (u.rolname = 'hometurf_server'
+           and (g.rolname not in ('fan_vorgang', 'verein_zugang') or m.admin_option))
        or u.rolname = 'fan_vorgang'
   ) then
     raise exception 'Die Rollen fan_vorgang und hometurf_server haben unzulässige Mitgliedschaften.';

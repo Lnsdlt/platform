@@ -242,14 +242,18 @@ describe("Aktion und Einstellungen", () => {
     await db.sql`
       insert into betrieb_einstellung (raten_mails_je_adresse, raten_anmeldungen_je_ip,
         raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden,
-        formular_hoechstalter_minuten)
-      values (3, 20, 60, 24, 3, 60)`;
+        formular_hoechstalter_minuten, verein_einladung_gueltig_stunden,
+        verein_login_gueltig_minuten, verein_sitzung_tage, raten_verein_login_je_adresse,
+        raten_verein_login_je_ip)
+      values (3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20)`;
     await expect(
       db.sql`
         insert into betrieb_einstellung (id, raten_mails_je_adresse, raten_anmeldungen_je_ip,
           raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden,
-          formular_hoechstalter_minuten)
-        values (false, 3, 20, 60, 24, 3, 60)`,
+          formular_hoechstalter_minuten, verein_einladung_gueltig_stunden,
+          verein_login_gueltig_minuten, verein_sitzung_tage, raten_verein_login_je_adresse,
+          raten_verein_login_je_ip)
+        values (false, 3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20)`,
     ).rejects.toThrow(/check constraint/);
   });
 });
