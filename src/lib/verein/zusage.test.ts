@@ -4,7 +4,9 @@ import {
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
   legeBetriebseinstellungAn,
+  legeFanAn,
   legeSponsorAn,
+  legeTeilnahmeAn,
   legeTexteAn,
   legeVereinAn,
   type Texte,
@@ -86,6 +88,16 @@ describe("Zustand", () => {
     expect(zustand({ ...basis, status: "freigeschaltet", zugesagt: true, jetzt: ende })).toBe("beendet");
     expect(zustand({ ...basis, status: "entwurf", zugesagt: false, jetzt: ende })).toBe("beendet_ohne_zusage");
   });
+
+  it("zeigt eine vorgemerkte Übernahme als wartend, nur im Entwurf", () => {
+    expect(zustand({ ...basis, status: "entwurf", zugesagt: false, vorgemerkt: true })).toBe(
+      "wartet_auf_freischaltung",
+    );
+    expect(zustand({ ...basis, status: "freigeschaltet", zugesagt: false, vorgemerkt: true })).toBe("zusage_offen");
+    expect(zustand({ ...basis, status: "entwurf", zugesagt: false, vorgemerkt: true, jetzt: ende })).toBe(
+      "beendet_ohne_zusage",
+    );
+  });
 });
 
 describe("Zusagetext füllen", () => {
@@ -120,7 +132,12 @@ describe("Aktionen des Vereins", () => {
     expect(a.zusage?.text).toContain("1.500,00 €");
     expect(a.zusage?.text).not.toMatch(/\{(sponsor|betrag|obergrenze|beginn|ende|nachfrist)\}/);
     expect(
-      await zusagen(abh(), { sitzungToken: v.token, aktionJeVereinId: a.aktionJeVereinId, pruefwert: a.zusage!.pruefwert, origin: BASIS }),
+      await zusagen(abh(), {
+        sitzungToken: v.token,
+        aktionJeVereinId: a.aktionJeVereinId,
+        pruefwert: a.zusage!.pruefwert,
+        origin: BASIS,
+      }),
     ).toBe("zugesagt");
     const [nachher] = (await vereinsAktionen(abh(), v.token))!;
     expect(nachher.zustand).toBe("wartet_auf_freischaltung");
@@ -131,12 +148,61 @@ describe("Aktionen des Vereins", () => {
   it("zeigt nach einer Änderung „bitte neu zusagen“", async () => {
     const v = await angemeldeterVerein();
     const [a] = (await vereinsAktionen(abh(), v.token))!;
-    await zusagen(abh(), { sitzungToken: v.token, aktionJeVereinId: a.aktionJeVereinId, pruefwert: a.zusage!.pruefwert, origin: BASIS });
+    await zusagen(abh(), {
+      sitzungToken: v.token,
+      aktionJeVereinId: a.aktionJeVereinId,
+      pruefwert: a.zusage!.pruefwert,
+      origin: BASIS,
+    });
     await db.sql`update aktion_geld_je_teilnahme set betrag_cent = 300 where aktion_id = ${v.aktion}`;
     const [nachher] = (await vereinsAktionen(abh(), v.token))!;
     expect(nachher.zustand).toBe("zusage_offen");
     expect(nachher.bitteNeuZusagen).toBe(true);
     expect(nachher.zusage?.text).toContain("3,00 €");
+  });
+
+  it("zeigt den Stand in Zahlen erst nach Zusage und Freischaltung", async () => {
+    const v = await angemeldeterVerein();
+    const [a] = (await vereinsAktionen(abh(), v.token))!;
+    expect(a.stand).toBeNull();
+    await zusagen(abh(), {
+      sitzungToken: v.token,
+      aktionJeVereinId: a.aktionJeVereinId,
+      pruefwert: a.zusage!.pruefwert,
+      origin: BASIS,
+    });
+    expect((await vereinsAktionen(abh(), v.token))![0].stand).toBeNull();
+    await db.sql`select intern.aktion_freischalten(${v.aktion})`;
+    // Bestätigt vor Beginn zählt nicht (Regel 10), die Aktion beginnt erst in sieben Tagen.
+    await legeTeilnahmeAn(db.sql, v.av, await legeFanAn(db.sql, v.verein), true);
+    const [nachher] = (await vereinsAktionen(abh(), v.token))!;
+    expect(nachher.zustand).toBe("vor_beginn");
+    expect(nachher.stand).toEqual({
+      teilnahmen: 0,
+      erreichtCent: 0,
+      betragJeTeilnahmeCent: 250,
+      obergrenzeCent: 150_000,
+      obergrenzeErreicht: false,
+    });
+  });
+
+  it("zeigt eine vorgemerkte Übernahme ohne Zusageformular", async () => {
+    const v = await angemeldeterVerein();
+    const [a] = (await vereinsAktionen(abh(), v.token))!;
+    await zusagen(abh(), {
+      sitzungToken: v.token,
+      aktionJeVereinId: a.aktionJeVereinId,
+      pruefwert: a.zusage!.pruefwert,
+      origin: BASIS,
+    });
+    await db.sql`select intern.aktion_freischalten(${v.aktion})`;
+    const zweite = await legeAktionAn(db.sql, { sponsorId: v.sponsor, texte, freischalten: false });
+    const av2 = await legeAktionJeVereinAn(db.sql, zweite, v.verein, false);
+    const b = (await vereinsAktionen(abh(), v.token))!.find((x) => x.aktionJeVereinId === av2)!;
+    expect(b.vorgemerkt).toBe(true);
+    expect(b.zustand).toBe("wartet_auf_freischaltung");
+    expect(b.zusage).toBeNull();
+    expect(b.stand).toBeNull();
   });
 
   it("liefert ohne gültige Sitzung und in Produktion nichts", async () => {
@@ -152,7 +218,12 @@ describe("Zusagen über die Anwendung", () => {
   it("ist in Produktion gesperrt und schreibt nichts", async () => {
     const v = await angemeldeterVerein();
     const [a] = (await vereinsAktionen(abh(), v.token))!;
-    const e = { sitzungToken: v.token, aktionJeVereinId: a.aktionJeVereinId, pruefwert: a.zusage!.pruefwert, origin: BASIS };
+    const e = {
+      sitzungToken: v.token,
+      aktionJeVereinId: a.aktionJeVereinId,
+      pruefwert: a.zusage!.pruefwert,
+      origin: BASIS,
+    };
     expect(await zusagen(abh("produktion"), e)).toBe("gesperrt");
     const [{ n }] = await db.sql`select count(*)::int as n from zusage where aktion_je_verein_id = ${v.av}`;
     expect(n).toBe(0);
@@ -163,7 +234,12 @@ describe("Zusagen über die Anwendung", () => {
     const [a] = (await vereinsAktionen(abh(), v.token))!;
     for (const origin of [null, "https://boese.invalid", "http://localhost:3001"]) {
       expect(
-        await zusagen(abh(), { sitzungToken: v.token, aktionJeVereinId: a.aktionJeVereinId, pruefwert: a.zusage!.pruefwert, origin }),
+        await zusagen(abh(), {
+          sitzungToken: v.token,
+          aktionJeVereinId: a.aktionJeVereinId,
+          pruefwert: a.zusage!.pruefwert,
+          origin,
+        }),
       ).toBe("abgelehnt");
     }
     const [{ n }] = await db.sql`select count(*)::int as n from zusage where aktion_je_verein_id = ${v.av}`;
@@ -173,7 +249,12 @@ describe("Zusagen über die Anwendung", () => {
   it("weist Eingaben in falscher Form ab, ohne die Datenbank zu fragen", async () => {
     const v = await angemeldeterVerein();
     const [a] = (await vereinsAktionen(abh(), v.token))!;
-    const gut = { sitzungToken: v.token, aktionJeVereinId: a.aktionJeVereinId, pruefwert: a.zusage!.pruefwert, origin: BASIS };
+    const gut = {
+      sitzungToken: v.token,
+      aktionJeVereinId: a.aktionJeVereinId,
+      pruefwert: a.zusage!.pruefwert,
+      origin: BASIS,
+    };
     expect(await zusagen(abh(), { ...gut, sitzungToken: undefined })).toBe("ungueltig");
     expect(await zusagen(abh(), { ...gut, aktionJeVereinId: "keine-uuid" })).toBe("ungueltig");
     expect(await zusagen(abh(), { ...gut, aktionJeVereinId: null })).toBe("ungueltig");
@@ -187,7 +268,12 @@ describe("Zusagen über die Anwendung", () => {
     const b = await angemeldeterVerein();
     const [fremd] = (await vereinsAktionen(abh(), a.token))!;
     expect(
-      await zusagen(abh(), { sitzungToken: b.token, aktionJeVereinId: fremd.aktionJeVereinId, pruefwert: fremd.zusage!.pruefwert, origin: BASIS }),
+      await zusagen(abh(), {
+        sitzungToken: b.token,
+        aktionJeVereinId: fremd.aktionJeVereinId,
+        pruefwert: fremd.zusage!.pruefwert,
+        origin: BASIS,
+      }),
     ).toBe("ungueltig");
   });
 });

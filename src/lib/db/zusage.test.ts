@@ -186,7 +186,7 @@ describe("Zusagetext", () => {
   it("setzt mit einer neuen Version die Zusagen nicht freigeschalteter Aktionen zurück, freigeschaltete nicht", async () => {
     const entwurf = await zugesagterFall();
     const frei = await zugesagterFall();
-    await db.sql`update aktion set status = 'freigeschaltet' where id = ${frei.aktion}`;
+    await db.sql`select intern.aktion_freischalten(${frei.aktion})`;
     const [{ v }] = await db.sql`select max(version) as v from zusagetext where kampagnentyp = 'geld_je_teilnahme'`;
     await db.sql`
       insert into zusagetext (kampagnentyp, version, text)
@@ -512,7 +512,7 @@ describe("Rücksetzen vor der Freischaltung", () => {
       select 'geld_je_teilnahme', max(version) + 1, ${"ENTWURF, nicht rechtsgeprüft. Wieder " + ++nummer}
       from zusagetext where kampagnentyp = 'geld_je_teilnahme'`;
     expect(await zugesagtAm(g.av)).toBeNull();
-    await db.sql`update aktion set status = 'freigeschaltet' where id = ${g.aktion}`;
+    await db.sql`select intern.aktion_freischalten(${g.aktion})`;
     await expect(wiederSetzen(g)).rejects.toThrow(/passenden Zusage/);
     // Neu zusagen geht in beiden Fällen.
     expect(await zusagen(f.sitzung, f.av, await pruefwertFuer(f))).toBe("zugesagt");
@@ -575,7 +575,7 @@ describe("Rücksetzen vor der Freischaltung", () => {
   it("sperrt den Sponsornamen, solange eine freigeschaltete Aktion an ihm hängt", async () => {
     const a = await zugesagterFall();
     const b = await zugesagterFall({ sponsor: a.sponsor });
-    await db.sql`update aktion set status = 'freigeschaltet' where id = ${b.aktion}`;
+    await db.sql`select intern.aktion_freischalten(${b.aktion})`;
     await expect(db.sql`update sponsor set name = name || ' neu' where id = ${a.sponsor}`).rejects.toThrow(
       /Name des Sponsors ist gesperrt/,
     );
@@ -585,7 +585,7 @@ describe("Rücksetzen vor der Freischaltung", () => {
 
   it("lässt die Werte nach der Freischaltung gesperrt, die Zusage bleibt", async () => {
     const f = await zugesagterFall();
-    await db.sql`update aktion set status = 'freigeschaltet' where id = ${f.aktion}`;
+    await db.sql`select intern.aktion_freischalten(${f.aktion})`;
     await expect(db.sql`update aktion set ende = ende + interval '1 hour' where id = ${f.aktion}`).rejects.toThrow();
     await expect(
       db.sql`update aktion_geld_je_teilnahme set betrag_cent = betrag_cent + 1 where aktion_id = ${f.aktion}`,

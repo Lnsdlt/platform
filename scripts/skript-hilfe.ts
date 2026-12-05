@@ -17,6 +17,11 @@ export function fehlerMeldung(fehler: unknown): string {
   const code = typeof fehler === "object" && fehler !== null && "code" in fehler ? String(fehler.code) : null;
   if (code === "23505") return "Diese Adresse ist schon bei einer aktiven Ansprechperson eingetragen (P6).";
   if (code === "P0002") return "Die Ansprechperson ist nicht aktiv.";
+  // Eigene Codes von intern.aktion_freischalten.
+  if (code === "HTF01") return "Eine Aktion mit dieser Kennung gibt es nicht.";
+  if (code === "HTF02") return "Die Aktion ist schon freigeschaltet.";
+  if (code === "HTF03") return "Ohne Betrag und Obergrenze lässt sich die Aktion nicht freischalten.";
+  if (code === "HTF04") return "Der Sponsor der Aktion hat sich gerade geändert. Bitte neu versuchen.";
   if (code !== null) return `Fehler: ${code}`;
   return fehler instanceof Error ? fehler.message : "Fehler: unbekannt";
 }

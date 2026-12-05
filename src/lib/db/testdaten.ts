@@ -91,7 +91,8 @@ export async function legeAktionAn(sql: Sql, e: AktionsEinstellungen): Promise<s
     insert into aktion_geld_je_teilnahme (aktion_id, betrag_cent, obergrenze_cent)
     values (${id}, ${e.betragCent ?? 300}, ${e.obergrenzeCent ?? 50_000})`;
   if (e.freischalten ?? true) {
-    await sql`update aktion set status = 'freigeschaltet' where id = ${id}`;
+    // Nur über die Freischalt-Funktion (Plan 3, B2). Sie übernimmt auch gültige Zusagen.
+    await sql`select intern.aktion_freischalten(${id})`;
   }
   return id;
 }

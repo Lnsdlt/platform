@@ -1,4 +1,5 @@
-// Ohne Laufzeit-Importe über "@/": Das Einladungsskript lädt diese Datei direkt mit Node.
+// Ohne Laufzeit-Importe über "@/": Die Skripte laden diese Datei direkt mit Node.
+import { euro } from "../geld.ts";
 import { einzeilig, pruefeBasisUrl } from "./bestaetigungsmail.ts";
 import type { Mail } from "./versand.ts";
 
@@ -54,4 +55,60 @@ export function baueEinladungsmail(d: EinladungsDaten): Mail {
     d.datenschutzhinweis.text,
   ].join("\n");
   return { an: d.an, absenderName: ABSENDER, betreff: `Einladung für ${verein} zu Hometurf`, text };
+}
+
+const DATUM = new Intl.DateTimeFormat("de-DE", {
+  timeZone: "Europe/Berlin",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+function zeitpunkt(d: Date): string {
+  return `${DATUM.format(d)} Uhr`;
+}
+
+export interface UebernahmeDaten {
+  an: string;
+  verein: string;
+  aktion: string;
+  sponsor: string;
+  /** Aktion, aus deren Zusage übernommen wurde. */
+  quelleAktion: string;
+  betragCent: number;
+  obergrenzeCent: number;
+  beginn: Date;
+  ende: Date;
+  nachfristStunden: number;
+  basisUrl: string;
+}
+
+/**
+ * Mail bei einer übernommenen Zusage (Plan 3, Abschnitt 3, P5): die endgültigen Werte und der
+ * Hinweis, dass ein Rückzug per Mail an Hometurf geht (P1). Ohne KI erstellt (Regel 3).
+ */
+export function baueUebernahmeMail(d: UebernahmeDaten): Mail {
+  const verein = einzeilig(d.verein);
+  const aktion = einzeilig(d.aktion);
+  const text = [
+    "ENTWURF, nicht rechtsgeprüft.",
+    "",
+    "Hallo,",
+    "",
+    `Hometurf hat die Aktion „${aktion}“ von ${einzeilig(d.sponsor)} freigeschaltet.`,
+    `Die Zusage von ${verein} zur Aktion „${einzeilig(d.quelleAktion)}“ gilt auch für diese Aktion,`,
+    "mit diesen endgültigen Werten:",
+    "",
+    `- ${euro(d.betragCent)} je bestätigter Teilnahme, insgesamt höchstens ${euro(d.obergrenzeCent)}`,
+    `- Es zählen Anmeldungen vom ${zeitpunkt(d.beginn)} bis zum ${zeitpunkt(d.ende)},`,
+    `  die spätestens ${d.nachfristStunden} Stunden nach dem Ende bestätigt sind.`,
+    "",
+    "Wenn euer Verein bei dieser Aktion nicht mitmachen möchte, schreib eine Mail an Hometurf.",
+    "Wir tragen den Rückzug dann ein.",
+    "",
+    `Den Stand siehst du im Bereich deines Vereins: ${pruefeBasisUrl(d.basisUrl)}/verein/anmelden`,
+  ].join("\n");
+  return { an: d.an, absenderName: ABSENDER, betreff: `${verein} macht bei „${aktion}“ mit`, text };
 }

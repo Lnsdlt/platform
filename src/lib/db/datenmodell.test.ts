@@ -139,8 +139,12 @@ describe("Aktion und Einstellungen", () => {
         'kuer', false, false, false, ${texte.datenschutz}, ${texte.werbung}
       ) returning id`;
     await expect(
-      db.sql`update aktion set status = 'freigeschaltet' where id = ${id}`,
+      db.sql`select intern.aktion_freischalten(${id})`,
     ).rejects.toThrow(/Betrag und Obergrenze/);
+    // Auch der direkte Weg scheitert, schon am Freischaltweg.
+    await expect(db.sql`update aktion set status = 'freigeschaltet' where id = ${id}`).rejects.toThrow(
+      /nur über intern.aktion_freischalten/,
+    );
   });
 
   it("ändert Betrag und Obergrenze nicht, während die Aktion gerade freigeschaltet wird", async () => {
@@ -149,7 +153,7 @@ describe("Aktion und Einstellungen", () => {
     const aendern = await db.sql.reserve();
     try {
       await freischalten`begin`;
-      await freischalten`update aktion set status = 'freigeschaltet' where id = ${id}`;
+      await freischalten`select intern.aktion_freischalten(${id})`;
       // Die Änderung muss auf die Freischaltung warten, statt den alten Stand zu sehen.
       await aendern`begin`;
       await aendern`set local lock_timeout = '300ms'`;
@@ -179,7 +183,7 @@ describe("Aktion und Einstellungen", () => {
         await freischalten`select 1`; // Schnappschuss festlegen
         await entfernen`begin`;
         await entfernen`delete from aktion_geld_je_teilnahme where aktion_id = ${id}`;
-        const versuch = freischalten`update aktion set status = 'freigeschaltet' where id = ${id}`;
+        const versuch = freischalten`select intern.aktion_freischalten(${id})`;
         const erwartung = expect(versuch).rejects.toThrow(
           /Betrag und Obergrenze|could not serialize/,
         );
