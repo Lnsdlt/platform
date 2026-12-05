@@ -4,7 +4,7 @@ import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { imVorgang } from "@/lib/db/vereinsvorgang";
 import { baueAuskunftsmail, type AuskunftDaten } from "@/lib/mail/auskunftsmail";
 import type { Mail } from "@/lib/mail/versand";
-import { pruefeFormularMarke, ratenIp, ratenPruefwert } from "@/lib/sicherheit/pruefwerte";
+import { neuesToken, pruefeFormularMarke, ratenIp, ratenPruefwert, tokenPruefwert } from "@/lib/sicherheit/pruefwerte";
 import type { Schluessel } from "@/lib/sicherheit/schluessel";
 import type { Umgebung } from "@/lib/umgebung";
 
@@ -21,6 +21,7 @@ export interface AuskunftsAbhaengigkeiten {
   sql: Sql;
   schluessel: Schluessel;
   umgebung: Umgebung;
+  basisUrl: string;
 }
 
 export interface AuskunftsEingabe {
@@ -67,9 +68,20 @@ export async function auskunft(d: AuskunftsAbhaengigkeiten, e: AuskunftsEingabe)
     const wert = ratenPruefwert(d.schluessel, "adresse", normalisiert);
     const [{ ok }] = await tx`select intern.rate_zaehlen('adresse', ${wert}) as ok`;
     if (!ok) return null;
-    const [{ daten: gefunden }] = await tx`select intern.auskunft(${adresse}) as daten`;
-    return gefunden as AuskunftDaten | null;
+    // Neue Links zum Abmelden (je Verein) und Löschen für die Mail (Plan 4.7). Im Klartext
+    // stehen sie nur in der Mail.
+    const [{ anzahl }] = await tx`select intern.auskunft_anzahl(${adresse}) as anzahl`;
+    const abmelden = Array.from({ length: anzahl as number }, () => neuesToken());
+    const loeschen = neuesToken();
+    const [{ daten: gefunden }] = await tx`
+      select intern.auskunft(
+        ${adresse},
+        ${abmelden.map((t) => tokenPruefwert(d.schluessel, t))}::text[],
+        ${tokenPruefwert(d.schluessel, loeschen)}
+      ) as daten`;
+    if (!gefunden) return null;
+    return { daten: gefunden as AuskunftDaten, links: { abmelden, loeschen } };
   });
   if (!daten) return NEUTRAL;
-  return { art: "angenommen", mail: baueAuskunftsmail(adresse, daten) };
+  return { art: "angenommen", mail: baueAuskunftsmail(adresse, daten.daten, d.basisUrl, daten.links) };
 }

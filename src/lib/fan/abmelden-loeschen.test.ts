@@ -79,6 +79,28 @@ describe("Abmelden", () => {
     expect(aktiv).toBe(true);
   });
 
+  it("gilt auch, wenn der Fan vor dem Bestätigen abmeldet", async () => {
+    const s = await seite();
+    const adresse = `vorher-${naechste()}@beispiel.invalid`;
+    const links = await melde(db, s, { email: adresse, werbung: true }, false);
+    expect(await abmelden(abh(db), links.abmelden)).toBe("abgemeldet");
+    expect((await bestaetige(abh(db), links.bestaetigen)).ergebnis).toBe("bestaetigt");
+    const aktiv = async () =>
+      (
+        await db.sql`
+          select intern.werbung_aktiv(f.id) as aktiv from fan f
+          where f.verein_id = ${s.verein} and f.email_normalisiert = ${adresse}`
+      )[0].aktiv;
+    expect(await aktiv()).toBe(false);
+    // Die Teilnahme zählt trotzdem.
+    expect(await stand(s)).toBe(1);
+    // Ein weiterer Klick schreibt nichts Neues.
+    const vorher = (await ereignisse(s.verein)).length;
+    expect(await abmelden(abh(db), links.abmelden)).toBe("abgemeldet");
+    expect(await ereignisse(s.verein)).toHaveLength(vorher);
+    expect(await aktiv()).toBe(false);
+  });
+
   it("antwortet ohne Werbe-Einwilligung gleich und schreibt nichts", async () => {
     const s = await seite();
     const links = await melde(db, s, { werbung: false });

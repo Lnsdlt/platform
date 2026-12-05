@@ -4,8 +4,8 @@ import { legeBetriebseinstellungAn, legeSponsorAn, legeTexteAn, type Texte } fro
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
 import { formularMarke } from "@/lib/sicherheit/pruefwerte";
 import { auskunft, AUSKUNFT_KENNUNG, type AuskunftsEingabe } from "./auskunft";
-import { loeschen } from "./links";
-import { abh, eingabe, melde, naechste, S, seite as seiteMit } from "./testhilfe";
+import { abmelden, loeschen } from "./links";
+import { abh, eingabe, melde, naechste, S, seite as seiteMit, tokenAus } from "./testhilfe";
 
 // Auskunft an die betroffene Person (Plan 4.8, P11) gegen eine echte Testdatenbank.
 
@@ -62,6 +62,25 @@ describe("Auskunft", () => {
     // Keine Prüfwerte, Tokens oder Kennungen der Datenbank in der Mail.
     expect(r.mail.text).not.toMatch(/[0-9a-f]{64}/);
     expect(r.mail.text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+  });
+
+  it("enthält Links zum Abmelden je Verein und zum Löschen, die funktionieren (Plan 4.7)", async () => {
+    const a = await seite();
+    const b = await seite();
+    const adresse = `links-${naechste()}@beispiel.invalid`;
+    await melde(db, a, { email: adresse, werbung: true });
+    await melde(db, b, { email: adresse, werbung: true });
+    const r = await auskunft(abh(db), anfrage(adresse));
+    if (r.art !== "angenommen" || !r.mail) throw new Error("Mail fehlt");
+    const abmeldelinks = [...r.mail.text.matchAll(/\/abmelden\/([A-Za-z0-9_-]+)/g)].map((m) => m[1]);
+    expect(abmeldelinks).toHaveLength(2);
+    for (const t of abmeldelinks) expect(await abmelden(abh(db), t)).toBe("abgemeldet");
+    const widerrufen = await db.sql`
+      select distinct verein_id from einwilligung_ereignis
+      where art = 'widerrufen' and verein_id in ${db.sql([a.verein, b.verein])}`;
+    expect(widerrufen).toHaveLength(2);
+    expect(await loeschen(abh(db), tokenAus(r.mail.text, "loeschen"))).toBe("geloescht");
+    expect(await db.sql`select 1 from fan where email_normalisiert = ${adresse}`).toHaveLength(0);
   });
 
   it("nennt keine Daten anderer Fans, auch nicht beim selben Verein", async () => {

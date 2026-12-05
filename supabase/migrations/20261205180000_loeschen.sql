@@ -92,22 +92,29 @@ begin
 end
 $$;
 
--- Ob die Werbe-Einwilligung eines Fans gilt: Das letzte Ereignis "bestaetigt" oder
--- "widerrufen" zu einem Werbetext ist eine Bestätigung. Bei gleichem Zeitpunkt gilt der
--- Widerruf. Nur für die Funktionen dieser Migration, nicht für die Anwendung.
+-- Ob die Werbe-Einwilligung eines Fans gilt: Es gibt eine Bestätigung einer Werbe-Einwilligung,
+-- nach der kein Widerruf kam (bei gleichem Zeitpunkt gilt der Widerruf). Ein Widerruf zu einem
+-- noch unbestätigten Link (Abmelden vor dem Bestätigen) hebt auch dessen spätere Bestätigung
+-- auf. Nur für die Funktionen dieser Migration, nicht für die Anwendung.
 create or replace function intern.werbung_aktiv(p_fan uuid)
 returns boolean
 language sql stable
 set search_path = ''
 as $$
-  select coalesce((
-    select e.art = 'bestaetigt'
-    from public.einwilligung_ereignis e
-    join public.einwilligungstext t on t.id = e.einwilligungstext_id
-    where e.fan_id = p_fan and t.art = 'werbung' and e.art in ('bestaetigt', 'widerrufen')
-    order by e.zeitpunkt desc, (e.art = 'widerrufen') desc
-    limit 1
-  ), false)
+  select exists (
+    select 1
+    from public.einwilligung_ereignis b
+    join public.einwilligungstext t on t.id = b.einwilligungstext_id
+    where b.fan_id = p_fan and t.art = 'werbung' and b.art = 'bestaetigt'
+      and not exists (
+        select 1
+        from public.einwilligung_ereignis w
+        join public.einwilligungstext tw on tw.id = w.einwilligungstext_id
+        where w.fan_id = p_fan and tw.art = 'werbung' and w.art = 'widerrufen'
+          and (w.zeitpunkt >= b.zeitpunkt
+               or (w.link_token_id is not null and w.link_token_id = b.link_token_id))
+      )
+  )
 $$;
 
 -- Verein eines Abmelde- oder Löschlinks, sonst leer. Wie intern.bestaetigungslink_verein.
@@ -121,8 +128,9 @@ as $$
 $$;
 
 -- Abmelden für den Verein des laufenden Vorgangs (Plan 4.7): widerruft jede bestätigte
--- Werbe-Einwilligung des Fans. Die Teilnahme und damit der Zähler bleiben. Ohne geltende
--- Einwilligung entsteht nichts Neues, die Antwort ist dieselbe. Der Link bleibt gültig.
+-- Werbe-Einwilligung des Fans, auch eine erteilte, noch nicht bestätigte. Die Teilnahme und
+-- damit der Zähler bleiben. Ohne Einwilligung entsteht nichts Neues, die Antwort ist dieselbe.
+-- Der Link bleibt gültig.
 -- Ergebnis: 'abgemeldet' oder 'ungueltig'.
 create or replace function intern.abmelden(p_link text)
 returns text
@@ -143,11 +151,28 @@ begin
   if not found then
     return 'ungueltig';
   end if;
+  -- Der Widerruf liegt immer nach jedem schon gespeicherten Ereignis des Fans, auch wenn
+  -- diese Transaktion begann, bevor eine andere Bestätigung festgeschrieben wurde.
+  select greatest(clock_timestamp(), max(e.zeitpunkt) + interval '1 microsecond') into v_zeit
+    from public.einwilligung_ereignis e where e.fan_id = v_fan;
+  -- Noch unbestätigte Werbe-Einwilligungen offener Links: Ein späterer Klick auf den
+  -- Bestätigungslink lässt sie nicht mehr gelten (intern.werbung_aktiv).
+  insert into public.einwilligung_ereignis (
+    verein_id, fan_id, teilnahme_id, einwilligungstext_id, art, adress_pruefwert, zeitpunkt,
+    link_token_id
+  )
+  select e.verein_id, e.fan_id, e.teilnahme_id, e.einwilligungstext_id, 'widerrufen',
+         e.adress_pruefwert, v_zeit, e.link_token_id
+  from public.einwilligung_ereignis e
+  join public.einwilligungstext t on t.id = e.einwilligungstext_id
+  join public.link_token l on l.id = e.link_token_id
+  where e.fan_id = v_fan and t.art = 'werbung' and e.art = 'erteilt' and l.verbraucht_am is null
+    and not exists (
+      select 1 from public.einwilligung_ereignis x
+      where x.link_token_id = e.link_token_id and x.einwilligungstext_id = e.einwilligungstext_id
+        and x.art = 'widerrufen'
+    );
   if intern.werbung_aktiv(v_fan) then
-    -- Der Widerruf liegt immer nach jedem schon gespeicherten Ereignis des Fans, auch wenn
-    -- diese Transaktion begann, bevor eine andere Bestätigung festgeschrieben wurde.
-    select greatest(clock_timestamp(), max(e.zeitpunkt) + interval '1 microsecond') into v_zeit
-      from public.einwilligung_ereignis e where e.fan_id = v_fan;
     insert into public.einwilligung_ereignis (
       verein_id, fan_id, teilnahme_id, einwilligungstext_id, art, adress_pruefwert, zeitpunkt
     )
@@ -183,8 +208,8 @@ end
 $$;
 
 -- Löschen über den Link aus einer Mail (Plan 4.7): entfernt die Adresse bei allen Vereinen,
--- über die normalisierte Adresse. Gesperrt wird in der Reihenfolge der Fans (id), damit zwei
--- gleichzeitige Löschungen nicht aufeinander warten. Ergebnis: 'geloescht' oder 'ungueltig'.
+-- über die normalisierte Adresse. Gesperrt wird in der Reihenfolge der Fans (id), damit sich zwei
+-- gleichzeitige Löschungen nicht verklemmen. Ergebnis: 'geloescht' oder 'ungueltig'.
 create or replace function intern.loeschen(p_link text)
 returns text
 language plpgsql volatile security definer
@@ -214,14 +239,37 @@ $$;
 -- genau dieser Schreibweise noch unbestätigt an einem Bestätigungslink hängen. Was eine andere
 -- Schreibweise eingegeben hat, gehört nicht dazu (Grenze aus P2). Ohne Treffer: null.
 -- Ohne Prüfwerte, Tokens und Kennungen der Datenbank.
-create or replace function intern.auskunft(p_email text)
+-- Jede Mail enthält Links zum Abmelden und Löschen (Plan 4.7): Die Anwendung gibt dafür die
+-- Prüfwerte neuer Links mit, einen zum Abmelden je Fan (Anzahl aus intern.auskunft_anzahl) und
+-- einen zum Löschen. 'nr' im Ergebnis nennt den Abmeldelink des Fans, 'loeschen' ob es einen
+-- Löschlink gibt. Gesperrt werden die Fans aufsteigend nach id wie beim Löschen.
+create or replace function intern.auskunft(p_email text, p_abmelden text[], p_loeschen text)
 returns jsonb
-language sql stable security definer
+language plpgsql volatile security definer
 set search_path = ''
 as $$
+declare
+  v_fans uuid[];
+  v_links integer := coalesce(array_length(p_abmelden, 1), 0);
+begin
+  select array_agg(x.id order by x.id) into v_fans from (
+    select f.id from public.fan f where lower(f.email) = lower(p_email) order by f.id for update
+  ) x;
+  if v_fans is not null then
+    insert into public.link_token (pruefwert, zweck, verein_id, fan_id)
+      select p_abmelden[n], 'abmelden', f.verein_id, f.id
+      from unnest(v_fans) with ordinality as u (id, n)
+      join public.fan f on f.id = u.id
+      where n <= v_links;
+    if p_loeschen is not null then
+      insert into public.link_token (pruefwert, zweck, verein_id, fan_id)
+        select p_loeschen, 'loeschen', f.verein_id, f.id from public.fan f where f.id = v_fans[1];
+    end if;
+  end if;
+  return (
   with
   fans as (
-    select f.* from public.fan f where lower(f.email) = lower(p_email)
+    select f.* from public.fan f where f.id = any (coalesce(v_fans, '{}'))
   ),
   -- Nur offene Links. Name nur, wenn er an diesem Link steht. Sonst stimmte er mit dem
   -- gespeicherten Namen des Fans überein, und der gehört zu einer anderen Schreibweise.
@@ -236,6 +284,7 @@ as $$
     select
       coalesce((
         select jsonb_agg(jsonb_build_object(
+          'nr', case when array_position(v_fans, f.id) <= v_links then array_position(v_fans, f.id) end,
           'verein', v.name,
           'vorname', f.vorname,
           'nachname', f.nachname,
@@ -284,7 +333,7 @@ as $$
               and l.vorname_neu is not null
               and (l.email_neu is null or lower(l.email_neu) = lower(p_email))
           ), '[]'::jsonb)
-        ) order by v.name, f.erstellt_am)
+        ) order by f.id)
         from fans f join public.verein v on v.id = f.verein_id
       ), '[]'::jsonb) as fans,
       coalesce((
@@ -317,9 +366,23 @@ as $$
   )
   select case
     when jsonb_array_length(r.fans) = 0 and jsonb_array_length(r.anmeldungen) = 0 then null
-    else jsonb_build_object('fans', r.fans, 'anmeldungen', r.anmeldungen)
+    else jsonb_build_object(
+      'fans', r.fans, 'anmeldungen', r.anmeldungen,
+      'loeschen', v_fans is not null and p_loeschen is not null
+    )
   end
   from ergebnis r
+  );
+end
+$$;
+
+-- Anzahl der Fans mit genau dieser Adresse, für die Zahl der Abmeldelinks der Auskunft.
+create or replace function intern.auskunft_anzahl(p_email text)
+returns integer
+language sql stable security definer
+set search_path = ''
+as $$
+  select count(*)::integer from public.fan f where lower(f.email) = lower(p_email)
 $$;
 
 -- Ob für eine Teilnahme des Fans Ende plus Löschfrist [P9] oder Ende plus Nachfrist noch
@@ -477,7 +540,8 @@ revoke all on function intern.abmelden(text) from public, anon, authenticated, s
 revoke all on function intern.fan_in_frist(uuid) from public, anon, authenticated, service_role;
 revoke all on function intern.fan_entfernen(uuid) from public, anon, authenticated, service_role;
 revoke all on function intern.loeschen(text) from public, anon, authenticated, service_role;
-revoke all on function intern.auskunft(text) from public, anon, authenticated, service_role;
+revoke all on function intern.auskunft(text, text[], text) from public, anon, authenticated, service_role;
+revoke all on function intern.auskunft_anzahl(text) from public, anon, authenticated, service_role;
 revoke all on function intern.fristen(text) from public, anon, authenticated, service_role;
 
 grant execute on function intern.anmelden(uuid, text, text, text, text, boolean, boolean, text, boolean, text, text, text, text, text)
@@ -486,5 +550,6 @@ grant execute on function intern.bestaetigen(text, text) to fan_vorgang;
 grant execute on function intern.fan_link_verein(text, text) to fan_vorgang;
 grant execute on function intern.abmelden(text) to fan_vorgang;
 grant execute on function intern.loeschen(text) to fan_vorgang;
-grant execute on function intern.auskunft(text) to fan_vorgang;
+grant execute on function intern.auskunft(text, text[], text) to fan_vorgang;
+grant execute on function intern.auskunft_anzahl(text) to fan_vorgang;
 grant execute on function intern.fristen(text) to fan_vorgang;

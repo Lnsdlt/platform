@@ -1,4 +1,4 @@
-import { einzeilig } from "./bestaetigungsmail";
+import { einzeilig, pruefeBasisUrl } from "./bestaetigungsmail";
 import type { Mail } from "./versand";
 
 // Auskunftsmail an die betroffene Person (Plan 4.8, P11). Ohne KI erstellt (Regel 3). Der Text
@@ -14,7 +14,11 @@ export interface AuskunftEinwilligung {
 }
 
 export interface AuskunftDaten {
+  /** Ob für diese Auskunft ein Löschlink angelegt wurde. */
+  loeschen: boolean;
   fans: {
+    /** Nummer des Abmeldelinks dieses Fans (ab 1), null ohne Link. */
+    nr: number | null;
     verein: string;
     vorname: string;
     nachname: string;
@@ -72,7 +76,14 @@ function janein(wert: boolean | null): string {
   return wert === null ? "nicht gespeichert" : wert ? "ja" : "nein";
 }
 
-export function baueAuskunftsmail(an: string, d: AuskunftDaten): Mail {
+export interface AuskunftLinks {
+  /** Tokens der Abmeldelinks in der Reihenfolge von nr. */
+  abmelden: string[];
+  loeschen: string;
+}
+
+export function baueAuskunftsmail(an: string, d: AuskunftDaten, basisUrl: string, links: AuskunftLinks): Mail {
+  const basis = pruefeBasisUrl(basisUrl);
   const zeilen = [
     "ENTWURF, nicht rechtsgeprüft.",
     "",
@@ -100,6 +111,8 @@ export function baueAuskunftsmail(an: string, d: AuskunftDaten): Mail {
     if (f.einwilligungen.length > 0) {
       zeilen.push("- Einwilligungen:", ...f.einwilligungen.map(einwilligung));
     }
+    const abmelden = f.nr ? links.abmelden[f.nr - 1] : undefined;
+    if (abmelden) zeilen.push(`- Keine Mails mehr von ${einzeilig(f.verein)}: ${basis}/abmelden/${abmelden}`);
     for (const n of f.offene_namen) {
       zeilen.push(
         `- Noch nicht bestätigter Name aus einer erneuten Anmeldung bei "${einzeilig(n.aktion)}": ` +
@@ -122,7 +135,7 @@ export function baueAuskunftsmail(an: string, d: AuskunftDaten): Mail {
     "",
     "Die Daten dienen der Teilnahme an der Aktion für deinen Verein. Sponsoren und Vereine",
     "bekommen keine Namen und Adressen, nur Zahlen.",
-    "Löschen kannst du alles mit dem Link \"Deine Daten löschen\" aus deiner Bestätigungsmail.",
+    ...(d.loeschen ? [`Deine Daten bei allen Vereinen löschen: ${basis}/loeschen/${links.loeschen}`] : []),
     "",
     "Wenn du diese Auskunft nicht angefordert hast, musst du nichts tun.",
   );

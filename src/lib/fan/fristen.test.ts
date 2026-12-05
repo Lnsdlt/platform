@@ -14,7 +14,8 @@ import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank
 import { adressPruefwert, tokenPruefwert } from "@/lib/sicherheit/pruefwerte";
 import { fristenAbarbeiten } from "./fristen";
 import { loeschen } from "./links";
-import { abh, melde, naechste, S, seite as seiteMit } from "./testhilfe";
+import { anmelden } from "@/lib/anmeldung/anmelden";
+import { abh, eingabe, melde, naechste, S, seite as seiteMit } from "./testhilfe";
 
 // Fristen (Plan 4.9). Jede Frist hat einen Test. Fristen gelten über alle Vereine, deshalb
 // prüfen die Tests einzelne Zeilen und nicht die Summen im Bericht.
@@ -145,6 +146,20 @@ describe("Frist für unbestätigte Anmeldungen", () => {
     expect(
       await db.sql`select 1 from link_token l join fan f on f.id = l.fan_id where f.email_normalisiert = ${alt}`,
     ).toHaveLength(0);
+  });
+
+  it("beginnt die Frist mit einer erneuten Anmeldung neu", async () => {
+    const s = await seiteMit(db, basis);
+    const adresse = `erneut-${naechste()}@beispiel.invalid`;
+    await melde(db, s, { email: adresse }, false);
+    await db.sql`
+      update teilnahme t set angemeldet_am = now() - interval '8 days'
+      from fan f where f.id = t.fan_id and f.email_normalisiert = ${adresse}`;
+    await anmelden(abh(db), eingabe(s.kennung, { email: adresse }));
+    await fristenAbarbeiten(abh(db));
+    expect(
+      await db.sql`select 1 from teilnahme t join fan f on f.id = t.fan_id where f.email_normalisiert = ${adresse}`,
+    ).toHaveLength(1);
   });
 
   it("löscht sie auch nach Ende plus Nachfrist, wenn die eigene Frist noch liefe", async () => {
