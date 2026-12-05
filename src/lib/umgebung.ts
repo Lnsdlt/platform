@@ -14,3 +14,13 @@ export function leseUmgebung(wert: string | undefined): Umgebung {
     `APP_UMGEBUNG hat den unbekannten Wert "${wert}". Erlaubt: ${UMGEBUNGEN.join(", ")}.`,
   );
 }
+
+/**
+ * Umgebung, in der die Anwendung wirklich läuft. Auf Vercel-Produktion gilt immer
+ * "produktion", auch wenn APP_UMGEBUNG fehlt oder etwas anderes sagt. So bleibt die Sperre
+ * für Produktion nie durch eine vergessene Variable offen.
+ */
+export function wirksameUmgebung(env: Record<string, string | undefined>): Umgebung {
+  if (env.VERCEL_ENV === "production") return "produktion";
+  return leseUmgebung(env.APP_UMGEBUNG);
+}

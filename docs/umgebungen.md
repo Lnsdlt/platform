@@ -34,8 +34,9 @@ $$;
 ### Rollen der Anwendung
 
 - `hometurf_server`: Login-Rolle der Anwendung. Kein Superuser, kein BYPASSRLS, kein eigenes Recht an Tabellen, nur Mitglied von `fan_vorgang` ohne Vererbung. Die Migration legt sie ohne Passwort an. Lokal setzen `npm run db:vorbereiten` und die Tests den unkritischen Beispielwert `hometurf_server_lokal`. Auf Supabase setzt der Inhaber das Passwort selbst im SQL-Editor (`alter role hometurf_server password '…'`) und hinterlegt die Verbindung nur in Vercel (Regel 1).
-- `fan_vorgang`: Jeder Vorgang wechselt mit `set local role fan_vorgang` in diese Rolle und setzt `app.verein_id` für die Transaktion (`src/lib/db/vereinsvorgang.ts`). Die RLS-Regeln lassen nur Zeilen dieses Vereins durch. Was über Vereine hinweg prüfen muss (etwa die doppelte Teilnahme, Regel 15), läuft später über eigens geprüfte Funktionen mit `security definer`. Angelegt werden darf nur eine neue, unbestätigte Anmeldung: Spalten wie `bestaetigt_am`, `angemeldet_am`, `zeitpunkt` oder `verbraucht_am` sind für `fan_vorgang` gesperrt.
+- `fan_vorgang`: Jeder Vorgang wechselt mit `set local role fan_vorgang` in diese Rolle und setzt `app.verein_id` für die Transaktion (`src/lib/db/vereinsvorgang.ts`). Die RLS-Regeln lassen nur Zeilen dieses Vereins durch. `fan_vorgang` darf nur lesen. Geschrieben wird ausschließlich über die Funktionen im Schema `intern` mit `security definer` (seit Abschnitt C). Weil ihre Eigentümerin BYPASSRLS hat, schützt beim Schreiben nicht RLS, sondern der ausdrückliche Filter nach Verein in jeder Funktion. Tests prüfen ihn für jede Funktion.
 - Grenze der Sperren: Einwilligungstexte, freigeschaltete Aktionen und Geldeinstellungen sperren Trigger. Die Eigentümerin der Tabellen (die Migrationsrolle, auf Supabase `postgres`) könnte Trigger abschalten. Gegen sie schützt nur die Prüfung jeder Migration im Pull Request, nicht die Datenbank.
+- Grenze der Funktionen: `intern.anmelden` vertraut darauf, dass die normalisierte Adresse zur eingegebenen passt, und `intern.bestaetigen` übernimmt den Prüfwert der Adresse, den die Anwendung berechnet. Beides prüft die Datenbank nicht, weil sie den Schlüssel nicht kennt. Wer Code in die Anwendung einschleust, könnte damit Mails eines unbestätigten Fans umleiten oder Regel 15 umgehen. Über das Formular geht das nicht.
 - Grenze der Trennung: Innerhalb einer Transaktion könnte eingeschleustes SQL `app.verein_id` selbst umsetzen. RLS schützt also vor vergessenen Filtern und Programmfehlern, nicht vor eingeschleustem SQL. Dagegen helfen nur Abfragen mit Parametern (wie überall in `postgres`-Tagged-Templates) und keine Eingaben in `unsafe`.
 
 | Pfad | Inhalt |
@@ -46,6 +47,38 @@ $$;
 | `scripts/db-vorbereiten.ts` | legt die Datenbank `hometurf` an, wendet Nachbau und Migrationen an und setzt lokal das Passwort von `hometurf_server` |
 
 Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie danach. Was ein abgebrochener Lauf liegen lässt, räumt ein späterer Lauf nach einer Stunde auf. `TEST_DATABASE_URL` aus `.env.local` gilt für Tests und Skripte. Tests und Skripte verbinden nur mit `localhost` oder `127.0.0.1` und brechen bei `APP_UMGEBUNG=produktion` ab (Regel 8, `src/lib/db/ziel.ts`). Die Adresse wird streng zerlegt, der Datenbanktreiber bekommt nur die geprüften Einzelangaben.
+
+## Anwendung lokal
+
+- Werte aus `.env.example` nach `.env.local` übernehmen. Die Schlüssel dort sind unkritische Beispielwerte nur für lokal.
+- `npm run db:vorbereiten`, danach `npm run dev`.
+- Mails landen mit `MAIL_VERSAND=datei` als Dateien im Ordner `.mails/`, der nicht ins Repository kommt.
+- Die Anwendung schreibt nur über die Funktionen `intern.anmelden`, `intern.bestaetigen` und `intern.rate_zaehlen` (SECURITY DEFINER). Sie setzen voraus, dass die Eigentümerin der Migrationen BYPASSRLS hat (lokal `nachbau_postgres`, auf Supabase `postgres`). Die Migration bricht ab, wenn das nicht so ist. Beim Einrichten von Supabase trotzdem prüfen: `select rolbypassrls from pg_roles where rolname = 'postgres'`.
+- In Produktion nimmt die Anwendung bis zur Abnahme keine Anmeldung und keine Bestätigung an (`src/lib/anmeldung/sperre.ts`). Aufheben kann das nur der Inhaber mit einer Änderung im Code. Auf Vercel gilt `VERCEL_ENV=production` immer als Produktion, auch wenn `APP_UMGEBUNG` fehlt.
+
+- Unerwartete Fehler in Seiten, Server Actions (auch fehlende Einstellungen) und beim Mailversand nach der Antwort werden abgefangen. Im Entwicklungsmodus schreibt Next.js die Argumente von Server Actions nicht ins Terminal (`logging.serverFunctions: false`).
+  Ins Log kommt nur der SQLSTATE (`src/lib/server/fehler.ts`), nie Meldung oder Detail, denn darin können Name und Adresse stehen (Regel 2). Ausnahme sind Fehler in der Einstellung (`KonfigurationsFehler`): Ihre Meldung nennt nur den Namen der Variable und kommt ganz ins Log.
+- Außerhalb von `lokal` weist die Anwendung die Beispielschlüssel aus `.env.example` ab.
+
+Bekannte Grenzen bis zum Einrichten von Vercel und Brevo:
+
+- Die Bestätigungsmail wird nach der Antwort mit `after()` verschickt. Auf Vercel ist das nicht dauerhaft verlässlich: Bricht die Funktion ab, geht die Mail verloren, und der Fan muss sich neu anmelden. Mit Brevo kommt eine Warteschlange oder ein erneuter Versuch.
+- `MAIL_VERSAND=datei` schreibt in das Dateisystem und funktioniert auf Vercel nicht. Für die Testumgebung braucht es Brevo oder `speicher`.
+- Die neutralen Antworten der Anmeldung lesen in jedem Fall dieselben Daten. Ein kleiner Zeitunterschied bleibt, weil nur eine neue Anmeldung schreibt (lokal etwa 1 ms). Die Ratenbegrenzung von 3 Anfragen je Adresse und Zeitfenster macht das Ausforschen über das Netz praktisch unmöglich.
+- Wer eine fremde Adresse dreimal im Zeitfenster absendet, sperrt für sie bis zum Ende des Fensters jede weitere Mail. Der Fan bekommt dann eine neutrale Antwort, aber keine Mail. Das folgt aus P10 und lässt sich ohne Captcha kaum vermeiden.
+- Das Zeitfenster der Ratenbegrenzung ist fest. An der Grenze zweier Fenster sind bis zu doppelt so viele Anfragen möglich.
+- Die Migration von Abschnitt C setzt das Höchstalter der Formularmarke in schon vorhandenen Betriebseinstellungen auf 60 Minuten. Auf Supabase setzt der Inhaber den Wert bewusst.
+- Das Token eines Links steht im Pfad (`/bestaetigen/<token>`). Hosting-Anbieter wie Vercel schreiben Pfade vermutlich in ihre Zugriffsprotokolle. Personendaten sind das nicht, das Token aber im Klartext außerhalb der Mail. Vor echten Daten prüfen, ob es in ein Fragment (`#…`) wandern soll.
+- Die IP für Ratenbegrenzung und Prüfmerkmale kommt aus `x-forwarded-for`. Das ist nur hinter Vercel vertrauenswürdig, weil Vercel den Kopf setzt. Lokal kann jeder ihn fälschen.
+
+| Variable | Zweck |
+|---|---|
+| `DATABASE_URL` | Verbindung als `hometurf_server` |
+| `PRUEFWERT_SCHLUESSEL` | Prüfwert der Adresse je Aktion. Wechsel erst nach dem Ende aller laufenden Aktionen |
+| `TOKEN_SCHLUESSEL` | Prüfwerte der Links aus Mails und Marke des Formulars. Ein Wechsel macht offene Links ungültig |
+| `RATEN_SCHLUESSEL` | Ratenbegrenzung und Prüfmerkmale |
+| `MAIL_VERSAND` | `datei` oder `speicher`, später `brevo` |
+| `APP_BASIS_URL` | Herkunft für Links in Mails, ohne Pfad |
 
 ## Stand
 

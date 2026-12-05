@@ -241,13 +241,15 @@ describe("Aktion und Einstellungen", () => {
   it("hat genau eine Zeile Betriebseinstellung", async () => {
     await db.sql`
       insert into betrieb_einstellung (raten_mails_je_adresse, raten_anmeldungen_je_ip,
-        raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden)
-      values (3, 20, 60, 24, 3)`;
+        raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden,
+        formular_hoechstalter_minuten)
+      values (3, 20, 60, 24, 3, 60)`;
     await expect(
       db.sql`
         insert into betrieb_einstellung (id, raten_mails_je_adresse, raten_anmeldungen_je_ip,
-          raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden)
-        values (false, 3, 20, 60, 24, 3)`,
+          raten_fenster_minuten, raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden,
+          formular_hoechstalter_minuten)
+        values (false, 3, 20, 60, 24, 3, 60)`,
     ).rejects.toThrow(/check constraint/);
   });
 });
@@ -327,6 +329,51 @@ describe("Zusammenhalt der Vereine", () => {
       db.sql`insert into adress_pruefwert (aktion_id, pruefwert, teilnahme_id)
              values (${andereAktion}, ${testPruefwert()}, ${t})`,
     ).rejects.toThrow(/foreign key/);
+  });
+});
+
+describe("Prüfungen an Links und Nachweisen (gelten auch für die Funktionen)", () => {
+  let verein: string;
+  let fan: string;
+  let teilnahme: string;
+  const inStunden = (h: number) => new Date(Date.now() + h * 3600 * 1000);
+
+  beforeAll(async () => {
+    // Ende in 24 Stunden, Nachfrist 48 Stunden, Frist für unbestätigte 7 Tage.
+    const aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, ende: inStunden(24) });
+    verein = await legeVereinAn(db.sql);
+    const av = await legeAktionJeVereinAn(db.sql, aktion, verein);
+    fan = await legeFanAn(db.sql, verein);
+    teilnahme = await legeTeilnahmeAn(db.sql, av, fan);
+  });
+
+  const link = (ablauf: Date, fanId = fan) =>
+    db.sql`insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
+           values (${testPruefwert()}, 'bestaetigen', ${verein}, ${teilnahme}, ${fanId}, ${ablauf})`;
+
+  it("begrenzt den Ablauf eines Bestätigungslinks auf das Frühere aus Frist und Ende plus Nachfrist", async () => {
+    await expect(link(new Date(Date.UTC(9999, 11, 31)))).rejects.toThrow(/Ablauf/);
+    await expect(link(inStunden(8 * 24))).rejects.toThrow(/Ablauf/);
+    // Ende plus Nachfrist (72 Stunden) liegt hier vor der Frist (7 Tage).
+    await expect(link(inStunden(96))).rejects.toThrow(/Ablauf/);
+    await expect(link(inStunden(70))).resolves.toBeDefined();
+  });
+
+  it("verlangt bei Links und Nachweisen den Fan der Teilnahme", async () => {
+    const andererFan = await legeFanAn(db.sql, verein);
+    await expect(link(inStunden(1), andererFan)).rejects.toThrow(/Fan gehört nicht zur Teilnahme/);
+    await expect(
+      db.sql`insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art)
+             values (${verein}, ${andererFan}, ${teilnahme}, ${texte.datenschutz}, 'erteilt')`,
+    ).rejects.toThrow(/Fan gehört nicht zur Teilnahme/);
+  });
+
+  it("nimmt in Nachweisen nur Einwilligungstexte der Aktion", async () => {
+    const fremderText = (await legeTexteAn(db.sql)).werbung;
+    await expect(
+      db.sql`insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art)
+             values (${verein}, ${fan}, ${teilnahme}, ${fremderText}, 'erteilt')`,
+    ).rejects.toThrow(/Einwilligungstext gehört nicht zur Aktion/);
   });
 });
 

@@ -28,3 +28,16 @@ export async function imVereinsvorgang<T>(
   });
   return ergebnis as T;
 }
+
+/**
+ * Führt Arbeit in der Rolle fan_vorgang aus, ohne Verein. Nur für die Funktionen, die erst
+ * den Verein ermitteln (Aktionsseite, Link aus einer Mail) oder für den ganzen Betrieb
+ * gelten (Ratenbegrenzung). Was Daten eines Vereins betrifft, läuft in imVereinsvorgang.
+ */
+export async function imVorgang<T>(sql: Sql, arbeit: (tx: TransactionSql) => Promise<T>): Promise<T> {
+  const ergebnis = await sql.begin(async (tx) => {
+    await tx.unsafe(`set local role ${VORGANGSROLLE}`);
+    return arbeit(tx);
+  });
+  return ergebnis as T;
+}
