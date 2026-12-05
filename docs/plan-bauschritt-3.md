@@ -318,7 +318,7 @@ Bilder:
   - abgelaufene Links und Sitzungen,
   - alte Wappen (H6),
   - Name und Mail ersetzter Ansprechpersonen (P4).
-- **Wachsende Auskunft:** A3 baut Auskunft, Ersetzen und Löschen für Ansprechperson, Links und Sitzungen. B, C und D erweitern sie um ihre Tabellen, jeweils mit Tests zuerst (Abschnitt 10).
+- **Wachsende Auskunft:** A3 baut Auskunft, Ersetzen und Löschen für Ansprechperson, Links und Sitzungen. B1, C und D erweitern sie um ihre Tabellen, jeweils mit Tests zuerst (Abschnitt 10).
 - **Datenschutzhinweis:** Einladungsmail und Bereich `/verein` zeigen einen Datenschutzhinweis für die Ansprechperson. Er liegt versioniert und unveränderlich in einer eigenen Tabelle `datenschutzhinweis_verein` (RLS, Revoke, Test), ist als ENTWURF gekennzeichnet und wird mit Schritt 5 vom Anwalt freigegeben. Gebaut in A2.
 - **Tests zuerst:**
   - Name und Mail sind nach dem Löschen sofort weg und nach der Frist ebenfalls.
