@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Feld } from "@/lib/anmeldung/anmelden";
-import { absaetze, abschluss, ANTWORT_TEXT, datenschutzSatz, FELD_TEXT, standZeilen, verlosungSatz, vorlaeufig, zeitpunkt } from "./texte";
+import { absaetze, abschluss, ANTWORT_TEXT, datenschutzSatz, einleitung, teilenSatz, FELD_TEXT, standZeilen, verlosungSatz, vorlaeufig, zeitpunkt } from "./texte";
 
 const STAND = { teilnahmen: 7, erreichtCent: 2_100, betragJeTeilnahmeCent: 300, obergrenzeCent: 50_000 };
 
@@ -96,5 +96,24 @@ describe("Datenschutz und Abschluss", () => {
     expect(abschluss({ titel: "T", sponsor: "Beispiel Stadtwerke", verein: "TSV Beispielstadt" })).toBe(
       "Die Aktion ist beendet. Danke an Beispiel Stadtwerke und an alle, die für TSV Beispielstadt mitgemacht haben!",
     );
+  });
+});
+
+describe("Texte bei erreichter Obergrenze [H G1]", () => {
+  const kopf = { titel: "T", sponsor: "Beispiel Stadtwerke", verein: "TSV Beispielstadt" };
+  const offen = { ...STAND, obergrenzeErreicht: false };
+  const voll = { ...STAND, erreichtCent: 50_000, obergrenzeErreicht: true };
+
+  it("nennt in der Einleitung die Obergrenze", () => {
+    expect(einleitung(kopf, offen)).toBe(
+      "Beispiel Stadtwerke gibt TSV Beispielstadt 3,00 € für jede bestätigte Teilnahme, bis zu 500,00 €.",
+    );
+  });
+
+  it("verspricht bei erreichter Obergrenze kein Geld mehr je Teilnahme", () => {
+    expect(einleitung(kopf, voll)).not.toMatch(/für jede bestätigte Teilnahme/);
+    expect(einleitung(kopf, voll)).toMatch(/500,00 €/);
+    expect(teilenSatz(voll)).not.toMatch(/zählt/);
+    expect(teilenSatz(offen)).toMatch(/jede bestätigte Teilnahme zählt/);
   });
 });

@@ -222,6 +222,12 @@ describe("anmelden", () => {
     expect(gut.art === "angenommen" && gut.mail !== null).toBe(true);
   });
 
+  it("meldet fehlende Werbe-Einwilligung und Altersbestätigung in einer Antwort", async () => {
+    const s = await seite({ werbeEinwilligung: "pflicht", mindestalter: 16 });
+    const r = await anmelden(abh(), eingabe(s.kennung, { werbung: false, alter: false }));
+    expect(r).toEqual({ art: "eingabe_fehler", felder: ["werbung", "alter"] });
+  });
+
   it("weist Steuerzeichen in Namen ab, statt an der Datenbank zu scheitern", async () => {
     const s = await seite();
     expect(await anmelden(abh(), eingabe(s.kennung, { vorname: "Er\u0000ika", nachname: "Bei\nspiel" }))).toEqual({
