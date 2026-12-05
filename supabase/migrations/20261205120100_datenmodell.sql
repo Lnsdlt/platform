@@ -172,8 +172,9 @@ create table public.link_token (
   verbraucht_am timestamptz,
   erstellt_am timestamptz not null default now(),
   check (teilnahme_id is not null or fan_id is not null),
-  -- Ein Bestätigungslink läuft ab und hängt am Fan, damit er beim Löschen des Fans verfällt.
-  check (zweck <> 'bestaetigen' or (fan_id is not null and ablauf is not null)),
+  -- Ein Bestätigungslink gehört zu einer Teilnahme, läuft ab und hängt am Fan, damit er
+  -- beim Löschen des Fans verfällt. Die Obergrenze des Ablaufs prüft intern.pruefe_link_token.
+  check (zweck <> 'bestaetigen' or (fan_id is not null and teilnahme_id is not null and ablauf is not null)),
   foreign key (teilnahme_id, verein_id) references public.teilnahme (id, verein_id) on delete cascade,
   foreign key (fan_id, verein_id) references public.fan (id, verein_id) on delete cascade
 );
@@ -287,10 +288,14 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if new.status = 'freigeschaltet' and new.kampagnentyp = 'geld_je_teilnahme'
-     and not exists (select 1 from public.aktion_geld_je_teilnahme g where g.aktion_id = new.id) then
-    raise exception 'Ohne Betrag und Obergrenze lässt sich die Aktion nicht freischalten.'
-      using errcode = 'check_violation';
+  if new.status = 'freigeschaltet' and new.kampagnentyp = 'geld_je_teilnahme' then
+    -- Mit Sperre lesen: Wird die Zeile gleichzeitig entfernt, wartet die Freischaltung und
+    -- findet sie danach nicht mehr (READ COMMITTED) oder bricht ab (REPEATABLE READ).
+    perform 1 from public.aktion_geld_je_teilnahme g where g.aktion_id = new.id for share;
+    if not found then
+      raise exception 'Ohne Betrag und Obergrenze lässt sich die Aktion nicht freischalten.'
+        using errcode = 'check_violation';
+    end if;
   end if;
   return new;
 end
@@ -300,6 +305,83 @@ create trigger aktion_freischaltung_pruefen
   before insert or update on public.aktion
   for each row execute function intern.pruefe_freischaltung();
 
+-- Bestätigungslinks: Fan passend zur Teilnahme, Ablauf höchstens bis zum Früheren aus
+-- Frist für unbestätigte Anmeldungen und Ende plus Nachfrist (Plan 4.3).
+-- Läuft mit den Rechten des Aufrufers, sieht also nur, was RLS ihm zeigt.
+create or replace function intern.pruefe_link_token() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  t_fan uuid;
+  frist timestamptz;
+begin
+  if new.teilnahme_id is null then
+    return new;
+  end if;
+  select t.fan_id,
+         least(t.angemeldet_am + make_interval(days => a.frist_unbestaetigt_tage),
+               a.ende + make_interval(hours => a.nachfrist_stunden))
+    into t_fan, frist
+    from public.teilnahme t join public.aktion a on a.id = t.aktion_id
+    where t.id = new.teilnahme_id;
+  if not found then
+    -- Unsichtbar oder nicht vorhanden: Das weisen Fremdschlüssel und RLS ab.
+    return new;
+  end if;
+  if new.fan_id is not null and t_fan is distinct from new.fan_id then
+    raise exception 'Der Fan gehört nicht zur Teilnahme.' using errcode = 'check_violation';
+  end if;
+  if new.zweck = 'bestaetigen' and new.ablauf > frist then
+    raise exception 'Der Ablauf liegt nach der Frist der Aktion.' using errcode = 'check_violation';
+  end if;
+  return new;
+end
+$$;
+
+create trigger link_token_pruefen
+  before insert or update on public.link_token
+  for each row execute function intern.pruefe_link_token();
+
+-- Einwilligungsnachweise zu einer Teilnahme: Fan passend zur Teilnahme, Text aus den
+-- geltenden Fassungen der Aktion.
+create or replace function intern.pruefe_einwilligung_ereignis() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  t_fan uuid;
+  texte uuid[];
+begin
+  if new.teilnahme_id is null then
+    return new;
+  end if;
+  select t.fan_id, array[a.text_datenschutz_id, a.text_werbung_id, a.text_verlosung_id]
+    into t_fan, texte
+    from public.teilnahme t join public.aktion a on a.id = t.aktion_id
+    where t.id = new.teilnahme_id;
+  if not found then
+    -- Unsichtbar oder nicht vorhanden: Das weisen Fremdschlüssel und RLS ab.
+    return new;
+  end if;
+  if new.fan_id is not null and t_fan is distinct from new.fan_id then
+    raise exception 'Der Fan gehört nicht zur Teilnahme.' using errcode = 'check_violation';
+  end if;
+  -- array_remove: Ohne Verlosung ist ein Eintrag leer, und "= any" ergäbe dann null statt false.
+  if not (new.einwilligungstext_id = any (array_remove(texte, null))) then
+    raise exception 'Der Einwilligungstext gehört nicht zur Aktion der Teilnahme.'
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end
+$$;
+
+create trigger einwilligung_ereignis_pruefen
+  before insert on public.einwilligung_ereignis
+  for each row execute function intern.pruefe_einwilligung_ereignis();
+
+revoke all on function intern.pruefe_link_token() from public, anon, authenticated, service_role;
+revoke all on function intern.pruefe_einwilligung_ereignis() from public, anon, authenticated, service_role;
 revoke all on function intern.sperre_einwilligungstext() from public, anon, authenticated, service_role;
 revoke all on function intern.sperre_freigeschaltete_aktion() from public, anon, authenticated, service_role;
 revoke all on function intern.sperre_geld_je_teilnahme() from public, anon, authenticated, service_role;

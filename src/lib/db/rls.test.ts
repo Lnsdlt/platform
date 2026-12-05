@@ -399,27 +399,29 @@ describe("Mandantentrennung", () => {
     });
 
     it("lässt Einwilligungen nur als erteilt, mit Fan und Teilnahme und ohne eigenen Zeitpunkt anfügen", async () => {
-      const anfuegen = (spalten: string, werte: string, text = texte.datenschutz) =>
+      // Werte kommen über p, damit jede Variante alle Parameter mit Typ kennt.
+      const anfuegen = (spalten: string, werte: string) =>
         imVereinsvorgang(db.appSql, a.vereinId, (tx) =>
           tx.unsafe(
-            `insert into einwilligung_ereignis (verein_id, einwilligungstext_id, art${spalten})
-             values ($1, $2, ${werte})`,
-            [a.vereinId, text, a.fanId, a.teilnahmeId],
+            `with p as (select $1::uuid as verein, $2::uuid as text, $3::uuid as fan, $4::uuid as tn)
+             insert into einwilligung_ereignis (verein_id, einwilligungstext_id, art${spalten})
+             select p.verein, p.text, ${werte} from p`,
+            [a.vereinId, texte.datenschutz, a.fanId, a.teilnahmeId],
           ),
         );
       const mitFan = ", fan_id, teilnahme_id";
-      await expect(anfuegen(mitFan, "'bestaetigt', $3, $4")).rejects.toThrow(/row-level security/);
-      await expect(anfuegen(mitFan, "'widerrufen', $3, $4")).rejects.toThrow(/row-level security/);
-      await expect(anfuegen(mitFan + ", zeitpunkt", "'erteilt', $3, $4, '2020-01-01'")).rejects.toThrow(
-        /permission denied/,
-      );
+      await expect(anfuegen(mitFan, "'bestaetigt', p.fan, p.tn")).rejects.toThrow(/row-level security/);
+      await expect(anfuegen(mitFan, "'widerrufen', p.fan, p.tn")).rejects.toThrow(/row-level security/);
+      await expect(
+        anfuegen(mitFan + ", zeitpunkt", "'erteilt', p.fan, p.tn, '2020-01-01'::timestamptz"),
+      ).rejects.toThrow(/permission denied/);
       // Ohne Fan sähe ein Nachweis aus wie der eines gelöschten Fans [P6].
       await expect(
         anfuegen(", adress_pruefwert", `'erteilt', '${testPruefwert()}'`),
       ).rejects.toThrow(/permission denied/);
-      await expect(anfuegen(", teilnahme_id", "'erteilt', $4")).rejects.toThrow(/row-level security/);
-      await expect(anfuegen(", fan_id", "'erteilt', $3")).rejects.toThrow(/row-level security/);
-      await expect(anfuegen(mitFan, "'erteilt', $3, $4")).resolves.toBeDefined();
+      await expect(anfuegen(", teilnahme_id", "'erteilt', p.tn")).rejects.toThrow(/row-level security/);
+      await expect(anfuegen(", fan_id", "'erteilt', p.fan")).rejects.toThrow(/row-level security/);
+      await expect(anfuegen(mitFan, "'erteilt', p.fan, p.tn")).resolves.toBeDefined();
     });
 
     it("nimmt nur einen Einwilligungstext der Aktion und einen Fan, der zur Teilnahme gehört", async () => {
@@ -438,22 +440,20 @@ describe("Mandantentrennung", () => {
     });
 
     it("lässt Bestätigungslinks nur zur eigenen Teilnahme und höchstens bis zur Frist der Aktion zu", async () => {
-      const link = (ablauf: string, teilnahme: string | null = a.teilnahmeId, fan = a.fanId) =>
+      const link = (ablauf: Date, teilnahme: string | null = a.teilnahmeId, fan = a.fanId) =>
         imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
           insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
-          values (${testPruefwert()}, 'bestaetigen', ${a.vereinId}, ${teilnahme}, ${fan}, ${ablauf}::timestamptz)`);
-      await expect(link("infinity")).rejects.toThrow(/Ablauf/);
+          values (${testPruefwert()}, 'bestaetigen', ${a.vereinId}, ${teilnahme}, ${fan}, ${ablauf})`);
+      const inStunden = (h: number) => new Date(Date.now() + h * 3600 * 1000);
+      await expect(link(new Date(Date.UTC(9999, 11, 31)))).rejects.toThrow(/Ablauf/);
       // Testaktion: Frist für unbestätigte Anmeldungen 7 Tage, Ende in 27 Tagen.
-      const in8Tagen = new Date(Date.now() + 8 * 24 * 3600 * 1000).toISOString();
-      await expect(link(in8Tagen)).rejects.toThrow(/Ablauf/);
-      await expect(link(new Date(Date.now() + 3600 * 1000).toISOString(), null)).rejects.toThrow(
-        /check constraint/,
-      );
+      await expect(link(inStunden(8 * 24))).rejects.toThrow(/Ablauf/);
+      await expect(link(inStunden(1), null)).rejects.toThrow(/check constraint/);
       const andererFan = await legeFanAn(db.sql, a.vereinId);
-      await expect(
-        link(new Date(Date.now() + 3600 * 1000).toISOString(), a.teilnahmeId, andererFan),
-      ).rejects.toThrow(/Fan gehört nicht zur Teilnahme/);
-      await expect(link(new Date(Date.now() + 3600 * 1000).toISOString())).resolves.toBeDefined();
+      await expect(link(inStunden(1), a.teilnahmeId, andererFan)).rejects.toThrow(
+        /Fan gehört nicht zur Teilnahme/,
+      );
+      await expect(link(inStunden(1))).resolves.toBeDefined();
     });
 
     it("lässt Links nur unverbraucht anlegen", async () => {

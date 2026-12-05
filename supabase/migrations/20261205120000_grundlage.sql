@@ -56,6 +56,23 @@ begin
   ) then
     raise exception 'Die Rollen fan_vorgang und hometurf_server haben unzulässige Mitgliedschaften.';
   end if;
+  -- Niemand außer fan_vorgang selbst und Superusern erbt die Rechte der beiden Rollen.
+  -- In die Rollen wechseln dürfen nur hometurf_server (in fan_vorgang) und die anlegende
+  -- Rolle mit ADMIN.
+  if exists (
+    select 1 from pg_roles r
+    cross join unnest(array['fan_vorgang', 'hometurf_server']) as g(ziel)
+    where not r.rolsuper and r.rolname <> g.ziel and pg_has_role(r.oid, g.ziel, 'USAGE')
+  ) or exists (
+    select 1 from pg_auth_members m
+    join pg_roles g on g.oid = m.roleid
+    join pg_roles u on u.oid = m.member
+    where g.rolname in ('fan_vorgang', 'hometurf_server')
+      and not (u.rolname = 'hometurf_server' and g.rolname = 'fan_vorgang')
+      and not m.admin_option
+  ) then
+    raise exception 'Eine andere Rolle erbt Rechte von fan_vorgang oder hometurf_server oder darf in sie wechseln.';
+  end if;
 end
 $$;
 

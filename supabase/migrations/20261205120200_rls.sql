@@ -120,15 +120,22 @@ create policy link_token_anlegen on public.link_token
 -- eine erteilte Einwilligung anfügen, mit dem Zeitpunkt der Datenbank. Bestätigt und
 -- widerrufen kommen über geprüfte Funktionen (Abschnitte C bis E).
 grant select on public.einwilligung_ereignis to fan_vorgang;
+-- adress_pruefwert setzt nur das Löschen (Abschnitt E), sonst sähe ein erfundener
+-- Nachweis aus wie der eines gelöschten Fans [P6].
 grant insert (
-  verein_id, fan_id, teilnahme_id, adress_pruefwert, einwilligungstext_id, art, alter_bestaetigt
+  verein_id, fan_id, teilnahme_id, einwilligungstext_id, art, alter_bestaetigt
 ) on public.einwilligung_ereignis to fan_vorgang;
 create policy einwilligung_ereignis_lesen on public.einwilligung_ereignis
   for select to fan_vorgang
   using (verein_id = intern.verein_id());
 create policy einwilligung_ereignis_anfuegen on public.einwilligung_ereignis
   for insert to fan_vorgang
-  with check (verein_id = intern.verein_id() and art = 'erteilt');
+  with check (
+    verein_id = intern.verein_id()
+    and art = 'erteilt'
+    and fan_id is not null
+    and teilnahme_id is not null
+  );
 
 -- adress_pruefwert, anfrage_zaehler und betrieb_einstellung: keine Rechte und keine Regel
 -- für fan_vorgang. Zugriff nur über SECURITY-DEFINER-Funktionen (Abschnitte C bis E).
