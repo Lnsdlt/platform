@@ -116,6 +116,15 @@ export async function legeAktionJeVereinAn(
  * Ansprechperson des Vereins oder legt eine erfundene an. Gibt die Kennung der Zusage zurück.
  */
 export async function legeZusageAn(sql: Sql, aktionJeVereinId: string): Promise<string> {
+  // Zusage und zugesagt_am müssen in einer Transaktion entstehen (Trigger pruefe_zugesagt_am).
+  // Eine Transaktion von postgres.js hat kein begin, sie wird direkt genutzt.
+  if (typeof (sql as Partial<Sql>).begin === "function") {
+    return (await sql.begin((tx) => zusageInTransaktion(tx as unknown as Sql, aktionJeVereinId))) as string;
+  }
+  return zusageInTransaktion(sql, aktionJeVereinId);
+}
+
+async function zusageInTransaktion(sql: Sql, aktionJeVereinId: string): Promise<string> {
   const [av] = await sql`select verein_id from aktion_je_verein where id = ${aktionJeVereinId}`;
   const [aktiv] = await sql`
     select id from ansprechperson where verein_id = ${av.verein_id} and ersetzt_am is null`;

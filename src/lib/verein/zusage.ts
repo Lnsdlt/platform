@@ -138,7 +138,7 @@ function aufbereiten(r: AktionRoh): AktionDesVereins {
     obergrenzeCent: r.obergrenze_cent,
     zugesagtAm,
     zustand: z,
-    bitteNeuZusagen: zugesagtAm === null && r.fruehere_zusage && z !== "beendet_ohne_zusage",
+    bitteNeuZusagen: r.fruehere_zusage && z === "zusage_offen",
     zusage:
       z === "zusage_offen" && offen
         ? {
