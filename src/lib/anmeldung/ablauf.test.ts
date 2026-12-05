@@ -168,6 +168,46 @@ describe("anmelden", () => {
     expect(proIp[20]).toBe(false);
   });
 
+  it("nennt in der Mail den Namen, den der Klick übernimmt", async () => {
+    const s = await seite();
+    const erste = await anmelden(abh(), eingabe(s.kennung));
+    if (erste.art !== "angenommen" || !erste.mail) throw new Error("Mail fehlt");
+    expect(erste.mail.text).toMatch(/Erika Beispiel/);
+    const fremd = await anmelden(abh(), eingabe(s.kennung, { email: erste.mail.an, vorname: "Fremdname" }));
+    if (fremd.art !== "angenommen" || !fremd.mail) throw new Error("Mail fehlt");
+    expect(fremd.mail.text).toMatch(/Fremdname Beispiel/);
+  });
+
+  it("schickt die Mail für einen bekannten Fan an die gespeicherte Adresse", async () => {
+    const s = await seite();
+    const adresse = `erika.${++nummer}@beispiel.invalid`;
+    await anmelden(abh(), eingabe(s.kennung, { email: adresse }));
+    const zweite = await anmelden(abh(), eingabe(s.kennung, { email: adresse.replace("@", "+zusatz@") }));
+    if (zweite.art !== "angenommen" || !zweite.mail) throw new Error("Mail fehlt");
+    expect(zweite.mail.an).toBe(adresse);
+  });
+
+  it("zählt fehlende Pflichtangaben nicht gegen die Ratenbegrenzung", async () => {
+    const s = await seite({ werbeEinwilligung: "pflicht", mindestalter: 16 });
+    const adresse = `fan-${++nummer}@beispiel.invalid`;
+    for (let i = 0; i < 5; i++) {
+      const r = await anmelden(abh(), eingabe(s.kennung, { email: adresse, werbung: false, alter: true }));
+      expect(r).toEqual({ art: "eingabe_fehler", felder: ["werbung"] });
+    }
+    const alterFehlt = await anmelden(abh(), eingabe(s.kennung, { email: adresse, werbung: true, alter: false }));
+    expect(alterFehlt).toEqual({ art: "eingabe_fehler", felder: ["alter"] });
+    const gut = await anmelden(abh(), eingabe(s.kennung, { email: adresse, werbung: true, alter: true }));
+    expect(gut.art === "angenommen" && gut.mail !== null).toBe(true);
+  });
+
+  it("weist Steuerzeichen in Namen ab, statt an der Datenbank zu scheitern", async () => {
+    const s = await seite();
+    expect(await anmelden(abh(), eingabe(s.kennung, { vorname: "Er\u0000ika", nachname: "Bei\nspiel" }))).toEqual({
+      art: "eingabe_fehler",
+      felder: ["vorname", "nachname"],
+    });
+  });
+
   it("begrenzt auch Anfragen ohne erkennbare IP gemeinsam", async () => {
     const s = await seite();
     const mitMail = [];

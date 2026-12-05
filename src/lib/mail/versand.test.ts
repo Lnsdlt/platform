@@ -57,6 +57,7 @@ describe("Bestätigungsmail", () => {
     basisUrl: "http://localhost:3000",
     links: { bestaetigen: "TOKEN_B", abmelden: "TOKEN_A", loeschen: "TOKEN_L" },
     einwilligungen: { werbung: false, verlosung: false },
+    angemeldetAls: { vorname: "Erika", nachname: "Beispiel" },
   });
 
   it("nennt, was mit dem Klick bestätigt wird, nur die Einwilligungen dieser Anmeldung", () => {
@@ -66,6 +67,7 @@ describe("Bestätigungsmail", () => {
       an: "erika@beispiel.invalid", verein: "V", sponsor: "S", aktion: "A", basisUrl: "http://localhost:3000",
       links: { bestaetigen: "B", abmelden: "A", loeschen: "L" },
       einwilligungen: { werbung: true, verlosung: true },
+      angemeldetAls: { vorname: "Erika", nachname: "Beispiel" },
     });
     expect(mitAllem.text).toMatch(/Werbung/);
     expect(mitAllem.text).toMatch(/Verlosung/);
@@ -76,9 +78,14 @@ describe("Bestätigungsmail", () => {
       an: "erika@beispiel.invalid", verein: "V\r\nBcc: x@beispiel.invalid", sponsor: "S\n", aktion: "A",
       basisUrl: "http://localhost:3000", links: { bestaetigen: "B", abmelden: "A", loeschen: "L" },
       einwilligungen: { werbung: false, verlosung: false },
+      angemeldetAls: { vorname: "Erika\n", nachname: "Beispiel" },
     });
     expect(z.absenderName).not.toMatch(/[\r\n]/);
     expect(z.betreff).not.toMatch(/[\r\n]/);
+  });
+
+  it("nennt den Namen, mit dem angemeldet wurde", () => {
+    expect(m.text).toMatch(/Erika Beispiel/);
   });
 
   it("kommt vom Verein mit Sponsor als Absendername (W2)", () => {
@@ -100,6 +107,7 @@ describe("Bestätigungsmail", () => {
           an: "erika@beispiel.invalid", verein: "V", sponsor: "S", aktion: "A", basisUrl,
           links: { bestaetigen: "B", abmelden: "A", loeschen: "L" },
           einwilligungen: { werbung: false, verlosung: false },
+          angemeldetAls: { vorname: "Erika", nachname: "Beispiel" },
         }),
       ).toThrow(/APP_BASIS_URL/);
     }

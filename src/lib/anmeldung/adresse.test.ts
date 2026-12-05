@@ -23,7 +23,10 @@ describe("normalisiereAdresse [P2]", () => {
 
   it("weist Ungültiges ab", () => {
     for (const roh of ["", "erika", "erika@", "@beispiel.invalid", "erika@beispiel", "er ika@beispiel.invalid",
-      "+@beispiel.invalid", "erika@@beispiel.invalid", `${"a".repeat(250)}@beispiel.invalid`]) {
+      "+@beispiel.invalid", "erika@@beispiel.invalid", `${"a".repeat(250)}@beispiel.invalid`,
+      "er\u0000ika@beispiel.invalid", "erika@beispiel.invalid\u0007", "<erika>@beispiel.invalid",
+      "erika,b@beispiel.invalid", "erika;b@beispiel.invalid", '"erika"@beispiel.invalid',
+      "erika@beispiel.invalid>"]) {
       expect(normalisiereAdresse(roh)).toBeNull();
     }
   });

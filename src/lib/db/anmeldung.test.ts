@@ -101,11 +101,11 @@ async function teilnahmeVon(f: Fassung, email: string) {
 }
 
 describe("Auflösen der Aktionsseite", () => {
-  it("liefert zur Kennung nur Verein und Fassung, für Unbekanntes nichts", async () => {
-    const f = await legeFassungAn();
+  it("liefert zur Kennung nur Verein, Fassung und Pflichtangaben, für Unbekanntes nichts", async () => {
+    const f = await legeFassungAn({ werbeEinwilligung: "pflicht", mindestalter: 16 });
     const treffer = await imVorgang(db.appSql, (tx) => tx`select * from intern.aktionsseite(${f.kennung})`);
     expect(treffer.map((z) => ({ ...z }))).toEqual([
-      { aktion_je_verein_id: f.avId, verein_id: f.vereinId },
+      { aktion_je_verein_id: f.avId, verein_id: f.vereinId, werbung_pflicht: true, altersabfrage: true },
     ]);
     expect(
       await imVorgang(db.appSql, (tx) => tx`select * from intern.aktionsseite('gibt-es-nicht')`),
@@ -243,6 +243,22 @@ describe("Anmelden", () => {
     const [{ v1 }] = await db.sql`
       select vorname_neu as v1 from link_token where pruefwert = ${erste.links.bestaetigen}`;
     expect(v1).toBeNull();
+  });
+
+  it("lässt nach Ablauf der Frist eine erneute Anmeldung wieder zur Bestätigung kommen", async () => {
+    const f = await legeFassungAn();
+    const erste = await anmelden(f);
+    await db.sql`
+      update teilnahme set angemeldet_am = now() - interval '8 days'
+      where aktion_je_verein_id = ${f.avId}`;
+    const zweite = await anmelden(f, { email: erste.email });
+    expect(zweite.ergebnis).toBe("mail");
+    expect(await bestaetigen(f, erste.links.bestaetigen, testPruefwert())).toBe("ungueltig");
+    expect(await bestaetigen(f, zweite.links.bestaetigen, testPruefwert())).toBe("bestaetigt");
+    const [{ n }] = await db.sql`
+      select count(*)::int as n from teilnahme
+      where aktion_je_verein_id = ${f.avId} and bestaetigt_am is not null`;
+    expect(n).toBe(1);
   });
 
   it("antwortet bei erneuter Anmeldung nach der Bestätigung still, ohne neue Links oder Einwilligungen", async () => {
