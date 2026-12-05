@@ -16,6 +16,7 @@ import type { Umgebung } from "@/lib/umgebung";
 import { anmelden, type AnmeldeEingabe, type Abhaengigkeiten } from "./anmelden";
 import { antwortFuerFormular } from "./antwort";
 import { ladeAktionsseite } from "@/lib/aktion/aktionsseite";
+import { standNachBestaetigung } from "@/lib/aktion/nach-bestaetigung";
 import { bestaetige, bestaetigeTeilnahme, istBestaetigungslink } from "./bestaetigen";
 
 // Ablauf der Anmeldung in der Anwendung, gegen eine echte Testdatenbank.
@@ -405,6 +406,37 @@ describe("nach dem Bestätigen (Plan 4.4)", () => {
       ergebnis: "schon_dabei",
       kennung: b.kennung,
     });
+  });
+
+  it("zeigt bei bestätigt und schon dabei Antworten gleicher Form, nur mit Kopf und Zahlen", async () => {
+    const a = await seite();
+    const b = await seite({}, a.aktion);
+    const adresse = `fan-${++nummer}@beispiel.invalid`;
+    const beiA = await anmelden(abh(), eingabe(a.kennung, { email: adresse }));
+    const beiB = await anmelden(abh(), eingabe(b.kennung, { email: adresse }));
+    if (beiA.art !== "angenommen" || !beiA.mail || beiB.art !== "angenommen" || !beiB.mail) {
+      throw new Error("Mail fehlt");
+    }
+    const ersteKennung = (await bestaetige(abh(), tokenAus(beiA.mail.text, "bestaetigen"))).kennung;
+    const zweiteKennung = (await bestaetige(abh(), tokenAus(beiB.mail.text, "bestaetigen"))).kennung;
+    const erste = await standNachBestaetigung(abh(), ersteKennung!);
+    const zweite = await standNachBestaetigung(abh(), zweiteKennung!);
+    if (!erste || !zweite) throw new Error("Stand fehlt");
+    const form = (x: object): unknown =>
+      Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v && typeof v === "object" && !(v instanceof Date) ? form(v) : typeof v]));
+    expect(form(erste)).toEqual(form(zweite));
+    expect(Object.keys(erste).sort()).toEqual(["kennung", "kopf", "offen", "stand", "zaehltNochBis"]);
+    expect(Object.keys(erste.kopf).sort()).toEqual(["sponsor", "titel", "verein"]);
+    expect(erste).toMatchObject({ kennung: a.kennung, offen: true, zaehltNochBis: null, stand: { teilnahmen: 1 } });
+    expect(zweite).toMatchObject({ kennung: b.kennung, offen: true, zaehltNochBis: null, stand: { teilnahmen: 0 } });
+    expect(JSON.stringify([erste, zweite])).not.toContain(adresse);
+  });
+
+  it("nennt in der Nachfrist das Ende der Nachfrist", async () => {
+    const ende = new Date(Date.now() - 3600_000);
+    const s = await seite({ beginn: new Date(ende.getTime() - 10 * 86400_000), ende });
+    const danach = await standNachBestaetigung(abh(), s.kennung);
+    expect(danach).toMatchObject({ offen: false, zaehltNochBis: new Date(ende.getTime() + 48 * 3600_000) });
   });
 
   it("nennt keine Kennung bei einem ungültigen Link", async () => {

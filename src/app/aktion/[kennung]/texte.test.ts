@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Feld } from "@/lib/anmeldung/anmelden";
-import { ANTWORT_TEXT, FELD_TEXT, standZeilen, zeitpunkt } from "./texte";
+import { absaetze, ANTWORT_TEXT, FELD_TEXT, standZeilen, verlosungSatz, vorlaeufig, zeitpunkt } from "./texte";
 
 const STAND = { teilnahmen: 7, erreichtCent: 2_100, betragJeTeilnahmeCent: 300, obergrenzeCent: 50_000 };
 
@@ -36,6 +36,12 @@ describe("Texte der Aktionsseite", () => {
     );
   });
 
+  it("nennt nach dem Bestätigen in der Nachfrist das vorläufige Ergebnis", () => {
+    expect(vorlaeufig(new Date("2026-12-31T22:59:00Z"))).toBe(
+      "Das Ergebnis ist vorläufig. Bestätigungen zählen noch bis 31.12.2026, 23:59 Uhr.",
+    );
+  });
+
   it("schreibt Zeitpunkte in deutscher Zeit", () => {
     expect(zeitpunkt(new Date("2026-12-31T22:59:00Z"))).toBe("31.12.2026, 23:59 Uhr");
     expect(zeitpunkt(new Date("2026-07-01T10:00:00Z"))).toBe("01.07.2026, 12:00 Uhr");
@@ -51,5 +57,31 @@ describe("Texte der Aktionsseite", () => {
 
   it("antwortet nach dem Absenden neutral, ohne zu sagen, ob die Adresse bekannt ist", () => {
     expect(ANTWORT_TEXT.angenommen).not.toMatch(/bereits|schon|bekannt|neu/i);
+  });
+});
+
+describe("Verlosung sichtbar erklärt", () => {
+  it("sagt ohne Kopplung, dass Mitmachen die Teilnahme an der Verlosung ist", () => {
+    const satz = verlosungSatz({ anWerbungGekoppelt: false });
+    expect(satz).toMatch(/Mit „Mitmachen“ nimmst du an der Verlosung teil/);
+    expect(satz).toMatch(/Teilnahmebedingungen/);
+  });
+
+  it("sagt mit Kopplung, dass das Häkchen bei Werbung die Teilnahme auslöst", () => {
+    const satz = verlosungSatz({ anWerbungGekoppelt: true });
+    expect(satz).toMatch(/Häkchen bei der Werbung/);
+    expect(satz).toMatch(/Verlosung/);
+    expect(satz).toMatch(/Teilnahmebedingungen/);
+  });
+});
+
+describe("absaetze", () => {
+  it("teilt einen Einwilligungstext an Leerzeilen, ohne ihn zu verändern", () => {
+    expect(absaetze("Erster Absatz.\nNoch erster.\n\nZweiter.\r\n\r\nDritter.")).toEqual([
+      "Erster Absatz.\nNoch erster.",
+      "Zweiter.",
+      "Dritter.",
+    ]);
+    expect(absaetze("Nur einer.")).toEqual(["Nur einer."]);
   });
 });

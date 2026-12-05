@@ -19,6 +19,7 @@ describe("Kampagnentyp Geld je Teilnahme: Einstellungen", () => {
     ["Obergrenze unter Betrag", { betragCent: 300, obergrenzeCent: 299 }],
     ["Obergrenze fehlt", { betragCent: 300 }],
     ["unsicher groß", { betragCent: 300, obergrenzeCent: 2 ** 53 }],
+    ["größer als die Spalte integer", { betragCent: 300, obergrenzeCent: 2 ** 31 }],
     ["kein Objekt", null],
   ])("weist %s ab", (_name, roh) => {
     expect(() => geldJeTeilnahme.einstellungenPruefen(roh)).toThrow(KonfigurationsFehler);
@@ -73,9 +74,11 @@ describe("Kampagnentyp Geld je Teilnahme: Stand", () => {
   });
 
   it("läuft auch bei riesigen Zahlen nicht über", () => {
-    const e = geldJeTeilnahme.einstellungenPruefen({ betragCent: 2_000_000_000, obergrenzeCent: 2_000_000_000 });
+    const e = geldJeTeilnahme.einstellungenPruefen({ betragCent: 3, obergrenzeCent: 2 ** 31 - 1 });
+    expect(geldJeTeilnahme.stand(e, 715_827_882)).toMatchObject({ erreichtCent: 2_147_483_646, obergrenzeErreicht: false });
+    expect(geldJeTeilnahme.stand(e, 715_827_883)).toMatchObject({ erreichtCent: 2 ** 31 - 1, obergrenzeErreicht: true });
     const s = geldJeTeilnahme.stand(e, Number.MAX_SAFE_INTEGER);
-    expect(s.erreichtCent).toBe(2_000_000_000);
+    expect(s.erreichtCent).toBe(2 ** 31 - 1);
   });
 
   it.each([-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])("weist die Anzahl %s ab", (n) => {

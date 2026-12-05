@@ -12,6 +12,7 @@ import {
   type Texte,
 } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
+import { imVereinsvorgang } from "@/lib/db/vereinsvorgang";
 import { pruefeFormularMarke } from "@/lib/sicherheit/pruefwerte";
 import type { Schluessel } from "@/lib/sicherheit/schluessel";
 import type { Umgebung } from "@/lib/umgebung";
@@ -211,6 +212,47 @@ describe("Geldzähler (Regel 10, Regel 14)", () => {
     for (const wert of [stand.erreichtCent, stand.betragJeTeilnahmeCent, stand.obergrenzeCent, stand.teilnahmen]) {
       expect(Number.isSafeInteger(wert)).toBe(true);
     }
+  });
+});
+
+describe("Geldzähler über intern.geldzaehler (Plan 2)", () => {
+  async function zaehler(alsVerein: string, av: string) {
+    return imVereinsvorgang(db.appSql, alsVerein, async (tx) => {
+      const [{ n }] = await tx`select intern.geldzaehler(${av}) as n`;
+      return n;
+    });
+  }
+
+  it("gibt dem eigenen Verein nur eine Zahl zurück", async () => {
+    const s = await seite();
+    await bestaetigte(s, 2);
+    expect(await zaehler(s.verein, s.av)).toBe(2);
+  });
+
+  it("gibt einem fremden Verein nichts heraus, auch nicht null Teilnahmen", async () => {
+    const a = await seite();
+    const b = await seite({}, true, a.aktion);
+    await bestaetigte(a, 2);
+    expect(await zaehler(b.verein, a.av)).toBeNull();
+  });
+
+  it("gibt ohne gesetzten Verein nichts heraus", async () => {
+    const s = await seite();
+    await bestaetigte(s, 1);
+    const n = await db.appSql.begin(async (tx) => {
+      await tx.unsafe("set local role fan_vorgang");
+      const [{ n }] = await tx`select intern.geldzaehler(${s.av}) as n`;
+      return n;
+    });
+    expect(n).toBeNull();
+  });
+
+  it("ist für andere Rollen nicht aufrufbar", async () => {
+    const [{ rechte }] = await db.sql`
+      select array_agg(r.rolname order by r.rolname) as rechte from pg_roles r
+      where has_function_privilege(r.oid, 'intern.geldzaehler(uuid)', 'execute')
+        and r.rolname in ('anon', 'authenticated', 'service_role', 'hometurf_server', 'fan_vorgang')`;
+    expect(rechte).toEqual(["fan_vorgang"]);
   });
 });
 
