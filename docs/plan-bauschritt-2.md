@@ -1,6 +1,6 @@
 # Plan: Bauschritt 2, Durchstich Fan
 
-Stand: 5. Dezember 2026. Freigegeben, Umsetzung läuft (A, B und C als Pull Request, D fertig zur Prüfung). Fassung 5 mit deinen Entscheidungen, nach vier unabhängigen Prüfungen gegen CLAUDE.md und die Produktdefinition.
+Stand: 5. Dezember 2026. Freigegeben, Umsetzung läuft (A bis D zusammengeführt, E als Pull Request). Fassung 5 mit deinen Entscheidungen, nach vier unabhängigen Prüfungen gegen CLAUDE.md und die Produktdefinition.
 
 Ziel (Produktdefinition, Abschnitt 8): Die Aktionsseite speichert echt, es gibt eine Bestätigungs-Mail, einen Geldzähler, Abmelden und Löschen. Das belegt Datenbank, Mail und Trennung der Vereine. Kopplung der Einwilligung und Altersabfrage werden schaltbar gebaut.
 
@@ -167,5 +167,5 @@ In `.env.example` stehen nur Namen und erkennbar unkritische Beispielwerte. Gitl
 | P7 | Prüfmerkmale | Domain, Wegwerf-Hinweis, grober IP-Prüfwert und Zeitpunkt, gelöscht zur Prüffrist (mit P3). |
 | P8 | Pull Requests | Je Abschnitt ein eigener Branch und ein Pull Request, aufeinander aufbauend: `claude/schritt2-a-datenbank`, `-b-datenmodell`, `-c-anmeldung`, `-d-geldzaehler`, `-e-loeschen`. |
 | P9 | Löschfrist für Fans ohne Werbe-Einwilligung | Einstellung je Aktion. Testdaten und erste Aktion: 30 Tage nach dem Ende. |
-| P11 | Auskunft (Abschnitt E) | Direkt per Mail an die eingegebene Adresse, ohne Auskunftslink. |
 | P10 | Ratenbegrenzung | Betriebseinstellung: höchstens 3 Mails je Adresse und 20 Anmeldungen je IP in einer Stunde, Prüfwerte nach 24 Stunden gelöscht. |
+| P11 | Auskunft (Abschnitt E) | Direkt per Mail an die eingegebene Adresse, ohne Auskunftslink. |

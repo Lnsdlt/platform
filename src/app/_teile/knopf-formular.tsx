@@ -16,9 +16,11 @@ export function KnopfFormular<E extends string>({
   texte: Record<E, string>;
 }) {
   const [ergebnis, ausfuehren, laeuft] = useActionState<E | null>(aktion, null);
-  if (ergebnis) return <p role="status">{texte[ergebnis]}</p>;
+  // Nach einem unerwarteten Fehler bleibt der Knopf für einen neuen Versuch.
+  if (ergebnis && ergebnis !== "fehler") return <p role="status">{texte[ergebnis]}</p>;
   return (
     <form action={ausfuehren}>
+      {ergebnis === "fehler" && <p role="alert">{texte[ergebnis]}</p>}
       <button type="submit" disabled={laeuft}>
         {knopf}
       </button>
