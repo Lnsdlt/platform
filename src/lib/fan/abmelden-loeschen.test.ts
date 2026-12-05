@@ -12,6 +12,7 @@ import {
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
 import { imVereinsvorgang } from "@/lib/db/vereinsvorgang";
 import { adressPruefwert, tokenPruefwert } from "@/lib/sicherheit/pruefwerte";
+import { fristenAbarbeiten } from "./fristen";
 import { abmelden, istFanLink, loeschen } from "./links";
 import { abh, eingabe, melde, naechste, S, seite as seiteMit, tokenAus, type Seite } from "./testhilfe";
 
@@ -99,6 +100,33 @@ describe("Abmelden", () => {
     expect(await abmelden(abh(db), links.abmelden)).toBe("abgemeldet");
     expect(await ereignisse(s.verein)).toHaveLength(vorher);
     expect(await aktiv()).toBe(false);
+  });
+
+  it("verliert den Widerruf nicht, wenn eine offene Anmeldung danach verfällt oder schon zählt", async () => {
+    for (const weg of ["frist", "schon_dabei"] as const) {
+      const x = await seite();
+      const y = await seiteMit(db, basis, {}, undefined, x.verein);
+      const adresse = `widerruf-${weg}-${naechste()}@beispiel.invalid`;
+      const beiX = await melde(db, x, { email: adresse, werbung: true });
+      const beiY = await melde(db, y, { email: adresse, werbung: true }, false);
+      if (weg === "schon_dabei") {
+        // Die Adresse zählt in Aktion Y schon bei einem anderen Verein.
+        const anderer = await seiteMit(db, basis, {}, y.aktion);
+        await melde(db, anderer, { email: adresse });
+      }
+      expect(await abmelden(abh(db), beiX.abmelden)).toBe("abgemeldet");
+      if (weg === "frist") {
+        await db.sql`update teilnahme set angemeldet_am = now() - interval '8 days'
+                     where verein_id = ${y.verein} and aktion_id = ${y.aktion}`;
+        await fristenAbarbeiten(abh(db));
+      } else {
+        expect((await bestaetige(abh(db), beiY.bestaetigen)).ergebnis).toBe("schon_dabei");
+      }
+      const [{ aktiv }] = await db.sql`
+        select intern.werbung_aktiv(f.id) as aktiv from fan f
+        where f.verein_id = ${x.verein} and f.email_normalisiert = ${adresse}`;
+      expect(aktiv, weg).toBe(false);
+    }
   });
 
   it("antwortet ohne Werbe-Einwilligung gleich und schreibt nichts", async () => {

@@ -140,6 +140,7 @@ as $$
 declare
   v_fan uuid;
   v_zeit timestamptz;
+  v_aktiv boolean;
 begin
   select l.fan_id into v_fan from public.link_token l
     where l.pruefwert = p_link and l.zweck = 'abmelden' and l.verein_id = intern.verein_id();
@@ -151,6 +152,10 @@ begin
   if not found then
     return 'ungueltig';
   end if;
+  -- Vor dem ersten Eintrag merken, ob eine bestätigte Einwilligung gilt. Der Widerruf zu ihr
+  -- wird immer ausdrücklich geschrieben: Ihre Teilnahme bleibt, ein Widerruf an einer
+  -- unbestätigten Teilnahme kann dagegen mit ihr gelöscht werden (Fristen, "schon dabei").
+  v_aktiv := intern.werbung_aktiv(v_fan);
   -- Der Widerruf liegt immer nach jedem schon gespeicherten Ereignis des Fans, auch wenn
   -- diese Transaktion begann, bevor eine andere Bestätigung festgeschrieben wurde.
   select greatest(clock_timestamp(), max(e.zeitpunkt) + interval '1 microsecond') into v_zeit
@@ -172,7 +177,7 @@ begin
       where x.link_token_id = e.link_token_id and x.einwilligungstext_id = e.einwilligungstext_id
         and x.art = 'widerrufen'
     );
-  if intern.werbung_aktiv(v_fan) then
+  if v_aktiv then
     insert into public.einwilligung_ereignis (
       verein_id, fan_id, teilnahme_id, einwilligungstext_id, art, adress_pruefwert, zeitpunkt
     )
@@ -456,8 +461,14 @@ begin
     -- Unter der Sperre noch einmal prüfen: Inzwischen kann eine Einwilligung bestätigt sein.
     perform 1 from public.fan f where f.id = v_r.id for update;
     continue when not found or intern.werbung_aktiv(v_r.id) or intern.fan_in_frist(v_r.id);
-    perform intern.fan_entfernen(v_r.id);
-    v_anzahl := v_anzahl + 1;
+    -- Ein Ereignis ohne Prüfwert (nur aus Daten vor dieser Migration) hält nur diesen Fan auf,
+    -- nicht die übrigen Löschungen. Er bleibt stehen, bis das geklärt ist.
+    begin
+      perform intern.fan_entfernen(v_r.id);
+      v_anzahl := v_anzahl + 1;
+    exception when check_violation then
+      null;
+    end;
   end loop;
   return v_anzahl;
   end if;
