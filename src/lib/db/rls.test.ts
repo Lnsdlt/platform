@@ -35,6 +35,9 @@ const ALLE_TABELLEN = [
   "verein",
   "verein_link",
   "verein_sitzung",
+  "zusage",
+  "zusage_geld_je_teilnahme",
+  "zusagetext",
 ];
 
 const API_ROLLEN = ["anon", "authenticated", "service_role"];
@@ -384,10 +387,12 @@ describe("Mandantentrennung", () => {
       "loeschen",
       "rate_zaehlen",
       "verein_abmelden",
+      "verein_aktionen",
       "verein_auskunft",
       "verein_bereich",
       "verein_link_einloesen",
       "verein_login_anfordern",
+      "zusagen",
     ]);
   });
 

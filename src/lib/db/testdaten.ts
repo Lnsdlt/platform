@@ -103,9 +103,60 @@ export async function legeAktionJeVereinAn(
   zugesagt = true,
 ): Promise<string> {
   const [{ id }] = await sql`
-    insert into aktion_je_verein (aktion_id, verein_id, kennung, zugesagt_am)
-    values (${aktionId}, ${vereinId}, ${"verein-" + zufall()}, ${zugesagt ? new Date() : null})
+    insert into aktion_je_verein (aktion_id, verein_id, kennung)
+    values (${aktionId}, ${vereinId}, ${"verein-" + zufall()})
     returning id`;
+  if (zugesagt) await legeZusageAn(sql, id);
+  return id;
+}
+
+/**
+ * Zusage wie im Bereich /verein, aber direkt geschrieben (docs/plan-bauschritt-3.md, B1):
+ * Zusage-Zeile mit Momentaufnahme aus der Datenbank, danach zugesagt_am. Nutzt die aktive
+ * Ansprechperson des Vereins oder legt eine erfundene an. Gibt die Kennung der Zusage zurück.
+ */
+export async function legeZusageAn(sql: Sql, aktionJeVereinId: string): Promise<string> {
+  // Zusage und zugesagt_am müssen in einer Transaktion entstehen (Trigger pruefe_zugesagt_am).
+  // Eine Transaktion von postgres.js hat kein begin, sie wird direkt genutzt.
+  if (typeof (sql as Partial<Sql>).begin === "function") {
+    return (await sql.begin((tx) => zusageInTransaktion(tx as unknown as Sql, aktionJeVereinId))) as string;
+  }
+  return zusageInTransaktion(sql, aktionJeVereinId);
+}
+
+async function zusageInTransaktion(sql: Sql, aktionJeVereinId: string): Promise<string> {
+  const [av] = await sql`select verein_id from aktion_je_verein where id = ${aktionJeVereinId}`;
+  const [aktiv] = await sql`
+    select id from ansprechperson where verein_id = ${av.verein_id} and ersetzt_am is null`;
+  const personId = (aktiv?.id as string | undefined) ?? (await legeAnsprechpersonAn(sql, av.verein_id));
+  const [{ id }] = await sql`
+    insert into zusage (
+      aktion_je_verein_id, aktion_id, verein_id, zusagetext_id, ansprechperson_id, art, pruefwert,
+      sponsor_name, beginn, ende, nachfrist_stunden
+    )
+    select av.id, av.aktion_id, av.verein_id, t.id, ${personId}, 'erteilt',
+      intern.zusage_pruefwert(t.version, t.pruefsumme, g.betrag_cent, g.obergrenze_cent,
+                              a.beginn, a.ende, a.nachfrist_stunden, s.name),
+      s.name, a.beginn, a.ende, a.nachfrist_stunden
+    from aktion_je_verein av
+    join aktion a on a.id = av.aktion_id
+    join sponsor s on s.id = a.sponsor_id
+    join aktion_geld_je_teilnahme g on g.aktion_id = a.id
+    cross join lateral (
+      select zt.id, zt.version, zt.pruefsumme from zusagetext zt
+      where zt.kampagnentyp = a.kampagnentyp order by zt.version desc limit 1
+    ) t
+    where av.id = ${aktionJeVereinId}
+    returning id`;
+  await sql`
+    insert into zusage_geld_je_teilnahme (zusage_id, betrag_cent, obergrenze_cent)
+    select ${id}, g.betrag_cent, g.obergrenze_cent
+    from zusage z join aktion_geld_je_teilnahme g on g.aktion_id = z.aktion_id
+    where z.id = ${id}`;
+  // In SQL, damit die Mikrosekunden des Zeitpunkts erhalten bleiben.
+  await sql`
+    update aktion_je_verein av set zugesagt_am = z.zeitpunkt
+    from zusage z where z.id = ${id} and av.id = z.aktion_je_verein_id`;
   return id;
 }
 

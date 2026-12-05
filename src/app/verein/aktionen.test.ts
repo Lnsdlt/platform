@@ -16,13 +16,15 @@ vi.mock("next/headers", () => ({
   cookies: async () => cookieSpeicher,
 }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
+const refresh = vi.fn();
+vi.mock("next/cache", () => ({ refresh }));
 vi.mock("next/navigation", () => ({
   redirect: vi.fn(() => {
     throw new Error("NEXT_REDIRECT");
   }),
 }));
 
-const { abmeldenAktion, einloesenAktion, loginAnfordernAktion } = await import("./aktionen");
+const { abmeldenAktion, einloesenAktion, loginAnfordernAktion, zusagenAktion } = await import("./aktionen");
 
 const SCHLUESSEL = {
   PRUEFWERT_SCHLUESSEL: "test-pruefwert-schluessel-nur-fuer-tests-0001",
@@ -72,6 +74,14 @@ describe("Herkunftsprüfung in den Server Actions", () => {
       expect(cookieSpeicher.set).not.toHaveBeenCalled();
     });
 
+    it(`lehnt Zusagen ${fall} ab, ohne die Seite neu zu laden`, async () => {
+      if (origin) kopf.set("origin", origin);
+      cookieSpeicher.get.mockReturnValue({ value: "A".repeat(43) });
+      const f = formular({ aktion_je_verein: "00000000-0000-4000-8000-000000000000", pruefwert: "a".repeat(64) });
+      expect(await zusagenAktion(null, f)).toBe("abgelehnt");
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
     it(`lehnt Login anfordern ${fall} ab`, async () => {
       if (origin) kopf.set("origin", origin);
       const antwort = await loginAnfordernAktion(null, formular({ email: "x@beispiel.invalid", webseite: "", marke: "" }));
@@ -89,11 +99,21 @@ describe("Herkunftsprüfung in den Server Actions", () => {
 });
 
 describe("Sperre und Einstellung", () => {
-  it("sperrt Login und Einlösen in Produktion vor allem anderen", async () => {
+  it("sperrt Login, Einlösen und Zusagen in Produktion vor allem anderen", async () => {
     vi.stubEnv("VERCEL_ENV", "production");
     kopf.set("origin", "http://localhost:3000");
     expect(await loginAnfordernAktion(null, formular({ email: "x@beispiel.invalid" }))).toEqual({ art: "gesperrt" });
     expect(await einloesenAktion(null, formular({ token: "A".repeat(43) }))).toEqual({ art: "gesperrt" });
+    cookieSpeicher.get.mockReturnValue({ value: "A".repeat(43) });
+    const f = formular({ aktion_je_verein: "00000000-0000-4000-8000-000000000000", pruefwert: "a".repeat(64) });
+    expect(await zusagenAktion(null, f)).toBe("gesperrt");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("antwortet bei Zusagen ohne Sitzung mit ungueltig, ohne die Datenbank zu fragen", async () => {
+    kopf.set("origin", "http://localhost:3000");
+    const f = formular({ aktion_je_verein: "00000000-0000-4000-8000-000000000000", pruefwert: "a".repeat(64) });
+    expect(await zusagenAktion(null, f)).toBe("ungueltig");
   });
 
   it("antwortet ohne SITZUNG_SCHLUESSEL mit fehler und nennt im Log nur die Variable", async () => {
