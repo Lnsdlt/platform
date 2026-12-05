@@ -15,7 +15,7 @@ export interface BestaetigungsmailDaten {
 
 /** Eine Zeile ohne Steuerzeichen, damit Namen keine Kopfzeilen der Mail einschleusen. */
 function einzeilig(wert: string): string {
-  return wert.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  return wert.replace(/[\p{Cc}\p{Cf}]+/gu, " ").trim();
 }
 
 /** Prüft APP_BASIS_URL: nur http(s), nur Herkunft ohne Pfad. */

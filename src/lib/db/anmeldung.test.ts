@@ -250,9 +250,13 @@ describe("Anmelden", () => {
   it("lässt nach Ablauf der Frist eine erneute Anmeldung wieder zur Bestätigung kommen", async () => {
     const f = await legeFassungAn();
     const erste = await anmelden(f, { werbung: true });
+    // Acht Tage später: Teilnahme und erster Link sind über die Frist von sieben Tagen.
     await db.sql`
       update teilnahme set angemeldet_am = now() - interval '8 days'
       where aktion_je_verein_id = ${f.avId}`;
+    await db.sql`
+      update link_token set ablauf = now() - interval '1 day 1 minute'
+      where pruefwert = ${erste.links.bestaetigen}`;
     const zweite = await anmelden(f, { email: erste.email, werbung: false });
     expect(zweite.ergebnis).toBe("mail");
     expect(await bestaetigen(f, erste.links.bestaetigen, testPruefwert())).toBe("abgelaufen");

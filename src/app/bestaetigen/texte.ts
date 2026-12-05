@@ -4,7 +4,8 @@ import type { BestaetigungsErgebnis } from "@/lib/anmeldung/bestaetigen";
 export const ERGEBNIS_TEXT: Record<BestaetigungsErgebnis, string> = {
   bestaetigt: "Danke! Deine Adresse ist für diese Aktion bestätigt.",
   schon_dabei: "Danke! Deine Adresse ist für diese Aktion bestätigt.",
-  abgelaufen: "Dieser Link ist abgelaufen. Melde dich bitte noch einmal auf der Aktionsseite an.",
+  abgelaufen:
+    "Dieser Link ist abgelaufen. Nimm den Link aus deiner neuesten Mail oder melde dich noch einmal auf der Aktionsseite an.",
   ungueltig: "Dieser Link ist ungültig.",
   gesperrt: "Anmeldungen sind hier noch nicht möglich.",
   fehler: "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.",

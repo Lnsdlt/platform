@@ -52,7 +52,8 @@ const MAX_NAME = 100;
 const MAX_ADRESSE = 254;
 
 const KENNUNG = /^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/;
-const STEUERZEICHEN = /[\u0000-\u001f\u007f]/;
+// Steuer- und unsichtbare Formatzeichen (etwa Richtungswechsel), Unicode-Kategorien Cc und Cf.
+const STEUERZEICHEN = /[\p{Cc}\p{Cf}]/u;
 
 function name(wert: string): string | null {
   const n = wert.trim().normalize("NFC");

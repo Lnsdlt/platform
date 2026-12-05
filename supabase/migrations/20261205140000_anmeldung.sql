@@ -52,6 +52,14 @@ alter table public.betrieb_einstellung
   check (formular_hoechstalter_minuten > 0);
 alter table public.betrieb_einstellung alter column formular_hoechstalter_minuten drop default;
 
+-- Die Prüfung der Bestätigungslinks läuft nur, wenn sich Ablauf oder Bezüge ändern. Das
+-- Markieren als verbraucht darf nie an ihr scheitern, sonst ließe sich eine Teilnahme nicht
+-- mehr bestätigen.
+drop trigger link_token_pruefen on public.link_token;
+create trigger link_token_pruefen
+  before insert or update of ablauf, teilnahme_id, fan_id, zweck on public.link_token
+  for each row execute function intern.pruefe_link_token();
+
 -- fan_vorgang schreibt nur noch über die Funktionen.
 revoke insert on public.fan, public.teilnahme, public.link_token, public.einwilligung_ereignis
   from fan_vorgang;
@@ -205,7 +213,9 @@ begin
     -- abgelaufen, gelten die alten Bestätigungslinks nicht mehr, ihre Einwilligungen bleiben
     -- unbestätigt.
     v_abgelaufen := v_angemeldet + make_interval(days => v_frist_tage) <= now();
-    update public.teilnahme t set angemeldet_am = now()
+    -- Nie zurück: Eine früher begonnene Transaktion, die erst nach einer anderen schreibt, hat
+    -- ein früheres now(). Sonst lägen die Links der anderen nach der Frist.
+    update public.teilnahme t set angemeldet_am = greatest(t.angemeldet_am, now())
       where t.id = v_teilnahme
       returning t.angemeldet_am into v_angemeldet;
     if v_abgelaufen then
@@ -325,7 +335,9 @@ begin
     return 'bestaetigt';
   end if;
   if v_verbraucht is not null then
-    return 'ungueltig';
+    -- Von einer erneuten Anmeldung nach Ablauf der Frist ersetzt: als abgelaufen melden, damit
+    -- der Fan zum neuen Link greift.
+    return case when v_ablauf <= now() then 'abgelaufen' else 'ungueltig' end;
   end if;
   if v_ablauf <= now() then
     return 'abgelaufen';
