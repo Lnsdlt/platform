@@ -527,7 +527,8 @@ describe("Mandantentrennung", () => {
       from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
       cross join unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']) as p(recht)
-      where n.nspname in ('public', 'intern') and c.relkind in ('r', 'p', 'v', 'm')
+      -- Alle Schemas außer denen des Systems, damit auch ein neues Schema auffällt.
+      where n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%' and c.relkind in ('r', 'p', 'v', 'm')
         and (has_table_privilege(${VORGANGSROLLE}, c.oid, p.recht)
              or (p.recht in ('select', 'insert', 'update', 'references')
                  and has_any_column_privilege(${VORGANGSROLLE}, c.oid, p.recht)))
@@ -557,7 +558,8 @@ describe("Mandantentrennung", () => {
       join pg_namespace n on n.oid = c.relnamespace
       join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
       cross join unnest(array['insert', 'update', 'references']) as p(recht)
-      where n.nspname in ('public', 'intern') and c.relkind in ('r', 'p')
+      -- Alle Schemas außer denen des Systems, damit auch ein neues Schema auffällt.
+      where n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%' and c.relkind in ('r', 'p')
         and has_column_privilege(${VORGANGSROLLE}, c.oid, a.attnum, p.recht)
       order by 1, 3, 2`;
     expect(spalten.map((s) => `${s.tabelle}.${s.spalte}:${s.recht}`)).toEqual(
