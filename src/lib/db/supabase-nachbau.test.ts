@@ -64,6 +64,40 @@ describe("Supabase-Nachbau", () => {
     expect(anzahl).toBe(1);
   });
 
+  it("macht die nachgebaute Rolle postgres wie auf Supabase zum Mitglied der API-Rollen und Eigentümer der Datenbank", async () => {
+    const [zeile] = await db.sql`
+      select
+        pg_has_role(${MIGRATIONSROLLE}, 'anon', 'member') as anon,
+        pg_has_role(${MIGRATIONSROLLE}, 'authenticated', 'member') as authenticated,
+        pg_has_role(${MIGRATIONSROLLE}, 'service_role', 'member') as service_role,
+        (select pg_get_userbyid(datdba) from pg_database where datname = current_database()) as eigentuemer`;
+    expect(zeile).toEqual({
+      anon: true,
+      authenticated: true,
+      service_role: true,
+      eigentuemer: MIGRATIONSROLLE,
+    });
+  });
+
+  it("stellt pgcrypto und uuid-ossp wie Supabase im Schema extensions bereit, im Suchpfad", async () => {
+    const [zeile] = await db.migrationsSql`
+      select
+        encode(digest('beispiel', 'sha256'), 'hex') as pruefwert,
+        uuid_generate_v4() is not null as uuid,
+        current_user::text as rolle`;
+    expect(zeile.pruefwert).toHaveLength(64);
+    expect(zeile.uuid).toBe(true);
+    expect(zeile.rolle).toBe(MIGRATIONSROLLE);
+    const erweiterungen = await db.sql`
+      select e.extname, n.nspname from pg_extension e
+      join pg_namespace n on n.oid = e.extnamespace
+      where e.extname in ('pgcrypto', 'uuid-ossp') order by e.extname`;
+    expect(erweiterungen.map((e) => [e.extname, e.nspname])).toEqual([
+      ["pgcrypto", "extensions"],
+      ["uuid-ossp", "extensions"],
+    ]);
+  });
+
   it("liest auth.uid() und auth.jwt() aus request.jwt.claims", async () => {
     const ergebnis = await db.sql.begin(async (tx) => {
       await tx`select set_config('request.jwt.claims', ${JSON.stringify({

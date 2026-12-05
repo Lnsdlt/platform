@@ -1,12 +1,8 @@
 import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
-import { raeumeAlteTestdatenbankenAuf, testdatenbankName } from "./test-vorbereitung";
-import { leseLokalesZiel } from "./ziel";
+import { raeumeAlteTestdatenbankenAuf, testAdminZiel, testdatenbankName } from "./test-vorbereitung";
 
-const ziel = leseLokalesZiel(
-  process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:54322/postgres",
-  "lokal",
-);
+const ziel = testAdminZiel();
 
 async function gibt(name: string): Promise<boolean> {
   const admin = postgres({ ...ziel, max: 1, onnotice: () => {} });

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MIGRATIONEN_ORDNER, leseMigrationen, wendeMigrationenAn } from "./migrationen";
 import { MIGRATIONSROLLE } from "./supabase-nachbau";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
@@ -82,28 +82,28 @@ describe("wendeMigrationenAn", () => {
     ]);
   });
 
-  it("wendet Migrationen als nachgebaute Supabase-Rolle an, nicht als Superuser", async () => {
+  it("wendet Migrationen über die Verbindung der nachgebauten Supabase-Rolle an, nicht als Superuser", async () => {
     const o = ordnerMit({
       "20261205090000_wer.sql":
         "create table wer as select current_user::text as rolle, " +
         "(select rolsuper from pg_roles where rolname = current_user) as superuser;",
     });
     ordner.push(o);
-    await wendeMigrationenAn(db.sql, o, { rolle: MIGRATIONSROLLE });
+    await wendeMigrationenAn(db.migrationsSql, o);
     const [zeile] = await db.sql`select rolle, superuser from wer`;
     expect(zeile).toEqual({ rolle: MIGRATIONSROLLE, superuser: false });
   });
 
-  it("bricht ab, wenn eine Migration aus der vorgegebenen Rolle aussteigt", async () => {
-    const o = ordnerMit({
-      "20261205090000_aussteigen.sql": "reset role; create table als_superuser (wert int);",
+  it("lässt eine Migration nicht zum Superuser werden", async () => {
+    const aussteigen = ordnerMit({
+      "20261205090000_aussteigen.sql":
+        "reset role; create table nach_reset (wert int); set role postgres; create table als_superuser (wert int);",
     });
-    ordner.push(o);
-    await expect(wendeMigrationenAn(db.sql, o, { rolle: MIGRATIONSROLLE })).rejects.toThrow(
-      /Rolle/,
-    );
-    const [{ t }] = await db.sql`select to_regclass('public.als_superuser') as t`;
-    expect(t).toBeNull();
+    ordner.push(aussteigen);
+    await expect(wendeMigrationenAn(db.migrationsSql, aussteigen)).rejects.toThrow(/20261205090000/);
+    const [zeile] = await db.sql`
+      select to_regclass('public.nach_reset') as reset, to_regclass('public.als_superuser') as superuser`;
+    expect(zeile).toEqual({ reset: null, superuser: null });
   });
 
   it("wendet bei gleichzeitigen Läufen jede Migration genau einmal an", async () => {
@@ -114,9 +114,9 @@ describe("wendeMigrationenAn", () => {
     });
     ordner.push(o);
     const laeufe = await Promise.all([
-      wendeMigrationenAn(db.sql, o),
-      wendeMigrationenAn(db.sql, o),
-      wendeMigrationenAn(db.sql, o),
+      wendeMigrationenAn(db.migrationsSql, o),
+      wendeMigrationenAn(db.migrationsSql, o),
+      wendeMigrationenAn(db.migrationsSql, o),
     ]);
     expect(laeufe.flat().sort()).toEqual(["20261205090000", "20261205100000", "20261205110000"]);
   });
@@ -152,7 +152,66 @@ describe("wendeMigrationenAn", () => {
   });
 });
 
+// Rollen gelten für den ganzen Postgres-Server, Testdatenbanken gibt es je Testdatei.
+// Auf Supabase hat jedes Projekt einen eigenen Server. Migrationen legen Rollen deshalb
+// nach dem Muster aus docs/umgebungen.md an, damit sie hier in vielen Datenbanken laufen.
+describe("Rollen in Migrationen", () => {
+  const rolle = `beispiel_rolle_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+  const muster = ordnerMit({
+    "20261205090000_rolle.sql": `
+      do $$
+      begin
+        create role ${rolle} nologin;
+      exception when duplicate_object or unique_violation then null;
+      end
+      $$;`,
+  });
+  const ohneMuster = ordnerMit({ "20261205090000_rolle.sql": `create role ${rolle} nologin;` });
+  const datenbanken: Testdatenbank[] = [];
+
+  afterAll(async () => {
+    for (const d of datenbanken) await d.entfernen();
+    const aufraeumen = await erzeugeTestdatenbank({ ohneMigrationen: true });
+    await aufraeumen.sql.unsafe(`drop role if exists ${rolle}`);
+    await aufraeumen.entfernen();
+    rmSync(muster, { recursive: true, force: true });
+    rmSync(ohneMuster, { recursive: true, force: true });
+  });
+
+  it("laufen nach dem Muster in mehreren Datenbanken nacheinander und gleichzeitig", async () => {
+    for (let i = 0; i < 4; i++) datenbanken.push(await erzeugeTestdatenbank({ ohneMigrationen: true }));
+    await wendeMigrationenAn(datenbanken[0].migrationsSql, muster);
+    await Promise.all(datenbanken.slice(1).map((d) => wendeMigrationenAn(d.migrationsSql, muster)));
+    const [{ anzahl }] = await datenbanken[0].sql`
+      select count(*)::int as anzahl from pg_roles where rolname = ${rolle}`;
+    expect(anzahl).toBe(1);
+  });
+
+  it("scheitern ohne das Muster in der zweiten Datenbank", async () => {
+    const d = await erzeugeTestdatenbank({ ohneMigrationen: true });
+    datenbanken.push(d);
+    await expect(wendeMigrationenAn(d.migrationsSql, ohneMuster)).rejects.toThrow(/already exists/);
+  });
+});
+
 describe("erzeugeTestdatenbank", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("verbindet auch bei gesetzten PGHOST, PGPORT und PGDATABASE nur mit dem geprüften Ziel", async () => {
+    vi.stubEnv("PGHOST", "beispiel.invalid");
+    vi.stubEnv("PGPORT", "1");
+    vi.stubEnv("PGDATABASE", "gibt_es_nicht");
+    const d = await erzeugeTestdatenbank({ ohneMigrationen: true });
+    try {
+      const [{ name }] = await d.sql`select current_database() as name`;
+      expect(name).toBe(d.name);
+    } finally {
+      await d.entfernen();
+    }
+  });
+
   it("verweigert eine Verbindung zu einem fremden Host", async () => {
     await expect(
       erzeugeTestdatenbank({
