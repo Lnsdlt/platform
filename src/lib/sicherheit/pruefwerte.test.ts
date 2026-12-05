@@ -7,6 +7,7 @@ import {
   istTokenForm,
   neuesToken,
   pruefeFormularMarke,
+  ratenIp,
   ratenPruefwert,
   tokenPruefwert,
 } from "./pruefwerte";
@@ -88,24 +89,46 @@ describe("Prüfwerte [H Z1]", () => {
 describe("Formularmarke gegen Bots [P3]", () => {
   const start = new Date("2026-12-05T10:00:00Z");
   const nach = (sekunden: number) => new Date(start.getTime() + sekunden * 1000);
+  const zeiten = { mindestSekunden: 3, hoechstalterMinuten: 60 };
 
-  it("lässt eine echte Marke nach der Mindestzeit zu", () => {
-    const marke = formularMarke(S, start);
-    expect(pruefeFormularMarke(S, marke, 3, nach(3))).toBe(true);
+  it("lässt eine echte Marke nach der Mindestzeit und vor dem Höchstalter zu", () => {
+    const marke = formularMarke(S, "verein-a", start);
+    expect(pruefeFormularMarke(S, marke, "verein-a", zeiten, nach(3))).toBe(true);
+    expect(pruefeFormularMarke(S, marke, "verein-a", zeiten, nach(3600))).toBe(true);
   });
 
-  it("weist zu schnelles Absenden, gefälschte und kaputte Marken ab", () => {
-    const marke = formularMarke(S, start);
-    expect(pruefeFormularMarke(S, marke, 3, nach(2))).toBe(false);
+  it("weist zu schnelles und zu spätes Absenden ab", () => {
+    const marke = formularMarke(S, "verein-a", start);
+    expect(pruefeFormularMarke(S, marke, "verein-a", zeiten, nach(2))).toBe(false);
+    expect(pruefeFormularMarke(S, marke, "verein-a", zeiten, nach(3601))).toBe(false);
+  });
+
+  it("gilt nur für die Aktionsseite, für die sie ausgegeben wurde", () => {
+    const marke = formularMarke(S, "verein-a", start);
+    expect(pruefeFormularMarke(S, marke, "verein-b", zeiten, nach(3))).toBe(false);
+  });
+
+  it("weist gefälschte, kaputte und zukünftige Marken ab", () => {
+    const marke = formularMarke(S, "verein-a", start);
     const [zeit, sig] = marke.split(".");
-    expect(pruefeFormularMarke(S, `${Number(zeit) - 60_000}.${sig}`, 3, nach(3))).toBe(false);
-    expect(pruefeFormularMarke({ ...S, token: S.token + "x" }, marke, 3, nach(3))).toBe(false);
+    expect(pruefeFormularMarke(S, `${Number(zeit) - 60_000}.${sig}`, "verein-a", zeiten, nach(3))).toBe(false);
+    expect(pruefeFormularMarke({ ...S, token: S.token + "x" }, marke, "verein-a", zeiten, nach(3))).toBe(false);
     for (const kaputt of ["", "123", "abc.def", `${zeit}.`, `.${sig}`]) {
-      expect(pruefeFormularMarke(S, kaputt, 3, nach(3))).toBe(false);
+      expect(pruefeFormularMarke(S, kaputt, "verein-a", zeiten, nach(3))).toBe(false);
     }
+    expect(pruefeFormularMarke(S, formularMarke(S, "verein-a", nach(60)), "verein-a", zeiten, start)).toBe(false);
+  });
+});
+
+describe("IP für die Ratenbegrenzung", () => {
+  it("nimmt IPv4 ganz und IPv6 als /64, damit ein Anschluss nicht beliebig wechseln kann", () => {
+    expect(ratenIp("203.0.113.57")).toBe("203.0.113.57");
+    expect(ratenIp("2001:db8:85a3:8d3:1319:8a2e:370:7348")).toBe("2001:db8:85a3:8d3::");
+    expect(ratenIp("2001:db8::1")).toBe("2001:db8:0:0::");
   });
 
-  it("weist eine Marke aus der Zukunft ab", () => {
-    expect(pruefeFormularMarke(S, formularMarke(S, nach(60)), 3, start)).toBe(false);
+  it("fasst fehlende oder unbrauchbare Angaben unter einem Schlüssel zusammen", () => {
+    expect(ratenIp(null)).toBe("unbekannt");
+    expect(ratenIp("unsinn")).toBe("unbekannt");
   });
 });

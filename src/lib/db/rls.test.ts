@@ -340,7 +340,7 @@ describe("Mandantentrennung", () => {
       "anmelden",
       "bestaetigen",
       "bestaetigungslink_verein",
-      "mindestzeit_sekunden",
+      "formular_zeiten",
       "rate_zaehlen",
       "verein_id",
     ]);

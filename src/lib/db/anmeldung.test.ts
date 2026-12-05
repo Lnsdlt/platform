@@ -94,8 +94,7 @@ async function bestaetigen(f: Fassung, link: string, adresse: string, vereinId =
 
 async function teilnahmeVon(f: Fassung, email: string) {
   const [t] = await db.sql`
-    select t.id, t.bestaetigt_am, t.vorname_vorlaeufig, t.nachname_vorlaeufig, t.fan_neu,
-           f.id as fan_id, f.vorname, f.nachname
+    select t.id, t.bestaetigt_am, t.fan_neu, f.id as fan_id, f.vorname, f.nachname
     from teilnahme t join fan f on f.id = t.fan_id
     where t.aktion_je_verein_id = ${f.avId} and f.email_normalisiert = ${email}`;
   return t;
@@ -223,7 +222,7 @@ describe("Anmelden", () => {
     expect(n).toBe(0);
   });
 
-  it("überschreibt bei erneuter Anmeldung nichts: neuer Link, abweichender Name nur vorläufig", async () => {
+  it("überschreibt bei erneuter Anmeldung nichts: neuer Link, abweichender Name nur an diesem Link", async () => {
     const f = await legeFassungAn();
     const erste = await anmelden(f, { vorname: "Erika", nachname: "Beispiel" });
     const zweite = await anmelden(f, { email: erste.email, vorname: "Eri", nachname: "Muster" });
@@ -233,10 +232,17 @@ describe("Anmelden", () => {
     expect(n).toBe(1);
     const t = await teilnahmeVon(f, erste.email);
     expect({ vorname: t.vorname, nachname: t.nachname }).toEqual({ vorname: "Erika", nachname: "Beispiel" });
-    expect({ v: t.vorname_vorlaeufig, n: t.nachname_vorlaeufig }).toEqual({ v: "Eri", n: "Muster" });
-    const [{ links }] = await db.sql`
-      select count(*)::int as links from link_token where teilnahme_id = ${t.id} and zweck = 'bestaetigen'`;
-    expect(links).toBe(2);
+    const links = await db.sql`
+      select vorname_neu, nachname_neu from link_token
+      where teilnahme_id = ${t.id} and zweck = 'bestaetigen' order by erstellt_am, id`;
+    expect(links).toHaveLength(2);
+    const [{ v, n }] = await db.sql`
+      select vorname_neu as v, nachname_neu as n from link_token
+      where pruefwert = ${zweite.links.bestaetigen}`;
+    expect({ v, n }).toEqual({ v: "Eri", n: "Muster" });
+    const [{ v1 }] = await db.sql`
+      select vorname_neu as v1 from link_token where pruefwert = ${erste.links.bestaetigen}`;
+    expect(v1).toBeNull();
   });
 
   it("antwortet bei erneuter Anmeldung nach der Bestätigung still, ohne neue Links oder Einwilligungen", async () => {
@@ -266,7 +272,7 @@ describe("Anmelden", () => {
 });
 
 describe("Bestätigen (Regel 11)", () => {
-  it("zählt genau einmal, auch beim zweiten Klick, und übernimmt den vorläufigen Namen", async () => {
+  it("zählt genau einmal, auch beim zweiten Klick, und übernimmt den Namen dieser Anmeldung", async () => {
     const f = await legeFassungAn();
     const erste = await anmelden(f, { vorname: "Erika" });
     const zweite = await anmelden(f, { email: erste.email, vorname: "Eri" });
@@ -277,9 +283,34 @@ describe("Bestätigen (Regel 11)", () => {
     const t2 = await teilnahmeVon(f, erste.email);
     expect(t2.bestaetigt_am).toEqual(t1.bestaetigt_am);
     expect(t2.vorname).toBe("Eri");
-    expect(t2.vorname_vorlaeufig).toBeNull();
     const [{ n }] = await db.sql`select count(*)::int as n from adress_pruefwert where teilnahme_id = ${t2.id}`;
     expect(n).toBe(1);
+  });
+
+  it("übernimmt beim Klick auf den eigenen Link keinen Namen aus einer späteren fremden Anmeldung", async () => {
+    const f = await legeFassungAn();
+    const erika = await anmelden(f, { vorname: "Erika", nachname: "Beispiel" });
+    await anmelden(f, { email: erika.email, vorname: "Fremd", nachname: "Fremd" });
+    expect(await bestaetigen(f, erika.links.bestaetigen, testPruefwert())).toBe("bestaetigt");
+    const t = await teilnahmeVon(f, erika.email);
+    expect({ v: t.vorname, n: t.nachname }).toEqual({ v: "Erika", n: "Beispiel" });
+  });
+
+  it("bestätigt über zwei Links derselben Teilnahme gleichzeitig ohne Fehler und genau einmal", async () => {
+    for (let runde = 0; runde < 8; runde++) {
+      const f = await legeFassungAn();
+      const erste = await anmelden(f);
+      const zweite = await anmelden(f, { email: erste.email });
+      const adresse = testPruefwert();
+      const ergebnisse = await Promise.all([
+        bestaetigen(f, erste.links.bestaetigen, adresse),
+        bestaetigen(f, zweite.links.bestaetigen, adresse),
+      ]);
+      expect(ergebnisse).toEqual(["bestaetigt", "bestaetigt"]);
+      const [{ n }] = await db.sql`
+        select count(*)::int as n from adress_pruefwert where aktion_id = ${f.aktionId}`;
+      expect(n).toBe(1);
+    }
   });
 
   it("bestätigt nur die Einwilligungen derselben Anmeldung", async () => {
@@ -418,9 +449,9 @@ describe("Ratenbegrenzung [P10]", () => {
     expect(await zaehlen("ip", ip)).toBe(false);
   });
 
-  it("liefert die Mindestzeit zum Ausfüllen aus der Betriebseinstellung", async () => {
-    const [{ sekunden }] = await imVorgang(db.appSql, (tx) => tx`select intern.mindestzeit_sekunden() as sekunden`);
-    expect(sekunden).toBe(3);
+  it("liefert Mindestzeit und Höchstalter des Formulars aus der Betriebseinstellung", async () => {
+    const [z] = await imVorgang(db.appSql, (tx) => tx`select * from intern.formular_zeiten()`);
+    expect({ ...z }).toEqual({ mindest_sekunden: 3, hoechstalter_minuten: 60 });
   });
 
   it("lässt ohne Betriebseinstellung nichts zu", async () => {
@@ -428,8 +459,8 @@ describe("Ratenbegrenzung [P10]", () => {
     try {
       const [{ ok }] = await imVorgang(leer.appSql, (tx) => tx`select intern.rate_zaehlen('ip', ${testPruefwert()}) as ok`);
       expect(ok).toBe(false);
-      const [{ sekunden }] = await imVorgang(leer.appSql, (tx) => tx`select intern.mindestzeit_sekunden() as sekunden`);
-      expect(sekunden).toBeNull();
+      const zeiten = await imVorgang(leer.appSql, (tx) => tx`select * from intern.formular_zeiten()`);
+      expect(zeiten).toEqual([]);
     } finally {
       await leer.entfernen();
     }

@@ -61,7 +61,7 @@ function eingabe(kennung: string, mehr: Partial<AnmeldeEingabe> = {}): AnmeldeEi
     werbung: false,
     alter: false,
     falle: "",
-    marke: formularMarke(S, new Date(Date.now() - 10_000)),
+    marke: formularMarke(S, kennung, new Date(Date.now() - 10_000)),
     ip: `203.0.${nummer % 250}.10`,
     ...mehr,
   };
@@ -135,7 +135,9 @@ describe("anmelden", () => {
     const s = await seite();
     const faelle = [
       eingabe(s.kennung, { falle: "https://beispiel.invalid" }),
-      eingabe(s.kennung, { marke: formularMarke(S, new Date()) }),
+      eingabe(s.kennung, { marke: formularMarke(S, s.kennung, new Date()) }),
+      eingabe(s.kennung, { marke: formularMarke(S, "andere-seite", new Date(Date.now() - 10_000)) }),
+      eingabe(s.kennung, { marke: formularMarke(S, s.kennung, new Date(Date.now() - 61 * 60_000)) }),
       eingabe(s.kennung, { marke: "123.abc" }),
     ];
     for (const e of faelle) {
@@ -164,6 +166,27 @@ describe("anmelden", () => {
     }
     expect(proIp.filter(Boolean)).toHaveLength(20);
     expect(proIp[20]).toBe(false);
+  });
+
+  it("begrenzt auch Anfragen ohne erkennbare IP gemeinsam", async () => {
+    const s = await seite();
+    const mitMail = [];
+    for (let i = 0; i < 21; i++) {
+      const r = await anmelden(abh(), eingabe(s.kennung, { ip: null }));
+      mitMail.push(r.art === "angenommen" && r.mail !== null);
+    }
+    expect(mitMail.filter(Boolean)).toHaveLength(20);
+  });
+
+  it("nennt in der Mail die Werbe-Einwilligung nur, wenn sie erteilt wurde", async () => {
+    const s = await seite();
+    const ohne = await anmelden(abh(), eingabe(s.kennung, { werbung: false }));
+    const mit = await anmelden(abh(), eingabe(s.kennung, { werbung: true }));
+    if (ohne.art !== "angenommen" || !ohne.mail || mit.art !== "angenommen" || !mit.mail) {
+      throw new Error("Mail fehlt");
+    }
+    expect(ohne.mail.text).not.toMatch(/Werbung/);
+    expect(mit.mail.text).toMatch(/Werbung/);
   });
 
   it("antwortet bei schon bestätigter Adresse genauso und schickt keine Mail", async () => {

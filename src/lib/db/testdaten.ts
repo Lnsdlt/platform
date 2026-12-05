@@ -163,6 +163,6 @@ export async function legeBetriebseinstellungAn(sql: Sql): Promise<void> {
   await sql`
     insert into betrieb_einstellung (
       raten_mails_je_adresse, raten_anmeldungen_je_ip, raten_fenster_minuten,
-      raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden
-    ) values (3, 20, 60, 24, 3)`;
+      raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden, formular_hoechstalter_minuten
+    ) values (3, 20, 60, 24, 3, 60)`;
 }

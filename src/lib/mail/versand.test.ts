@@ -56,6 +56,29 @@ describe("Bestätigungsmail", () => {
     aktion: "Beispielaktion",
     basisUrl: "http://localhost:3000",
     links: { bestaetigen: "TOKEN_B", abmelden: "TOKEN_A", loeschen: "TOKEN_L" },
+    einwilligungen: { werbung: false, verlosung: false },
+  });
+
+  it("nennt, was mit dem Klick bestätigt wird, nur die Einwilligungen dieser Anmeldung", () => {
+    expect(m.text).toMatch(/Teilnahme/);
+    expect(m.text).not.toMatch(/Werbung|Verlosung/);
+    const mitAllem = baueBestaetigungsmail({
+      an: "erika@beispiel.invalid", verein: "V", sponsor: "S", aktion: "A", basisUrl: "http://localhost:3000",
+      links: { bestaetigen: "B", abmelden: "A", loeschen: "L" },
+      einwilligungen: { werbung: true, verlosung: true },
+    });
+    expect(mitAllem.text).toMatch(/Werbung/);
+    expect(mitAllem.text).toMatch(/Verlosung/);
+  });
+
+  it("nimmt keine Zeilenumbrüche aus Namen in Absender oder Betreff", () => {
+    const z = baueBestaetigungsmail({
+      an: "erika@beispiel.invalid", verein: "V\r\nBcc: x@beispiel.invalid", sponsor: "S\n", aktion: "A",
+      basisUrl: "http://localhost:3000", links: { bestaetigen: "B", abmelden: "A", loeschen: "L" },
+      einwilligungen: { werbung: false, verlosung: false },
+    });
+    expect(z.absenderName).not.toMatch(/[\r\n]/);
+    expect(z.betreff).not.toMatch(/[\r\n]/);
   });
 
   it("kommt vom Verein mit Sponsor als Absendername (W2)", () => {
@@ -76,6 +99,7 @@ describe("Bestätigungsmail", () => {
         baueBestaetigungsmail({
           an: "erika@beispiel.invalid", verein: "V", sponsor: "S", aktion: "A", basisUrl,
           links: { bestaetigen: "B", abmelden: "A", loeschen: "L" },
+          einwilligungen: { werbung: false, verlosung: false },
         }),
       ).toThrow(/APP_BASIS_URL/);
     }
