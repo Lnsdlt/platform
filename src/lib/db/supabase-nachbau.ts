@@ -1,0 +1,17 @@
+// Ohne Laufzeit-Importe über "@/": Die Skripte unter scripts/ laden diese Datei
+// direkt mit Node.
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { Sql } from "postgres";
+
+const NACHBAU_DATEI = fileURLToPath(
+  new URL("../../../db/lokal/supabase-nachbau.sql", import.meta.url),
+);
+
+/**
+ * Bildet lokal und in der Prüfkette nach, was Supabase in jedem Projekt
+ * schon mitbringt. Läuft nie gegen Supabase selbst und gehört nicht zu den Migrationen.
+ */
+export async function wendeSupabaseNachbauAn(sql: Sql): Promise<void> {
+  await sql.unsafe(readFileSync(NACHBAU_DATEI, "utf8"));
+}

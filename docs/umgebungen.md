@@ -6,11 +6,24 @@
 | test | Kopie des Produkts zum Ausprobieren | erfundene Testdaten | Agenten über Pull Requests |
 | produktion | Echtbetrieb | echte Daten | nur über zusammengeführten Code auf `main` |
 
-Die Umgebung steht in der Variable `APP_UMGEBUNG` (`lokal`, `test`, `produktion`). Fehlt sie, gilt `lokal`. Die Prüfung liegt in `src/lib/umgebung.ts` und weist unbekannte Werte ab. Beim Start der Anwendung wird sie ab Schritt 2 aufgerufen, bisher läuft sie nur im Test.
+Die Umgebung steht in der Variable `APP_UMGEBUNG` (`lokal`, `test`, `produktion`). Fehlt sie, gilt `lokal`. Die Prüfung liegt in `src/lib/umgebung.ts` und weist unbekannte Werte ab. Beim Start jeder Server-Instanz ruft `src/instrumentation.ts` sie auf. Ein unbekannter Wert bricht den Start ab.
+
+## Lokale Datenbank
+
+Lokal und in der Prüfkette läuft Postgres 17 ohne Supabase. Was Supabase von sich aus mitbringt (Rollen `anon`, `authenticated`, `service_role`, Schema `auth`, Voreinstellungen für Rechte), bildet `db/lokal/supabase-nachbau.sql` nach. Diese Datei läuft nie gegen Supabase.
+
+| Pfad | Inhalt |
+|---|---|
+| `docker-compose.yml` | lokaler Postgres auf `localhost:54322` |
+| `supabase/migrations/` | Migrationen im Format der Supabase-CLI, laufen später unverändert auf Supabase |
+| `db/lokal/supabase-nachbau.sql` | Nachbau der Supabase-Grundausstattung, nur lokal und in der Prüfkette |
+| `scripts/db-vorbereiten.ts` | legt die Datenbank `hometurf` an und wendet Nachbau und Migrationen an |
+
+Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie danach. Tests und Skripte verbinden nur mit `localhost`, `127.0.0.1` oder `::1` und brechen bei `APP_UMGEBUNG=produktion` ab (Regel 8, `src/lib/db/ziel.ts`).
 
 ## Stand
 
-Eingerichtet: lokal, automatische Prüfkette, Region `fra1` in `vercel.json`.
+Eingerichtet: lokal mit eigener Datenbank, automatische Prüfkette mit Postgres, Region `fra1` in `vercel.json`.
 
 Offen, weil dafür Konten des Inhabers nötig sind:
 

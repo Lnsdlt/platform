@@ -12,6 +12,22 @@ jobs:
   pruefen:
     name: Lint, Typen, Tests, Build
     runs-on: ubuntu-latest
+    # Tests laufen gegen einen echten Postgres, nur so lässt sich RLS prüfen.
+    # Das Passwort ist ein unkritischer Beispielwert und gilt nur in diesem Lauf.
+    services:
+      datenbank:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 54322:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:54322/postgres
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -21,6 +37,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run db:vorbereiten
       - run: npm test
       - run: npm run build
 
