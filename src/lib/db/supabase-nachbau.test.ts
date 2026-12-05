@@ -1,0 +1,61 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { wendeSupabaseNachbauAn } from "./supabase-nachbau";
+import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
+
+// Der Nachbau bildet lokal und in der Prüfkette nach, was Supabase von sich aus
+// mitbringt. Er gehört nicht zu den Migrationen. Die Tests halten fest, welche
+// Voreinstellungen von Supabase die Regeln in den Migrationen später abfangen müssen.
+describe("Supabase-Nachbau", () => {
+  let db: Testdatenbank;
+
+  beforeAll(async () => {
+    db = await erzeugeTestdatenbank();
+  });
+  afterAll(async () => {
+    await db.entfernen();
+  });
+
+  it("legt die Rollen anon, authenticated und service_role an", async () => {
+    const rollen = await db.sql`
+      select rolname, rolbypassrls, rolcanlogin from pg_roles
+      where rolname in ('anon', 'authenticated', 'service_role')
+      order by rolname`;
+    expect(rollen.map((r) => [r.rolname, r.rolbypassrls, r.rolcanlogin])).toEqual([
+      ["anon", false, false],
+      ["authenticated", false, false],
+      ["service_role", true, false],
+    ]);
+  });
+
+  it("gibt wie Supabase neuen Tabellen in public Rechte für anon (das müssen die Migrationen abfangen)", async () => {
+    await db.sql`create table voreinstellung_beispiel (wert int)`;
+    const [{ darf }] = await db.sql`
+      select has_table_privilege('anon', 'public.voreinstellung_beispiel', 'select') as darf`;
+    expect(darf).toBe(true);
+    await db.sql`drop table voreinstellung_beispiel`;
+  });
+
+  it("liest auth.uid() und auth.jwt() aus request.jwt.claims", async () => {
+    const ergebnis = await db.sql.begin(async (tx) => {
+      await tx`select set_config('request.jwt.claims', ${JSON.stringify({
+        sub: "00000000-0000-4000-8000-000000000001",
+        role: "authenticated",
+      })}, true)`;
+      return tx`select auth.uid() as uid, auth.jwt() ->> 'role' as rolle`;
+    });
+    expect(ergebnis[0]).toEqual({
+      uid: "00000000-0000-4000-8000-000000000001",
+      rolle: "authenticated",
+    });
+  });
+
+  it("liefert auth.uid() leer, wenn keine Angaben gesetzt sind", async () => {
+    const [{ uid }] = await db.sql`select auth.uid() as uid`;
+    expect(uid).toBeNull();
+  });
+
+  it("lässt sich mehrfach anwenden", async () => {
+    await expect(wendeSupabaseNachbauAn(db.sql)).resolves.toBeUndefined();
+    await expect(wendeSupabaseNachbauAn(db.sql)).resolves.toBeUndefined();
+  });
+});
