@@ -386,8 +386,8 @@ Offen, bitte bestätigen oder ändern:
 | H5 | Auskunft der Ansprechperson | Eigene Daten im Bereich `/verein` |
 | H6 | Frist für alte Wappen | 30 Tage nach dem Ersetzen, als Betriebseinstellung |
 | H7 | Uploads je Verein und Tag | 10, als Betriebseinstellung |
-| H9 | Fristen, die am Verein hängen (alte Wappen, Daten ersetzter Ansprechpersonen) | Betriebseinstellungen statt Einstellungen je Aktion, weil sie zu keiner Aktion gehören. CLAUDE.md nennt Löschfristen sonst je Aktion. |
 | H8 | Höchsthöhe des Wappens | 2000 Pixel, zusätzlich zu Q4 (1000 Pixel Breite) |
+| H9 | Fristen, die am Verein hängen (alte Wappen, Daten ersetzter Ansprechpersonen) | Betriebseinstellungen statt Einstellungen je Aktion, weil sie zu keiner Aktion gehören. CLAUDE.md nennt Löschfristen sonst je Aktion. |
 | P1 | Rückzug einer Zusage | Per Mail an Hometurf, eingetragen in Schritt 4 |
 | P2 | Werbekennzeichnung | „Anzeige“ auf dem Aushang, „#Werbung“ in WhatsApp und Instagram. Endgültig klärt das der Anwalt. |
 | P3 | Text selbst bearbeiten | In Stufe 1 nicht. Sonst müssten bearbeitete Texte erneut geprüft werden. |
