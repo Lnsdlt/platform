@@ -117,3 +117,14 @@ describe("Texte bei erreichter Obergrenze [H G1]", () => {
     expect(teilenSatz(offen)).toMatch(/jede bestätigte Teilnahme zählt/);
   });
 });
+
+describe("Standzeile bei erreichter Obergrenze", () => {
+  it("nennt keinen Betrag je Teilnahme mehr", () => {
+    const z = standZeilen({ ...STAND, teilnahmen: 168, erreichtCent: 50_000, obergrenzeErreicht: true }, "V", true);
+    expect(z.teilnahmen).toBe("168 bestätigte Teilnahmen");
+  });
+
+  it("verspricht nach dem Absenden nicht, dass die Teilnahme Geld bringt", () => {
+    expect(ANTWORT_TEXT.angenommen).not.toMatch(/zählt/);
+  });
+});
