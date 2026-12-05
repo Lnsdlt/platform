@@ -69,11 +69,16 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
             required={formular.werbungPflicht}
             checked={werbung}
             onChange={(e) => setWerbung(e.target.checked)}
+            aria-describedby={fehler.has("werbung") ? "werbung-hinweis werbung-fehler" : "werbung-hinweis"}
+            aria-invalid={fehler.has("werbung") || undefined}
           />{" "}
           {formular.texte.werbung}
-          {formular.werbungPflicht ? " (nötig für die Teilnahme)" : " (freiwillig)"}
         </label>
-        {fehler.has("werbung") && <span> {FELD_TEXT.werbung}</span>}
+      </p>
+      {/* Eigener Zusatz, getrennt vom versionierten Wortlaut (Regel 6). */}
+      <p id="werbung-hinweis">
+        {formular.werbungPflicht ? "Diese Einwilligung ist nötig für die Teilnahme." : "Diese Einwilligung ist freiwillig."}
+        {fehler.has("werbung") && <span id="werbung-fehler"> {FELD_TEXT.werbung}</span>}
       </p>
       {/* Bei Kopplung steht direkt an der Checkbox, dass sie auch die Verlosung auslöst. */}
       {formular.verlosung?.anWerbungGekoppelt && <p>{verlosungSatz(formular.verlosung)}</p>}
@@ -88,10 +93,12 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
               required
               checked={alter}
               onChange={(e) => setAlter(e.target.checked)}
+              aria-describedby={fehler.has("alter") ? "alter-fehler" : undefined}
+              aria-invalid={fehler.has("alter") || undefined}
             />{" "}
             Ich bin mindestens {formular.mindestalter} Jahre alt.
           </label>
-          {fehler.has("alter") && <span> {FELD_TEXT.alter}</span>}
+          {fehler.has("alter") && <span id="alter-fehler"> {FELD_TEXT.alter}</span>}
         </p>
       )}
 
@@ -102,15 +109,14 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
         </details>
       )}
 
-      <details>
-        <summary>Datenschutz</summary>
-        <Text text={formular.texte.datenschutz} />
-      </details>
-
       {antwort?.art === "eingabe_fehler" && <p role="alert">Bitte prüf deine Angaben.</p>}
       {/* Ohne Kopplung nimmt jede Anmeldung teil. Das steht direkt am Knopf. */}
       {formular.verlosung && !formular.verlosung.anWerbungGekoppelt && <p>{verlosungSatz(formular.verlosung)}</p>}
       <p>{datenschutzSatz()}</p>
+      <details>
+        <summary>Datenschutz</summary>
+        <Text text={formular.texte.datenschutz} />
+      </details>
       <p>
         <button type="submit" disabled={laeuft}>
           Mitmachen
