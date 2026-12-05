@@ -52,6 +52,8 @@ async function legeFassungAn(
 
 interface Eingabe {
   email?: string;
+  /** Normalisierte Adresse, sonst gleich der Adresse. */
+  normalisiert?: string;
   vorname?: string;
   nachname?: string;
   werbung?: boolean;
@@ -78,7 +80,7 @@ async function anmelden(f: Fassung, e: Eingabe = {}, vereinId = f.vereinId): Pro
   };
   const [{ ergebnis }] = await imVereinsvorgang(db.appSql, vereinId, (tx) => tx`
     select intern.anmelden(
-      ${f.avId}, ${e.vorname ?? "Erika"}, ${e.nachname ?? "Beispiel"}, ${email}, ${email},
+      ${f.avId}, ${e.vorname ?? "Erika"}, ${e.nachname ?? "Beispiel"}, ${email}, ${e.normalisiert ?? email},
       ${e.werbung ?? false}, ${e.alter ?? null},
       'beispiel.invalid', false, ${testPruefwert()},
       ${links.bestaetigen}, ${links.abmelden}, ${links.loeschen}
@@ -247,11 +249,11 @@ describe("Anmelden", () => {
 
   it("lässt nach Ablauf der Frist eine erneute Anmeldung wieder zur Bestätigung kommen", async () => {
     const f = await legeFassungAn();
-    const erste = await anmelden(f);
+    const erste = await anmelden(f, { werbung: true });
     await db.sql`
       update teilnahme set angemeldet_am = now() - interval '8 days'
       where aktion_je_verein_id = ${f.avId}`;
-    const zweite = await anmelden(f, { email: erste.email });
+    const zweite = await anmelden(f, { email: erste.email, werbung: false });
     expect(zweite.ergebnis).toBe("mail");
     expect(await bestaetigen(f, erste.links.bestaetigen, testPruefwert())).toBe("ungueltig");
     expect(await bestaetigen(f, zweite.links.bestaetigen, testPruefwert())).toBe("bestaetigt");
@@ -259,6 +261,66 @@ describe("Anmelden", () => {
       select count(*)::int as n from teilnahme
       where aktion_je_verein_id = ${f.avId} and bestaetigt_am is not null`;
     expect(n).toBe(1);
+    // Die Werbe-Einwilligung der ersten, nie bestätigten Anmeldung wird nicht mitbestätigt.
+    const bestaetigt = await db.sql`
+      select x.art from einwilligung_ereignis e join einwilligungstext x on x.id = e.einwilligungstext_id
+      join teilnahme t on t.id = e.teilnahme_id
+      where t.aktion_je_verein_id = ${f.avId} and e.art = 'bestaetigt'`;
+    expect(bestaetigt.map((z) => z.art)).toEqual(["datenschutz"]);
+  });
+
+  it("beginnt die Frist bei jeder erneuten Anmeldung neu, auch kurz vor ihrem Ablauf", async () => {
+    const f = await legeFassungAn();
+    const erste = await anmelden(f);
+    await db.sql`
+      update teilnahme set angemeldet_am = now() - interval '7 days' + interval '2 minutes'
+      where aktion_je_verein_id = ${f.avId}`;
+    const zweite = await anmelden(f, { email: erste.email });
+    const [{ tage }] = await db.sql`
+      select extract(epoch from ablauf - now()) / 86400 as tage from link_token
+      where pruefwert = ${zweite.links.bestaetigen}`;
+    expect(Number(tage)).toBeGreaterThan(6.9);
+  });
+
+  it("legt bei gleichzeitigen Anmeldungen derselben neuen Adresse genau einen Fan und eine Teilnahme an", async () => {
+    const f = await legeFassungAn();
+    const email = neueAdresse();
+    const ergebnisse = await Promise.all([1, 2, 3, 4, 5].map(() => anmelden(f, { email })));
+    expect(ergebnisse.map((r) => r.ergebnis)).toEqual(["mail", "mail", "mail", "mail", "mail"]);
+    const [{ fans, teilnahmen }] = await db.sql`
+      select (select count(*)::int from fan where verein_id = ${f.vereinId}) as fans,
+             (select count(*)::int from teilnahme where aktion_je_verein_id = ${f.avId}) as teilnahmen`;
+    expect({ fans, teilnahmen }).toEqual({ fans: 1, teilnahmen: 1 });
+  });
+
+  it("schickt bei einem unbestätigten Fan an die neu eingegebene Adresse und übernimmt sie erst mit dem Klick", async () => {
+    const f = await legeFassungAn();
+    const echt = neueAdresse();
+    const fremd = echt.replace("@", "+fremd@");
+    const erste = await anmelden(f, { email: fremd, normalisiert: echt });
+    const zweite = await anmelden(f, { email: echt, normalisiert: echt });
+    const [{ e1 }] = await db.sql`select email_neu as e1 from link_token where pruefwert = ${erste.links.bestaetigen}`;
+    const [{ e2 }] = await db.sql`select email_neu as e2 from link_token where pruefwert = ${zweite.links.bestaetigen}`;
+    expect({ e1, e2 }).toEqual({ e1: null, e2: echt });
+    const [{ vorher }] = await db.sql`select email as vorher from fan where email_normalisiert = ${echt}`;
+    expect(vorher).toBe(fremd);
+    expect(await bestaetigen(f, zweite.links.bestaetigen, testPruefwert())).toBe("bestaetigt");
+    const [{ nachher }] = await db.sql`select email as nachher from fan where email_normalisiert = ${echt}`;
+    expect(nachher).toBe(echt);
+  });
+
+  it("lässt die Adresse eines bestätigten Fans durch eine neue Anmeldung unberührt", async () => {
+    const f = await legeFassungAn();
+    const echt = neueAdresse();
+    const erste = await anmelden(f, { email: echt });
+    await bestaetigen(f, erste.links.bestaetigen, testPruefwert());
+    const andere = await legeFassungAn({}, { vereinId: f.vereinId });
+    const zweite = await anmelden(andere, { email: echt.replace("@", "+x@"), normalisiert: echt });
+    const [{ e }] = await db.sql`select email_neu as e from link_token where pruefwert = ${zweite.links.bestaetigen}`;
+    expect(e).toBeNull();
+    expect(await bestaetigen(andere, zweite.links.bestaetigen, testPruefwert())).toBe("bestaetigt");
+    const [{ email }] = await db.sql`select email from fan where email_normalisiert = ${echt}`;
+    expect(email).toBe(echt);
   });
 
   it("antwortet bei erneuter Anmeldung nach der Bestätigung still, ohne neue Links oder Einwilligungen", async () => {

@@ -178,13 +178,33 @@ describe("anmelden", () => {
     expect(fremd.mail.text).toMatch(/Fremdname Beispiel/);
   });
 
-  it("schickt die Mail für einen bekannten Fan an die gespeicherte Adresse", async () => {
+  it("schickt bei einem unbestätigten Fan an die eingegebene Adresse, auch wenn zuerst eine Variante kam", async () => {
     const s = await seite();
     const adresse = `erika.${++nummer}@beispiel.invalid`;
-    await anmelden(abh(), eingabe(s.kennung, { email: adresse }));
-    const zweite = await anmelden(abh(), eingabe(s.kennung, { email: adresse.replace("@", "+zusatz@") }));
+    await anmelden(abh(), eingabe(s.kennung, { email: adresse.replace("@", "+fremd@") }));
+    const zweite = await anmelden(abh(), eingabe(s.kennung, { email: adresse }));
     if (zweite.art !== "angenommen" || !zweite.mail) throw new Error("Mail fehlt");
     expect(zweite.mail.an).toBe(adresse);
+  });
+
+  it("schickt bei einem bestätigten Fan an die bestätigte Adresse", async () => {
+    const s = await seite();
+    const adresse = `erika.${++nummer}@beispiel.invalid`;
+    const erste = await anmelden(abh(), eingabe(s.kennung, { email: adresse }));
+    if (erste.art !== "angenommen" || !erste.mail) throw new Error("Mail fehlt");
+    expect(await bestaetigeTeilnahme(abh(), tokenAus(erste.mail.text, "bestaetigen"))).toBe("bestaetigt");
+    // Zweite Aktion desselben Vereins.
+    const aktion2 = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    const av2 = await legeAktionJeVereinAn(db.sql, aktion2, s.verein);
+    const [{ kennung }] = await db.sql`select kennung from aktion_je_verein where id = ${av2}`;
+    const neu = await anmelden(abh(), eingabe(kennung, { email: adresse.replace("@", "+x@") }));
+    if (neu.art !== "angenommen" || !neu.mail) throw new Error("Mail fehlt");
+    expect(neu.mail.an).toBe(adresse);
+  });
+
+  it("antwortet auf eine kaputte Kennung mit nicht offen statt mit einem Fehler", async () => {
+    expect(await anmelden(abh(), eingabe("ab\u0000cd"))).toEqual({ art: "nicht_offen" });
+    expect(await anmelden(abh(), eingabe("x".repeat(500)))).toEqual({ art: "nicht_offen" });
   });
 
   it("zählt fehlende Pflichtangaben nicht gegen die Ratenbegrenzung", async () => {
