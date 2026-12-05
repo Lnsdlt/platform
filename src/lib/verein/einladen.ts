@@ -36,11 +36,47 @@ export interface Einladung {
   mail: Mail;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Erfundener Zusatz, damit Namen und Adressen bei mehreren Läufen verschieden sind. */
 function zufall(): string {
   return neuesToken().replace(/[^a-z0-9]/gi, "").slice(0, 6).toLowerCase();
+}
+
+/**
+ * Legt den Einladungslink für eine Ansprechperson an und baut die Mail. Läuft in der
+ * Transaktion des Aufrufers. Das Token steht nur in der Mail.
+ */
+export async function einladungAnlegen(
+  t: Sql,
+  e: {
+    ansprechpersonId: string;
+    vereinId: string;
+    vereinName: string;
+    email: string;
+    sitzungSchluessel: string;
+    basisUrl: string;
+  },
+): Promise<Mail> {
+  const [b] = await t`select verein_einladung_gueltig_stunden as stunden from betrieb_einstellung`;
+  if (!b) throw new Error("Es gibt keine Betriebseinstellung.");
+  const token = neuesToken();
+  await t`
+    insert into verein_link (pruefwert, zweck, ansprechperson_id, verein_id, gueltig_bis)
+    values (
+      ${vereinLinkPruefwert(e.sitzungSchluessel, token)}, 'einladung', ${e.ansprechpersonId}, ${e.vereinId},
+      now() + make_interval(hours => ${b.stunden as number})
+    )`;
+  const [hinweis] = await t`select version, text from datenschutzhinweis_verein order by version desc limit 1`;
+  if (!hinweis) throw new Error("Es gibt keinen Datenschutzhinweis für Vereine.");
+  return baueEinladungsmail({
+    an: e.email,
+    verein: e.vereinName,
+    basisUrl: e.basisUrl,
+    token,
+    gueltigStunden: b.stunden as number,
+    datenschutzhinweis: { version: hinweis.version as number, text: hinweis.text as string },
+  });
 }
 
 export async function ladeEin(sql: Sql, o: EinladungsOptionen): Promise<Einladung> {
@@ -50,12 +86,11 @@ export async function ladeEin(sql: Sql, o: EinladungsOptionen): Promise<Einladun
   return (await sql.begin(async (tx) => {
     const t = tx as unknown as Sql;
     let betriebseinstellungAngelegt = false;
-    let [b] = await t`select verein_einladung_gueltig_stunden as stunden from betrieb_einstellung`;
+    const [b] = await t`select 1 from betrieb_einstellung`;
     if (!b) {
       // Nur lokal: die Testwerte aus den Plänen. Auf Supabase setzt der Inhaber sie selbst.
       await legeBetriebseinstellungAn(t);
       betriebseinstellungAngelegt = true;
-      [b] = await t`select verein_einladung_gueltig_stunden as stunden from betrieb_einstellung`;
     }
 
     let aktionId = o.aktionId;
@@ -76,27 +111,17 @@ export async function ladeEin(sql: Sql, o: EinladungsOptionen): Promise<Einladun
       values (${vereinId}, 'Erika', 'Beispiel', ${email})
       returning id`;
 
-    const token = neuesToken();
-    await t`
-      insert into verein_link (pruefwert, zweck, ansprechperson_id, verein_id, gueltig_bis)
-      values (
-        ${vereinLinkPruefwert(o.sitzungSchluessel, token)}, 'einladung', ${ansprechpersonId}, ${vereinId},
-        now() + make_interval(hours => ${b.stunden as number})
-      )`;
-    const [hinweis] = await t`
-      select version, text from datenschutzhinweis_verein order by version desc limit 1`;
-    if (!hinweis) throw new Error("Es gibt keinen Datenschutzhinweis für Vereine.");
-
+    const mail = await einladungAnlegen(t, {
+      ansprechpersonId,
+      vereinId,
+      vereinName,
+      email,
+      sitzungSchluessel: o.sitzungSchluessel,
+      basisUrl: o.basisUrl,
+    });
     return {
       zusammenfassung: { aktionId, vereinId, aktionJeVereinId, ansprechpersonId, betriebseinstellungAngelegt },
-      mail: baueEinladungsmail({
-        an: email,
-        verein: vereinName,
-        basisUrl: o.basisUrl,
-        token,
-        gueltigStunden: b.stunden as number,
-        datenschutzhinweis: { version: hinweis.version as number, text: hinweis.text as string },
-      }),
+      mail,
     };
   })) as Einladung;
 }

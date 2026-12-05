@@ -13,6 +13,11 @@ export interface FristenBericht {
   pruefung: number;
   /** Gelöschte Zähler der Ratenbegrenzung. */
   zaehler: number;
+  /**
+   * Vereinszugang (Plan 3, Abschnitt 8): entfernte Daten ersetzter Ansprechpersonen und
+   * gelöschte abgelaufene Links und Sitzungen.
+   */
+  verein: number;
 }
 
 const TEILE = [
@@ -20,6 +25,7 @@ const TEILE = [
   ["fans", "fans"],
   ["pruefung", "pruefung"],
   ["zaehler", "zaehler"],
+  ["verein", "verein"],
 ] as const;
 
 /**
