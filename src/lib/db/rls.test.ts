@@ -1,4 +1,4 @@
-import type { Sql } from "postgres";
+import type { TransactionSql } from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { APP_ROLLE } from "./supabase-nachbau";
 import {
@@ -114,11 +114,15 @@ describe("Rechte und Rollen", () => {
       rolcreaterole: false,
       rolcreatedb: false,
     });
+    // Rollen gelten für den ganzen Cluster. Dieselbe Mitgliedschaft kann deshalb von
+    // mehreren Gebern stammen (etwa frühere Läufe); entscheidend sind Rolle und Optionen.
     const mitglied = await db.sql`
-      select g.rolname from pg_auth_members m
+      select distinct g.rolname, m.admin_option from pg_auth_members m
       join pg_roles g on g.oid = m.roleid join pg_roles u on u.oid = m.member
       where u.rolname = ${APP_ROLLE}`;
-    expect(mitglied.map((m) => m.rolname)).toEqual([VORGANGSROLLE]);
+    expect(mitglied.map((m) => ({ ...m }))).toEqual([
+      { rolname: VORGANGSROLLE, admin_option: false },
+    ]);
   });
 
   it("macht fan_vorgang und die Login-Rolle zu Eigentümern von nichts und gibt der Login-Rolle kein Recht an Tabellen", async () => {
@@ -211,7 +215,7 @@ describe("Mandantentrennung", () => {
 
   it.each([
     ["verein", "id", (v: VereinMitDaten) => v.vereinId],
-    ["aktion_je_verein", "id", (v: VereinMitDaten) => v.aktionJeVereinId],
+    ["aktion_je_verein", "verein_id", (v: VereinMitDaten) => v.vereinId],
     ["fan", "id", (v: VereinMitDaten) => v.fanId],
     ["teilnahme", "id", (v: VereinMitDaten) => v.teilnahmeId],
     ["link_token", "verein_id", (v: VereinMitDaten) => v.vereinId],
@@ -248,13 +252,13 @@ describe("Mandantentrennung", () => {
   });
 
   it("lässt nicht für einen fremden Verein schreiben", async () => {
-    const versuche: Array<(tx: Sql) => Promise<unknown>> = [
+    const versuche: Array<(tx: TransactionSql) => Promise<unknown>> = [
       (tx) => tx`
         insert into fan (verein_id, vorname, nachname, email, email_normalisiert)
         values (${b.vereinId}, 'Max', 'Beispiel', 'max@beispiel.invalid', 'max@beispiel.invalid')`,
       (tx) => tx`
         insert into teilnahme (aktion_je_verein_id, aktion_id, verein_id)
-        select id, aktion_id, verein_id from aktion_je_verein where id = ${b.aktionJeVereinId}`,
+        values (${b.aktionJeVereinId}, ${b.aktionId}, ${b.vereinId})`,
       (tx) => tx`
         insert into einwilligung_ereignis (verein_id, fan_id, einwilligungstext_id, art)
         values (${b.vereinId}, ${b.fanId}, ${texte.datenschutz}, 'erteilt')`,

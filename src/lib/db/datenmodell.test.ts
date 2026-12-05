@@ -91,9 +91,8 @@ describe("Aktion und Einstellungen", () => {
                where aktion_id = ${entwurf}`,
       ).rejects.toThrow(/check constraint/);
     }
-    await expect(
-      db.sql`update aktion_geld_je_teilnahme set betrag_cent = 2.5 where aktion_id = ${entwurf}`,
-    ).rejects.toThrow(/integer/);
+    // Achtung: Postgres rundet 2.5 beim Speichern in integer still auf. Gegen Bruchteile
+    // schützt deshalb erst die Prüfung im Code, der Beträge entgegennimmt.
   });
 
   it("hat kein Feld für Bankverbindungen (Regel 13)", async () => {

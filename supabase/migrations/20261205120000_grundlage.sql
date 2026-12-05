@@ -1,0 +1,56 @@
+-- Grundlage: Rollen der Anwendung, Schema für interne Hilfsfunktionen, Rechte-Voreinstellungen.
+--
+-- Rollen gelten für den ganzen Server. Sie werden nach dem Muster aus docs/umgebungen.md
+-- angelegt, damit die Migration lokal in vielen Testdatenbanken laufen kann.
+
+-- fan_vorgang: In diese Rolle wechselt jeder Vorgang der Anwendung (SET LOCAL ROLE).
+-- Kein Login, kein BYPASSRLS, Eigentümerin von nichts. Was sie sieht, regelt RLS.
+do $$
+begin
+  create role fan_vorgang nologin noinherit;
+exception when duplicate_object or unique_violation then null;
+end
+$$;
+
+-- hometurf_server: Mit dieser Rolle meldet sich die Anwendung an. Sie hat selbst keine Rechte
+-- an Tabellen und darf nur in fan_vorgang wechseln. Das Passwort wird außerhalb des
+-- Repositorys gesetzt (Regel 1). Ohne Passwort ist keine Anmeldung möglich.
+do $$
+begin
+  create role hometurf_server login noinherit;
+exception when duplicate_object or unique_violation then null;
+end
+$$;
+
+do $$
+begin
+  grant fan_vorgang to hometurf_server;
+exception when duplicate_object or unique_violation then null;
+end
+$$;
+
+-- Supabase gibt anon, authenticated und service_role von sich aus Rechte an allem Neuen
+-- in public. Das wird hier für alles abgeschaltet, was diese Migrationen anlegen.
+-- Zusätzlich entzieht jede Migration die Rechte ausdrücklich je Objekt.
+alter default privileges in schema public revoke all on tables from anon, authenticated, service_role;
+alter default privileges in schema public revoke all on sequences from anon, authenticated, service_role;
+alter default privileges in schema public revoke all on functions from anon, authenticated, service_role;
+alter default privileges revoke execute on functions from public;
+
+-- Schema für interne Hilfsfunktionen. Supabase gibt es nicht über seine API frei.
+create schema if not exists intern;
+revoke all on schema intern from public, anon, authenticated, service_role;
+grant usage on schema intern to fan_vorgang;
+
+-- Der Verein des laufenden Vorgangs. Der Server setzt ihn je Transaktion mit
+-- set_config('app.verein_id', ..., true), nie aus einer Eingabe des Fans.
+-- Ohne gesetzten Verein ist das Ergebnis leer, und keine Regel lässt etwas durch.
+create or replace function intern.verein_id() returns uuid
+language sql stable
+set search_path = ''
+as $$
+  select nullif(current_setting('app.verein_id', true), '')::uuid
+$$;
+
+revoke all on function intern.verein_id() from public, anon, authenticated, service_role;
+grant execute on function intern.verein_id() to fan_vorgang;

@@ -128,6 +128,7 @@ export async function legeTeilnahmeAn(
 
 /** Ein Verein mit eigener Fassung einer Aktion, einem Fan, einer Teilnahme und Nachweisen. */
 export interface VereinMitDaten {
+  aktionId: string;
   vereinId: string;
   aktionJeVereinId: string;
   fanId: string;
@@ -153,5 +154,5 @@ export async function legeVereinMitDatenAn(
   await sql`
     insert into link_token (pruefwert, zweck, verein_id, fan_id)
     values (${testPruefwert()}, 'abmelden', ${vereinId}, ${fanId})`;
-  return { vereinId, aktionJeVereinId, fanId, teilnahmeId };
+  return { aktionId, vereinId, aktionJeVereinId, fanId, teilnahmeId };
 }
