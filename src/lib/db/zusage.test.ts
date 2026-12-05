@@ -426,17 +426,46 @@ describe("Rücksetzen vor der Freischaltung", () => {
   }
 
   it("setzt beim Anlegen einer Geldeinstellung zurück", async () => {
-    // Ohne Geldeinstellung kann niemand zusagen. Der Trigger muss trotzdem greifen, falls eine
-    // Zusage auf anderem Weg bestand. Hier direkt geschrieben, nur für den Test.
+    // Ohne Geldeinstellung lässt die Datenbank keine Zusage gelten. Der Rücksetz-Trigger bleibt
+    // als zweite Sicherung. Um ihn allein zu prüfen, wird die Prüfung von zugesagt_am hier nur in
+    // dieser Transaktion abgeschaltet.
     const f = await zugesagterFall();
     await db.sql`delete from aktion_geld_je_teilnahme where aktion_id = ${f.aktion}`;
-    await db.sql`
-      update aktion_je_verein av set zugesagt_am = z.zeitpunkt from zusage z
-      where z.aktion_je_verein_id = av.id and av.id = ${f.av}`;
+    await db.sql.begin(async (tx) => {
+      await tx`alter table aktion_je_verein disable trigger aktion_je_verein_zugesagt_pruefen`;
+      await tx`
+        update aktion_je_verein av set zugesagt_am = z.zeitpunkt from zusage z
+        where z.aktion_je_verein_id = av.id and av.id = ${f.av}`;
+      await tx`alter table aktion_je_verein enable trigger aktion_je_verein_zugesagt_pruefen`;
+    });
     expect(await zugesagtAm(f.av)).not.toBeNull();
     await db.sql`
       insert into aktion_geld_je_teilnahme (aktion_id, betrag_cent, obergrenze_cent) values (${f.aktion}, 300, 50000)`;
     expect(await zugesagtAm(f.av)).toBeNull();
+  });
+
+  it("lässt ein Rücksetzen nicht durch ein Update aufheben, solange die Werte abweichen", async () => {
+    const wiederSetzen = (f: Fall) => db.sql`
+      update aktion_je_verein av set zugesagt_am = (
+        select z.zeitpunkt from zusage z where z.aktion_je_verein_id = av.id order by z.zeitpunkt desc limit 1)
+      where av.id = ${f.av}`;
+    const f = await zugesagterFall();
+    await db.sql`update aktion_geld_je_teilnahme set betrag_cent = betrag_cent + 1 where aktion_id = ${f.aktion}`;
+    await expect(wiederSetzen(f)).rejects.toThrow(/passenden Zusage/);
+    await db.sql`update aktion set ende = ende + interval '1 hour' where id = ${f.aktion}`;
+    await expect(wiederSetzen(f)).rejects.toThrow(/passenden Zusage/);
+    // Stimmen die Werte wieder überein, passt die Zusage wieder.
+    await db.sql`update aktion_geld_je_teilnahme set betrag_cent = betrag_cent - 1 where aktion_id = ${f.aktion}`;
+    await db.sql`update aktion set ende = ende - interval '1 hour' where id = ${f.aktion}`;
+    await wiederSetzen(f);
+    expect(await zugesagtAm(f.av)).not.toBeNull();
+    // Nach einer neuen Version des Zusagetextes nicht mehr, im Entwurf.
+    await db.sql`
+      insert into zusagetext (kampagnentyp, version, text)
+      select 'geld_je_teilnahme', max(version) + 1, ${"ENTWURF, nicht rechtsgeprüft. Wieder " + ++nummer}
+      from zusagetext where kampagnentyp = 'geld_je_teilnahme'`;
+    expect(await zugesagtAm(f.av)).toBeNull();
+    await expect(wiederSetzen(f)).rejects.toThrow(/passenden Zusage/);
   });
 
   it("setzt bei Änderungen ohne Einfluss auf die Zusage nicht zurück", async () => {

@@ -130,23 +130,44 @@ begin
 end
 $$;
 
--- zugesagt_am nur zusammen mit einer passenden Zusage (Plan, Abschnitt 3): Der Zeitpunkt muss
--- der der jüngsten Zusage zu genau dieser aktion_je_verein sein. Eine ältere, zurückgesetzte
--- Zusage mit veralteten Werten lässt sich so nicht wieder gültig machen. Zurücksetzen auf leer
--- ist immer erlaubt.
+-- zugesagt_am nur zusammen mit einer passenden Zusage (Plan, Abschnitt 3), auch für die
+-- Eigentümerin der Tabellen:
+-- - Der Zeitpunkt muss der der jüngsten Zusage zu genau dieser aktion_je_verein sein.
+-- - Deren Prüfwert muss zu den Werten passen, die jetzt gelten. Vor der Freischaltung gilt
+--   dabei die höchste Version des Zusagetextes, danach die Version der Zusage selbst (eine neue
+--   Version wirkt nach der Freischaltung nicht mehr).
+-- So hebt kein Update ein Rücksetzen auf. Zurücksetzen auf leer ist immer erlaubt.
 create or replace function intern.pruefe_zugesagt_am() returns trigger
 language plpgsql
 set search_path = ''
 as $$
+declare
+  v_passt boolean;
 begin
-  if new.zugesagt_am is not null
-     and (tg_op = 'INSERT' or new.zugesagt_am is distinct from old.zugesagt_am) then
-    if new.zugesagt_am is distinct from (
-      select z.zeitpunkt from public.zusage z
-      where z.aktion_je_verein_id = new.id order by z.zeitpunkt desc, z.id desc limit 1
-    ) then
-      raise exception 'zugesagt_am gibt es nur mit einer passenden Zusage.' using errcode = 'check_violation';
-    end if;
+  if new.zugesagt_am is null
+     or (tg_op = 'UPDATE' and new.zugesagt_am is not distinct from old.zugesagt_am) then
+    return new;
+  end if;
+  select z.zeitpunkt = new.zugesagt_am
+         and z.pruefwert = intern.zusage_pruefwert(
+           t.version, t.pruefsumme, g.betrag_cent, g.obergrenze_cent,
+           a.beginn, a.ende, a.nachfrist_stunden, s.name)
+    into v_passt
+  from (
+    select z.zeitpunkt, z.pruefwert, z.zusagetext_id from public.zusage z
+    where z.aktion_je_verein_id = new.id order by z.zeitpunkt desc, z.id desc limit 1
+  ) z
+  join public.aktion a on a.id = new.aktion_id
+  join public.sponsor s on s.id = a.sponsor_id
+  join public.aktion_geld_je_teilnahme g on g.aktion_id = a.id
+  join lateral (
+    select zt.version, zt.pruefsumme from public.zusagetext zt
+    where (a.status = 'entwurf' and zt.kampagnentyp = a.kampagnentyp)
+       or (a.status <> 'entwurf' and zt.id = z.zusagetext_id)
+    order by zt.version desc limit 1
+  ) t on true;
+  if v_passt is not true then
+    raise exception 'zugesagt_am gibt es nur mit einer passenden Zusage.' using errcode = 'check_violation';
   end if;
   return new;
 end
@@ -164,7 +185,7 @@ create or replace function intern.zusage_pruefwert(
   p_beginn timestamptz, p_ende timestamptz, p_nachfrist_stunden integer, p_sponsor_name text
 )
 returns text
-language sql immutable
+language sql stable
 set search_path = ''
 as $$
   select encode(extensions.digest(jsonb_build_array(
