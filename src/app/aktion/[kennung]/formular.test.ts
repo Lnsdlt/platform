@@ -24,6 +24,18 @@ function feld(html: string, name: string): string | null {
 }
 
 describe("Anmeldeformular", () => {
+  it("trennt den Hinweis Pflicht oder freiwillig sichtbar vom Werbetext", () => {
+    const html = formular({ werbungPflicht: true });
+    const label = /<label>(?:(?!<\/label>)[\s\S])*Werbung Entwurf(?:(?!<\/label>)[\s\S])*<\/label>/.exec(html)?.[0] ?? "";
+    expect(label).not.toContain("nötig");
+    expect(html).toContain("nötig für die Teilnahme");
+  });
+
+  it("zeigt eine deutsche Seite für unbekannte Adressen", async () => {
+    const { default: NichtGefunden } = await import("@/app/not-found");
+    expect(renderToStaticMarkup(createElement(NichtGefunden))).toMatch(/gibt es nicht/);
+  });
+
   it("schickt die Felder unter den Namen, die die Server Action liest", () => {
     const html = formular({ mindestalter: 16 });
     for (const name of Object.values(FELD)) expect(feld(html, name), name).not.toBeNull();
@@ -46,8 +58,9 @@ describe("Anmeldeformular", () => {
     const html = formular();
     expect(html).toContain(datenschutzSatz());
     expect(html.indexOf(datenschutzSatz())).toBeLessThan(html.indexOf('type="submit"'));
-    // Der Satz steht nicht nur im zugeklappten Block.
-    expect(html.slice(0, html.indexOf(datenschutzSatz()))).not.toMatch(/<details>(?![\s\S]*<\/details>)/);
+    // Der Satz sagt "unten": Der Block mit dem Datenschutztext steht danach.
+    expect(datenschutzSatz()).toMatch(/unten/);
+    expect(html.indexOf("<summary>Datenschutz</summary>")).toBeGreaterThan(html.indexOf(datenschutzSatz()));
   });
 
   it("nennt die Verlosung ohne Kopplung am Knopf und mit Kopplung an der Werbe-Checkbox", () => {
