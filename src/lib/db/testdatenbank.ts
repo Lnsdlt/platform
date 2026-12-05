@@ -41,6 +41,16 @@ export async function erzeugeTestdatenbank(optionen: Optionen = {}): Promise<Tes
   await mitAdmin(admin, (a) => a.unsafe(`create database ${name}`));
 
   const ziel: LokalesZiel = { ...admin, database: name };
+
+  // Der Nachbau läuft über eine eigene, danach geschlossene Verbindung. Er setzt den
+  // Suchpfad der Datenbank, und das gilt nur für Verbindungen, die danach entstehen.
+  try {
+    await mitAdmin(ziel, (a) => wendeSupabaseNachbauAn(a));
+  } catch (fehler) {
+    await mitAdmin(admin, (a) => a.unsafe(`drop database if exists ${name} with (force)`));
+    throw fehler;
+  }
+
   const sql = postgres({ ...ziel, max: 4, onnotice: () => {} });
   const migrationsSql = postgres({
     ...ziel,
@@ -56,7 +66,6 @@ export async function erzeugeTestdatenbank(optionen: Optionen = {}): Promise<Tes
   };
 
   try {
-    await wendeSupabaseNachbauAn(sql);
     if (!optionen.ohneMigrationen) {
       await wendeMigrationenAn(migrationsSql, MIGRATIONEN_ORDNER);
     }
