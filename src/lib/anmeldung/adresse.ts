@@ -1,5 +1,6 @@
 // Normalisierung der E-Mail-Adresse für die Doppelprüfung [P2]. Gespeichert wird zusätzlich
-// die Adresse, wie der Fan sie beim ersten Mal eingegeben hat. An sie gehen alle Mails.
+// die Adresse, wie der Fan sie eingegeben hat (in NFC). Bei einem unbestätigten Fan hängt eine
+// abweichende Schreibweise am Bestätigungslink und wird erst mit dessen Klick übernommen.
 
 import { domainToASCII } from "node:url";
 

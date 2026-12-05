@@ -50,7 +50,8 @@ export async function anmeldenAktion(
   }
   if (ergebnis.art === "angenommen" && ergebnis.mail) {
     const mail = ergebnis.mail;
-    after(() => d.versand.senden(mail));
+    // Fehler beim Versand können die Adresse enthalten. Ins Log kommt nur der Code (Regel 2).
+    after(() => d.versand.senden(mail).catch((fehler) => protokolliereFehler("mailversand", fehler)));
   }
   return antwortFuerFormular(ergebnis);
 }

@@ -55,7 +55,7 @@ Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie dan
 - Die Anwendung schreibt nur über die Funktionen `intern.anmelden`, `intern.bestaetigen` und `intern.rate_zaehlen` (SECURITY DEFINER). Sie setzen voraus, dass die Eigentümerin der Migrationen BYPASSRLS hat (lokal `nachbau_postgres`, auf Supabase `postgres`). Die Migration bricht ab, wenn das nicht so ist. Beim Einrichten von Supabase trotzdem prüfen: `select rolbypassrls from pg_roles where rolname = 'postgres'`.
 - In Produktion nimmt die Anwendung bis zur Abnahme keine Anmeldung und keine Bestätigung an (`src/lib/anmeldung/sperre.ts`). Aufheben kann das nur der Inhaber mit einer Änderung im Code. Auf Vercel gilt `VERCEL_ENV=production` immer als Produktion, auch wenn `APP_UMGEBUNG` fehlt.
 
-- Unerwartete Fehler in Seiten und Server Actions werden abgefangen. Ins Log kommt nur der SQLSTATE (`src/lib/server/fehler.ts`), nie Meldung oder Detail, denn darin können Name und Adresse stehen (Regel 2).
+- Unerwartete Fehler in Seiten, Server Actions und beim Mailversand nach der Antwort werden abgefangen. Ins Log kommt nur der SQLSTATE (`src/lib/server/fehler.ts`), nie Meldung oder Detail, denn darin können Name und Adresse stehen (Regel 2).
 
 Bekannte Grenzen bis zum Einrichten von Vercel und Brevo:
 

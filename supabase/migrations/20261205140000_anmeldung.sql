@@ -16,9 +16,10 @@ begin
 end
 $$;
 
--- Merkt, ob der Fan für diese Teilnahme neu angelegt wurde. Das ist ein Prüfmerkmal. Ob ein
--- Fan gelöscht wird, entscheidet dagegen nur, ob er danach noch eine Teilnahme hat [P5].
-alter table public.teilnahme add column fan_neu boolean not null default false;
+-- Merkt, ob der Fan für diese Teilnahme neu angelegt wurde. Das ist ein Prüfmerkmal und wird
+-- wie die anderen zur Prüffrist entfernt (dann null). Ob ein Fan gelöscht wird, entscheidet
+-- dagegen nur, ob er danach noch eine Teilnahme hat [P5].
+alter table public.teilnahme add column fan_neu boolean default false;
 
 -- Jede erteilte Einwilligung gehört zu dem Bestätigungslink ihrer Anmeldung. Bestätigt wird
 -- nur, was zu dem angeklickten Link gehört.

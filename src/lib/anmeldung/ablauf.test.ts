@@ -241,14 +241,19 @@ describe("anmelden", () => {
     expect(await bestaetigeTeilnahme(abh(), tokenAus(beiB.mail.text, "bestaetigen"))).toBe("schon_dabei");
   });
 
-  it("speichert und schreibt die Adresse in NFC an und weist zu lange Rohformen als Eingabefehler ab", async () => {
+  it("speichert und schreibt die Adresse in NFC an und lässt keine Eingabe an der Datenbank scheitern", async () => {
     const s = await seite();
     const nfd = `e\u0301rika${++nummer}@beispiel.invalid`;
     const r = await anmelden(abh(), eingabe(s.kennung, { email: nfd }));
     if (r.art !== "angenommen" || !r.mail) throw new Error("Mail fehlt");
     expect(r.mail.an).toBe(nfd.normalize("NFC"));
     const lang = `${"e\u0301".repeat(30)}@${["\u1EC7".repeat(50), "\u1EC7".repeat(50), "\u1EC7".repeat(50)].join(".")}.de`;
-    expect(await anmelden(abh(), eingabe(s.kennung, { email: lang.normalize("NFD") }))).toEqual({
+    // In NFD über 254 Codepunkte, in NFC gültig: wird angenommen, die Datenbank scheitert nicht.
+    const zerlegt = await anmelden(abh(), eingabe(s.kennung, { email: lang.normalize("NFD") }));
+    if (zerlegt.art !== "angenommen" || !zerlegt.mail) throw new Error("Mail fehlt");
+    expect(zerlegt.mail.an).toBe(lang.normalize("NFC"));
+    // Auch in NFC zu lang: Eingabefehler statt Datenbankfehler.
+    expect(await anmelden(abh(), eingabe(s.kennung, { email: `${"\u00e9".repeat(250)}@b.de` }))).toEqual({
       art: "eingabe_fehler",
       felder: ["email"],
     });

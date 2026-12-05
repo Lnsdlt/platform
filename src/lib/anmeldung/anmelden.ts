@@ -49,12 +49,13 @@ export type AnmeldeErgebnis =
 
 const NEUTRAL: AnmeldeErgebnis = { art: "angenommen", mail: null };
 const MAX_NAME = 100;
+const MAX_ADRESSE = 254;
 
 const KENNUNG = /^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/;
 const STEUERZEICHEN = /[\u0000-\u001f\u007f]/;
 
 function name(wert: string): string | null {
-  const n = wert.trim();
+  const n = wert.trim().normalize("NFC");
   return n.length >= 1 && n.length <= MAX_NAME && !STEUERZEICHEN.test(n) ? n : null;
 }
 
@@ -68,8 +69,10 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
 
   const vorname = name(e.vorname);
   const nachname = name(e.nachname);
-  const adresse = e.email.trim();
-  const normalisiert = normalisiereAdresse(adresse);
+  // Gespeichert und angeschrieben wird die Adresse in NFC. Die Datenbank prüft ihre Länge in
+  // Codepunkten, deshalb hier genauso.
+  const adresse = e.email.trim().normalize("NFC");
+  const normalisiert = [...adresse].length <= MAX_ADRESSE ? normalisiereAdresse(adresse) : null;
   const felder: Feld[] = [];
   if (!vorname) felder.push("vorname");
   if (!nachname) felder.push("nachname");
