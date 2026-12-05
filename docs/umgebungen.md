@@ -57,7 +57,8 @@ Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie dan
 - In Produktion nimmt die Anwendung bis zur Abnahme keine Anmeldung und keine Bestätigung an (`src/lib/anmeldung/sperre.ts`). Aufheben kann das nur der Inhaber mit einer Änderung im Code. Auf Vercel gilt `VERCEL_ENV=production` immer als Produktion, auch wenn `APP_UMGEBUNG` fehlt.
 
 - Unerwartete Fehler in Seiten, Server Actions (auch fehlende Einstellungen) und beim Mailversand nach der Antwort werden abgefangen. Im Entwicklungsmodus schreibt Next.js die Argumente von Server Actions nicht ins Terminal (`logging.serverFunctions: false`).
-- Außerhalb von `lokal` weist die Anwendung die Beispielschlüssel aus `.env.example` ab. Ins Log kommt nur der SQLSTATE (`src/lib/server/fehler.ts`), nie Meldung oder Detail, denn darin können Name und Adresse stehen (Regel 2).
+  Ins Log kommt nur der SQLSTATE (`src/lib/server/fehler.ts`), nie Meldung oder Detail, denn darin können Name und Adresse stehen (Regel 2). Ausnahme sind Fehler in der Einstellung (`KonfigurationsFehler`): Ihre Meldung nennt nur den Namen der Variable und kommt ganz ins Log.
+- Außerhalb von `lokal` weist die Anwendung die Beispielschlüssel aus `.env.example` ab.
 
 Bekannte Grenzen bis zum Einrichten von Vercel und Brevo:
 

@@ -1,3 +1,5 @@
+import { KonfigurationsFehler } from "@/lib/konfiguration";
+import type { Umgebung } from "@/lib/umgebung";
 /** Geheime Schlüssel für Prüfwerte. Sie liegen nur in .env.local, Vercel und GitHub (Regel 1). */
 export interface Schluessel {
   /** Prüfwert der Adresse je Aktion [H Z1]. */
@@ -16,7 +18,7 @@ function lies(umgebung: Record<string, string | undefined>, name: string): strin
   const wert = umgebung[name];
   if (!wert || wert.length < MINDESTLAENGE) {
     // Der Wert selbst steht nie in der Meldung.
-    throw new Error(`${name} fehlt oder ist kürzer als ${MINDESTLAENGE} Zeichen.`);
+    throw new KonfigurationsFehler(`${name} fehlt oder ist kürzer als ${MINDESTLAENGE} Zeichen.`);
   }
   return wert;
 }
@@ -27,12 +29,12 @@ function lies(umgebung: Record<string, string | undefined>, name: string): strin
  */
 export function leseSchluessel(
   umgebung: Record<string, string | undefined>,
-  art: "lokal" | "test" | "produktion" = "lokal",
+  art: Umgebung,
 ): Schluessel {
   if (art !== "lokal") {
     for (const name of ["PRUEFWERT_SCHLUESSEL", "TOKEN_SCHLUESSEL", "RATEN_SCHLUESSEL"]) {
       if (umgebung[name]?.startsWith(BEISPIEL)) {
-        throw new Error(`${name} ist ein Beispielwert und gilt nur lokal.`);
+        throw new KonfigurationsFehler(`${name} ist ein Beispielwert und gilt nur lokal.`);
       }
     }
   }
@@ -42,7 +44,7 @@ export function leseSchluessel(
     raten: lies(umgebung, "RATEN_SCHLUESSEL"),
   };
   if (new Set(Object.values(schluessel)).size !== 3) {
-    throw new Error("PRUEFWERT_SCHLUESSEL, TOKEN_SCHLUESSEL und RATEN_SCHLUESSEL müssen verschieden sein.");
+    throw new KonfigurationsFehler("PRUEFWERT_SCHLUESSEL, TOKEN_SCHLUESSEL und RATEN_SCHLUESSEL müssen verschieden sein.");
   }
   return schluessel;
 }

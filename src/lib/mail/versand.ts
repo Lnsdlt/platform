@@ -1,3 +1,4 @@
+import { KonfigurationsFehler } from "@/lib/konfiguration";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
@@ -40,9 +41,9 @@ export const MAIL_ORDNER = ".mails";
 
 export function mailVersandFuer(art: string | undefined, umgebung: Umgebung): MailVersand {
   if (umgebung === "produktion" && (art === "datei" || art === "speicher")) {
-    throw new Error("In Produktion gibt es keinen Mailversand in Dateien oder Speicher.");
+    throw new KonfigurationsFehler("In Produktion gibt es keinen Mailversand in Dateien oder Speicher.");
   }
   if (art === "speicher") return new SpeicherVersand();
   if (art === "datei") return new DateiVersand(MAIL_ORDNER);
-  throw new Error('MAIL_VERSAND muss "datei" oder "speicher" sein.');
+  throw new KonfigurationsFehler('MAIL_VERSAND muss "datei" oder "speicher" sein.');
 }

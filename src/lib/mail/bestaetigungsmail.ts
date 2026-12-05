@@ -1,3 +1,4 @@
+import { KonfigurationsFehler } from "@/lib/konfiguration";
 import type { Mail } from "./versand";
 
 export interface BestaetigungsmailDaten {
@@ -24,10 +25,10 @@ export function pruefeBasisUrl(basisUrl: string): string {
   try {
     url = new URL(basisUrl);
   } catch {
-    throw new Error("APP_BASIS_URL ist keine gültige Adresse.");
+    throw new KonfigurationsFehler("APP_BASIS_URL ist keine gültige Adresse.");
   }
   if ((url.protocol !== "http:" && url.protocol !== "https:") || url.origin !== basisUrl.replace(/\/$/, "")) {
-    throw new Error("APP_BASIS_URL muss http(s)://host[:port] ohne Pfad sein.");
+    throw new KonfigurationsFehler("APP_BASIS_URL muss http(s)://host[:port] ohne Pfad sein.");
   }
   return url.origin;
 }

@@ -22,7 +22,8 @@ export function normalisiereAdresse(roh: string): string | null {
   const nfc = roh.trim().normalize("NFC");
   // Kompatibilitätszeichen (etwa Kelvin-Zeichen, Vollbreite) und unsichtbare Formatzeichen
   // sehen aus wie andere Zeichen. Solche Adressen werden abgewiesen statt umgedeutet.
-  if (nfc !== nfc.normalize("NFKC") || /\p{Cf}/u.test(nfc)) return null;
+  // Im Domainteil prüft domainToASCII Zeichen wie ZWNJ nach UTS 46, deshalb nur vorne.
+  if (nfc !== nfc.normalize("NFKC") || /\p{Cf}/u.test(nfc.slice(0, nfc.lastIndexOf("@")))) return null;
   const adresse = nfc.toLowerCase();
   if (adresse.length > MAX_LAENGE || !FORM.test(adresse)) return null;
   const at = adresse.lastIndexOf("@");
