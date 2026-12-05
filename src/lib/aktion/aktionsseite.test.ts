@@ -236,6 +236,16 @@ describe("Geldzähler über intern.geldzaehler (Plan 2)", () => {
     expect(await zaehler(b.verein, a.av)).toBeNull();
   });
 
+  it("trennt zwei Aktionen desselben Vereins", async () => {
+    const a = await seite();
+    const aktion2 = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    const av2 = await legeAktionJeVereinAn(db.sql, aktion2, a.verein);
+    await bestaetigte(a, 1);
+    await bestaetigte({ verein: a.verein, av: av2 }, 4);
+    expect(await zaehler(a.verein, a.av)).toBe(1);
+    expect(await zaehler(a.verein, av2)).toBe(4);
+  });
+
   it("gibt ohne gesetzten Verein nichts heraus", async () => {
     const s = await seite();
     await bestaetigte(s, 1);

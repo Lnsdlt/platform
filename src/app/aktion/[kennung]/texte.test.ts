@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Feld } from "@/lib/anmeldung/anmelden";
-import { absaetze, ANTWORT_TEXT, FELD_TEXT, standZeilen, verlosungSatz, vorlaeufig, zeitpunkt } from "./texte";
+import { absaetze, abschluss, ANTWORT_TEXT, datenschutzSatz, FELD_TEXT, standZeilen, verlosungSatz, vorlaeufig, zeitpunkt } from "./texte";
 
 const STAND = { teilnahmen: 7, erreichtCent: 2_100, betragJeTeilnahmeCent: 300, obergrenzeCent: 50_000 };
 
@@ -83,5 +83,18 @@ describe("absaetze", () => {
       "Dritter.",
     ]);
     expect(absaetze("Nur einer.")).toEqual(["Nur einer."]);
+  });
+});
+
+describe("Datenschutz und Abschluss", () => {
+  it("sagt am Knopf, dass Mitmachen die Datenschutzhinweise einschließt", () => {
+    expect(datenschutzSatz()).toMatch(/Mit „Mitmachen“/);
+    expect(datenschutzSatz()).toMatch(/Datenschutzhinweise/);
+  });
+
+  it("dankt nach dem Ende Sponsor und Teilnehmenden", () => {
+    expect(abschluss({ titel: "T", sponsor: "Beispiel Stadtwerke", verein: "TSV Beispielstadt" })).toBe(
+      "Die Aktion ist beendet. Danke an Beispiel Stadtwerke und an alle, die für TSV Beispielstadt mitgemacht haben!",
+    );
   });
 });
