@@ -71,6 +71,18 @@ describe("Rechte und Rollen", () => {
         and has_table_privilege(r.oid, c.oid, p.recht)`;
     expect(funde).toEqual([]);
 
+    // Auch Rechte an einzelnen Spalten (etwa grant select (email) on fan to anon).
+    const spalten = await db.sql`
+      select r.rolname, c.relname, p.recht
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join pg_roles r
+      cross join unnest(array['select', 'insert', 'update', 'references']) as p(recht)
+      where n.nspname in ('public', 'intern') and c.relkind in ('r', 'p', 'v', 'm')
+        and r.rolname = any(${API_ROLLEN}::text[])
+        and has_any_column_privilege(r.oid, c.oid, p.recht)`;
+    expect(spalten).toEqual([]);
+
     const sequenzen = await db.sql`
       select r.rolname, c.relname from pg_class c
       join pg_namespace n on n.oid = c.relnamespace
@@ -286,6 +298,98 @@ describe("Mandantentrennung", () => {
       return teilnahme.id;
     });
     expect(ergebnis).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  describe("Schutz gegen erfundene Teilnahmen und Nachweise im eigenen Verein", () => {
+    let entwurf: string;
+    let avEntwurf: string;
+    let avOhneZusage: string;
+    let avAbgelaufen: string;
+
+    beforeAll(async () => {
+      const sponsor = await legeSponsorAn(db.sql, "Beispiel Brauerei");
+      entwurf = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+      avEntwurf = await legeAktionJeVereinAn(db.sql, entwurf, a.vereinId);
+      const offen = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+      avOhneZusage = await legeAktionJeVereinAn(db.sql, offen, a.vereinId, false);
+      const vorbei = await legeAktionAn(db.sql, {
+        sponsorId: sponsor,
+        texte,
+        beginn: new Date(Date.now() - 20 * 24 * 3600 * 1000),
+        ende: new Date(Date.now() - 10 * 24 * 3600 * 1000),
+      });
+      avAbgelaufen = await legeAktionJeVereinAn(db.sql, vorbei, a.vereinId);
+    });
+
+    async function neuerFan(tx: TransactionSql): Promise<string> {
+      const email = `fan-${testPruefwert().slice(0, 8)}@beispiel.invalid`;
+      const [fan] = await tx`
+        insert into fan (verein_id, vorname, nachname, email, email_normalisiert)
+        values (${a.vereinId}, 'Max', 'Beispiel', ${email}, ${email}) returning id`;
+      return fan.id;
+    }
+
+    async function teilnahmeAnlegen(avId: string, zusatz = "") {
+      return imVereinsvorgang(db.appSql, a.vereinId, async (tx) => {
+        const fanId = await neuerFan(tx);
+        return tx.unsafe(
+          `insert into teilnahme (aktion_je_verein_id, aktion_id, verein_id, fan_id${zusatz ? ", " + zusatz.split("=")[0] : ""})
+           select id, aktion_id, verein_id, $1${zusatz ? ", " + zusatz.split("=")[1] : ""}
+           from aktion_je_verein where id = $2 returning id`,
+          [fanId, avId],
+        );
+      });
+    }
+
+    it("lässt eine Teilnahme nicht schon bestätigt oder rückdatiert anlegen", async () => {
+      await expect(teilnahmeAnlegen(a.aktionJeVereinId, "bestaetigt_am=now()")).rejects.toThrow(
+        /permission denied/,
+      );
+      await expect(
+        teilnahmeAnlegen(a.aktionJeVereinId, "angemeldet_am='2020-01-01'::timestamptz"),
+      ).rejects.toThrow(/permission denied/);
+    });
+
+    it("lässt keine Teilnahme ohne Fan anlegen", async () => {
+      await expect(
+        imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
+          insert into teilnahme (aktion_je_verein_id, aktion_id, verein_id)
+          values (${a.aktionJeVereinId}, ${a.aktionId}, ${a.vereinId})`),
+      ).rejects.toThrow(/row-level security/);
+    });
+
+    it("lässt Teilnahmen nur an einer freigeschalteten, zugesagten, laufenden Aktion zu", async () => {
+      for (const av of [avEntwurf, avOhneZusage, avAbgelaufen]) {
+        await expect(teilnahmeAnlegen(av)).rejects.toThrow(/row-level security/);
+      }
+      const [t] = await teilnahmeAnlegen(a.aktionJeVereinId);
+      expect(t.id).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
+    it("lässt Einwilligungen nur als erteilt und ohne eigenen Zeitpunkt anfügen", async () => {
+      const anfuegen = (spalten: string, werte: string) =>
+        imVereinsvorgang(db.appSql, a.vereinId, (tx) =>
+          tx.unsafe(
+            `insert into einwilligung_ereignis (verein_id, fan_id, einwilligungstext_id, art${spalten})
+             values ($1, $2, $3, ${werte})`,
+            [a.vereinId, a.fanId, texte.datenschutz],
+          ),
+        );
+      await expect(anfuegen("", "'bestaetigt'")).rejects.toThrow(/row-level security/);
+      await expect(anfuegen("", "'widerrufen'")).rejects.toThrow(/row-level security/);
+      await expect(anfuegen(", zeitpunkt", "'erteilt', '2020-01-01'")).rejects.toThrow(
+        /permission denied/,
+      );
+      await expect(anfuegen("", "'erteilt'")).resolves.toBeDefined();
+    });
+
+    it("lässt Links nur unverbraucht anlegen", async () => {
+      await expect(
+        imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
+          insert into link_token (pruefwert, zweck, verein_id, fan_id, verbraucht_am)
+          values (${testPruefwert()}, 'abmelden', ${a.vereinId}, ${a.fanId}, now())`),
+      ).rejects.toThrow(/permission denied/);
+    });
   });
 
   it("erlaubt fan_vorgang weder Ändern noch Löschen", async () => {

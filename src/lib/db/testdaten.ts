@@ -70,14 +70,14 @@ export async function legeAktionAn(sql: Sql, e: AktionsEinstellungen): Promise<s
     insert into aktion (
       sponsor_id, titel, kampagnentyp, beginn, ende, nachfrist_stunden,
       frist_unbestaetigt_tage, pruef_frist_tage, loeschfrist_ohne_werbung_tage,
-      werbe_einwilligung, mindestalter, verlosung, verlosung_an_werbung_gekoppelt,
+      werbe_einwilligung, altersabfrage, mindestalter, verlosung, verlosung_an_werbung_gekoppelt,
       text_datenschutz_id, text_werbung_id, text_verlosung_id
     ) values (
       ${e.sponsorId}, ${"Beispielaktion " + zufall()}, 'geld_je_teilnahme',
       ${e.beginn ?? new Date(jetzt - 24 * 3600 * 1000)},
       ${e.ende ?? new Date(jetzt + 27 * 24 * 3600 * 1000)},
       48, 7, 14, 30,
-      ${e.werbeEinwilligung ?? "kuer"}, ${e.mindestalter ?? null}, ${verlosung}, false,
+      ${e.werbeEinwilligung ?? "kuer"}, ${e.mindestalter != null}, ${e.mindestalter ?? null}, ${verlosung}, false,
       ${e.texte.datenschutz}, ${e.texte.werbung}, ${verlosung ? e.texte.verlosung : null}
     )
     returning id`;

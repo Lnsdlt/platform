@@ -41,7 +41,14 @@ describe("Einwilligungstexte (Regel 6)", () => {
       await expect(sql`delete from einwilligungstext where id = ${texte.werbung}`).rejects.toThrow(
         /unveränderlich/,
       );
-      await expect(sql`truncate einwilligungstext cascade`).rejects.toThrow(/unveränderlich|aktion/);
+    }
+  });
+
+  it("lässt sich nicht leeren, auch nicht mit cascade", async () => {
+    // Nur die Meldung der Textsperre zählt. Ein Treffer der Aktionssperre oder des
+    // Fremdschlüssels würde verdecken, dass die Textsperre fehlt.
+    for (const sql of [db.sql, db.migrationsSql]) {
+      await expect(sql`truncate einwilligungstext cascade`).rejects.toThrow(/unveränderlich/);
     }
   });
 
@@ -68,6 +75,22 @@ describe("Aktion und Einstellungen", () => {
     await expect(
       db.sql`update aktion set verlosung_an_werbung_gekoppelt = true where id = ${entwurf}`,
     ).rejects.toThrow(/check constraint/);
+  });
+
+  it("verlangt die Altersabfrage ausdrücklich, passend zum Mindestalter", async () => {
+    const id = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+    const [{ altersabfrage }] = await db.sql`select altersabfrage from aktion where id = ${id}`;
+    expect(altersabfrage).toBe(false);
+    await expect(
+      db.sql`update aktion set altersabfrage = null where id = ${id}`,
+    ).rejects.toThrow(/null value/);
+    await expect(
+      db.sql`update aktion set altersabfrage = true where id = ${id}`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      db.sql`update aktion set mindestalter = 16 where id = ${id}`,
+    ).rejects.toThrow(/check constraint/);
+    await db.sql`update aktion set altersabfrage = true, mindestalter = 16 where id = ${id}`;
   });
 
   it("verlangt ein Ende nach dem Beginn", async () => {
@@ -107,15 +130,39 @@ describe("Aktion und Einstellungen", () => {
     const [{ id }] = await db.sql`
       insert into aktion (
         sponsor_id, titel, kampagnentyp, beginn, ende, nachfrist_stunden, frist_unbestaetigt_tage,
-        pruef_frist_tage, loeschfrist_ohne_werbung_tage, werbe_einwilligung, verlosung,
-        verlosung_an_werbung_gekoppelt, text_datenschutz_id, text_werbung_id
+        pruef_frist_tage, loeschfrist_ohne_werbung_tage, werbe_einwilligung, altersabfrage,
+        verlosung, verlosung_an_werbung_gekoppelt, text_datenschutz_id, text_werbung_id
       ) values (
         ${sponsor}, 'Ohne Geld', 'geld_je_teilnahme', now(), now() + interval '1 day', 48, 7, 14, 30,
-        'kuer', false, false, ${texte.datenschutz}, ${texte.werbung}
+        'kuer', false, false, false, ${texte.datenschutz}, ${texte.werbung}
       ) returning id`;
     await expect(
       db.sql`update aktion set status = 'freigeschaltet' where id = ${id}`,
     ).rejects.toThrow(/Betrag und Obergrenze/);
+  });
+
+  it("ändert Betrag und Obergrenze nicht, während die Aktion gerade freigeschaltet wird", async () => {
+    const id = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+    const freischalten = await db.sql.reserve();
+    const aendern = await db.sql.reserve();
+    try {
+      await freischalten`begin`;
+      await freischalten`update aktion set status = 'freigeschaltet' where id = ${id}`;
+      // Die Änderung muss auf die Freischaltung warten, statt den alten Stand zu sehen.
+      await aendern`begin`;
+      await aendern`set local lock_timeout = '300ms'`;
+      await expect(
+        aendern`update aktion_geld_je_teilnahme set betrag_cent = 1 where aktion_id = ${id}`,
+      ).rejects.toThrow(/lock timeout/);
+      await aendern`rollback`;
+      await freischalten`commit`;
+      await expect(
+        db.sql`update aktion_geld_je_teilnahme set betrag_cent = 1 where aktion_id = ${id}`,
+      ).rejects.toThrow(/freigeschaltet/);
+    } finally {
+      freischalten.release();
+      aendern.release();
+    }
   });
 
   it("lässt eine Aktion im Entwurf ändern", async () => {
@@ -250,6 +297,29 @@ describe("Zusammenhalt der Vereine", () => {
 });
 
 describe("Löschen eines Fans", () => {
+  it("lässt Bestätigungslinks nur mit Fan und Ablauf zu, damit sie mit dem Fan verfallen", async () => {
+    const aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    const verein = await legeVereinAn(db.sql);
+    const av = await legeAktionJeVereinAn(db.sql, aktion, verein);
+    const fan = await legeFanAn(db.sql, verein);
+    const teilnahme = await legeTeilnahmeAn(db.sql, av, fan);
+    const morgen = new Date(Date.now() + 24 * 3600 * 1000);
+    await expect(
+      db.sql`insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, ablauf)
+             values (${testPruefwert()}, 'bestaetigen', ${verein}, ${teilnahme}, ${morgen})`,
+    ).rejects.toThrow(/check constraint/);
+    await expect(
+      db.sql`insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id)
+             values (${testPruefwert()}, 'bestaetigen', ${verein}, ${teilnahme}, ${fan})`,
+    ).rejects.toThrow(/check constraint/);
+    await db.sql`insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
+                 values (${testPruefwert()}, 'bestaetigen', ${verein}, ${teilnahme}, ${fan}, ${morgen})`;
+
+    await db.sql`delete from fan where id = ${fan}`;
+    const links = await db.sql`select 1 from link_token where verein_id = ${verein}`;
+    expect(links).toHaveLength(0);
+  });
+
   it("behält die Teilnahme als anonyme Zahl und entfernt Links", async () => {
     const aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
     const verein = await legeVereinAn(db.sql);
