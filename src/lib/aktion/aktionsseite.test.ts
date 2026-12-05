@@ -181,6 +181,9 @@ describe("Geldzähler (Regel 10, Regel 14)", () => {
     expect(cent.map((z) => z.spalte)).toEqual([
       "aktion_geld_je_teilnahme.betrag_cent",
       "aktion_geld_je_teilnahme.obergrenze_cent",
+      // Unveränderliche Momentaufnahme der Einstellung in der Zusage (Plan 3, B1), kein Stand.
+      "zusage_geld_je_teilnahme.betrag_cent",
+      "zusage_geld_je_teilnahme.obergrenze_cent",
     ]);
     // Verein, Fassung je Verein und Teilnahme haben keine Zahlenspalte, die mitzählen könnte.
     const zahlen = await db.sql`

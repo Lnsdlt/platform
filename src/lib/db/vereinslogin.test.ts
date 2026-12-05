@@ -245,8 +245,9 @@ describe("Sitzung", () => {
     const texte = await legeTexteAn(db.sql);
     const aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
     const v = await legeVereinMitDatenAn(db.sql, aktion, texte, "SV Mit Fans");
-    const email = adresse();
-    await legeAnsprechpersonAn(db.sql, v.vereinId, email);
+    // Die Zusage aus den Testdaten hat schon eine aktive Ansprechperson angelegt.
+    const [{ email }] = await db.sql`
+      select email from ansprechperson where verein_id = ${v.vereinId} and ersetzt_am is null`;
     const { pruefwert } = await anfordern(email);
     const sitzung = testPruefwert();
     await einloesen(pruefwert, sitzung);

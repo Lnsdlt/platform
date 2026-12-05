@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
@@ -8,12 +9,15 @@ import { vereinsAbhaengigkeiten } from "@/lib/server/verein-abhaengigkeiten";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { wirksameUmgebung } from "@/lib/umgebung";
 import { abmelden, linkEinloesen, loginAnfordern, loginLinkAnlegen, sitzungsCookie } from "@/lib/verein/zugang";
+import { zusagen } from "@/lib/verein/zusage";
 import {
   EINLOESE_FELD,
   LOGIN_FELD,
+  ZUSAGE_FELD,
   type AbmeldeAntwort,
   type EinloeseAntwort,
   type LoginAntwort,
+  type ZusageAntwort,
 } from "./texte";
 
 // Server Actions des Vereinsbereichs (Plan 3, Abschnitt 1). Jede prüft selbst Herkunft und,
@@ -103,4 +107,28 @@ export async function abmeldenAktion(): Promise<AbmeldeAntwort> {
     protokolliereFehler("verein_abmelden", fehler);
     return "fehler";
   }
+}
+
+/**
+ * Zusagen (Plan 3, Abschnitt 3): nur mit gültiger Sitzung, eigener Herkunft und dem Prüfwert
+ * der gezeigten Werte. Danach die Seite neu laden, damit sie den neuen Stand zeigt.
+ */
+export async function zusagenAktion(_vorher: ZusageAntwort | null, formData: FormData): Promise<ZusageAntwort> {
+  if (gesperrt()) return "gesperrt";
+  let ergebnis: ZusageAntwort;
+  try {
+    const d = vereinsAbhaengigkeiten();
+    if (!d) return "fehler";
+    ergebnis = await zusagen(d, {
+      sitzungToken: (await cookies()).get(sitzungsCookie(d.umgebung).name)?.value,
+      aktionJeVereinId: feld(formData, ZUSAGE_FELD.aktionJeVerein),
+      pruefwert: feld(formData, ZUSAGE_FELD.pruefwert),
+      origin: (await anfrage()).origin,
+    });
+  } catch (fehler) {
+    protokolliereFehler("verein_zusagen", fehler);
+    return "fehler";
+  }
+  if (ergebnis !== "abgelehnt" && ergebnis !== "gesperrt") refresh();
+  return ergebnis;
 }

@@ -71,6 +71,19 @@ export interface AnsprechpersonAuskunft {
   };
   links: { zweck: "einladung" | "login"; erstellt_am: string; gueltig_bis: string; verbraucht_am: string | null }[];
   sitzungen: { erstellt_am: string; laeuft_ab: string; beendet_am: string | null }[];
+  /** Zusagen dieser Person mit ihrer Momentaufnahme (B1). */
+  zusagen: {
+    aktion: string;
+    zeitpunkt: string;
+    art: "erteilt" | "uebernommen";
+    zusagetext_version: number;
+    sponsor: string;
+    beginn: string;
+    ende: string;
+    nachfrist_stunden: number;
+    betrag_cent: number | null;
+    obergrenze_cent: number | null;
+  }[];
 }
 
 /** Auskunft für eine Ansprechperson, auch eine frühere ohne Zugang. Null, wenn es sie nicht gibt. */

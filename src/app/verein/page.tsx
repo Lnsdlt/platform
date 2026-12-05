@@ -3,13 +3,16 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { KnopfFormular } from "@/app/_teile/knopf-formular";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
+import { euro } from "@/lib/geld";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { vereinsAbhaengigkeiten } from "@/lib/server/verein-abhaengigkeiten";
 import { wirksameUmgebung } from "@/lib/umgebung";
 import type { AnsprechpersonAuskunft } from "@/lib/verein/ansprechperson";
 import { sitzungsCookie, vereinsAuskunft, vereinsBereich, type VereinsBereich } from "@/lib/verein/zugang";
-import { abmeldenAktion } from "./aktionen";
-import { ABMELDE_TEXT, LOGIN_TEXT } from "./texte";
+import { vereinsAktionen, zeitpunktText, type AktionDesVereins } from "@/lib/verein/zusage";
+import { abmeldenAktion, zusagenAktion } from "./aktionen";
+import { ABMELDE_TEXT, LOGIN_TEXT, NEU_ZUSAGEN_TEXT, ZUSTAND_TEXT } from "./texte";
+import { ZusageFormular } from "./zusage-formular";
 
 // Bereich des Vereins (Plan 3, Abschnitte 7 und 8). Er hängt an der Sitzung und wird bei jedem
 // Aufruf neu erzeugt. Kein "use cache", damit sich Vereine nie im Zwischenspeicher vermischen.
@@ -79,6 +82,38 @@ function Auskunft({ a }: { a: AnsprechpersonAuskunft }) {
           </tbody>
         </table>
       )}
+      <h3>Zusagen</h3>
+      {a.zusagen.length === 0 ? (
+        <p>Keine.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Aktion</th>
+              <th scope="col">Zeitpunkt</th>
+              <th scope="col">Art</th>
+              <th scope="col">Zusagetext</th>
+              <th scope="col">Werte</th>
+            </tr>
+          </thead>
+          <tbody>
+            {a.zusagen.map((z, i) => (
+              <tr key={i}>
+                <td>{z.aktion}</td>
+                <td>{zeit(z.zeitpunkt)}</td>
+                <td>{z.art === "erteilt" ? "Selbst zugesagt" : "Übernommen"}</td>
+                <td>Version {z.zusagetext_version}</td>
+                <td>
+                  {z.sponsor}, {zeit(z.beginn)} bis {zeit(z.ende)}, Nachfrist {z.nachfrist_stunden} Stunden
+                  {z.betrag_cent !== null && z.obergrenze_cent !== null
+                    ? `, ${euro(z.betrag_cent)} je Teilnahme, höchstens ${euro(z.obergrenze_cent)}`
+                    : ""}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <p>
         Abgelaufene Links und Sitzungen werden regelmäßig gelöscht. Wenn deine Daten gelöscht werden sollen, schreib an
         Hometurf.
@@ -87,7 +122,44 @@ function Auskunft({ a }: { a: AnsprechpersonAuskunft }) {
   );
 }
 
-function Bereich({ b, a }: { b: VereinsBereich; a: AnsprechpersonAuskunft | null }) {
+/** Eine Aktion des Vereins mit Zustand und, wenn offen, Zusagetext und Knopf (Plan 3, Abschnitt 3). */
+function Aktion({ a }: { a: AktionDesVereins }) {
+  return (
+    <article>
+      <h3>{a.titel}</h3>
+      <p>
+        Sponsor: {a.sponsor}. Zeitraum: {zeitpunktText(a.beginn)} bis {zeitpunktText(a.ende)}.
+        {a.betragCent !== null && a.obergrenzeCent !== null
+          ? ` ${euro(a.betragCent)} je bestätigter Teilnahme, höchstens ${euro(a.obergrenzeCent)}.`
+          : ""}
+      </p>
+      {a.bitteNeuZusagen && <p role="alert">{NEU_ZUSAGEN_TEXT}</p>}
+      <p>
+        {ZUSTAND_TEXT[a.zustand]}
+        {a.zugesagtAm ? ` Zugesagt am ${zeitpunktText(a.zugesagtAm)}.` : ""}
+      </p>
+      {a.zusage && (
+        <>
+          <h4>Zusagetext (Version {a.zusage.version})</h4>
+          {a.zusage.text.split(/\n\s*\n/).map((absatz, i) => (
+            <p key={i}>{absatz}</p>
+          ))}
+          <ZusageFormular aktion={zusagenAktion} aktionJeVereinId={a.aktionJeVereinId} pruefwert={a.zusage.pruefwert} />
+        </>
+      )}
+    </article>
+  );
+}
+
+function Bereich({
+  b,
+  a,
+  aktionen,
+}: {
+  b: VereinsBereich;
+  a: AnsprechpersonAuskunft | null;
+  aktionen: AktionDesVereins[];
+}) {
   return (
     <>
       <h1>{b.verein}</h1>
@@ -96,6 +168,14 @@ function Bereich({ b, a }: { b: VereinsBereich; a: AnsprechpersonAuskunft | null
         endet am {zeitpunkt(b.sitzungLaeuftAb)}.
       </p>
       <KnopfFormular aktion={abmeldenAktion} knopf="Abmelden" texte={ABMELDE_TEXT} />
+      <section>
+        <h2>Aktionen</h2>
+        {aktionen.length === 0 ? (
+          <p>Für deinen Verein gibt es noch keine Aktion.</p>
+        ) : (
+          aktionen.map((x) => <Aktion key={x.aktionJeVereinId} a={x} />)
+        )}
+      </section>
       {a && <Auskunft a={a} />}
       {b.datenschutzhinweis && (
         <section>
@@ -115,12 +195,16 @@ async function Inhalt() {
   if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
   let bereich: VereinsBereich | null | "ohne_datenbank";
   let auskunft: AnsprechpersonAuskunft | null = null;
+  let aktionen: AktionDesVereins[] = [];
   try {
     const d = vereinsAbhaengigkeiten();
     if (d) {
       const token = speicher.get(sitzungsCookie(d.umgebung).name)?.value;
       bereich = await vereinsBereich(d, token);
-      if (bereich) auskunft = await vereinsAuskunft(d, token);
+      if (bereich) {
+        auskunft = await vereinsAuskunft(d, token);
+        aktionen = (await vereinsAktionen(d, token)) ?? [];
+      }
     } else {
       bereich = "ohne_datenbank";
     }
@@ -140,7 +224,7 @@ async function Inhalt() {
       </>
     );
   }
-  return <Bereich b={bereich} a={auskunft} />;
+  return <Bereich b={bereich} a={auskunft} aktionen={aktionen} />;
 }
 
 export default function VereinSeite() {

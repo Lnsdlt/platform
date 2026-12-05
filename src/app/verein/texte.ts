@@ -36,3 +36,41 @@ export const ABMELDE_TEXT: Record<AbmeldeAntwort, string> = {
   abgelehnt: LOGIN_TEXT.abgelehnt,
   fehler: LOGIN_TEXT.fehler,
 };
+
+export type ZusageAntwort =
+  | "zugesagt"
+  | "schon_zugesagt"
+  | "geaendert"
+  | "beendet"
+  | "keine_einstellungen"
+  | "ungueltig"
+  | "abgelehnt"
+  | "gesperrt"
+  | "fehler";
+
+export const ZUSAGE_TEXT: Record<ZusageAntwort, string> = {
+  zugesagt: "Danke, die Zusage ist gespeichert.",
+  schon_zugesagt: "Für diese Aktion liegt schon eine Zusage vor.",
+  geaendert: "Die Werte haben sich geändert, bitte neu lesen. Die Seite zeigt jetzt die aktuellen Werte.",
+  beendet: "Die Aktion ist beendet. Eine Zusage ist nicht mehr möglich.",
+  keine_einstellungen: "Für diese Aktion fehlen noch Einstellungen. Eine Zusage ist noch nicht möglich.",
+  ungueltig: "Du bist nicht mehr angemeldet, oder die Aktion gehört nicht zu deinem Verein.",
+  abgelehnt: LOGIN_TEXT.abgelehnt,
+  gesperrt: LOGIN_TEXT.gesperrt,
+  fehler: LOGIN_TEXT.fehler,
+};
+
+export const ZUSAGE_FELD = { aktionJeVerein: "aktion_je_verein", pruefwert: "pruefwert" } as const;
+
+export const ZUSTAND_TEXT = {
+  zusage_offen: "Noch keine Zusage.",
+  einstellungen_fehlen: "Noch keine Zusage. Hometurf trägt die Werte der Aktion noch ein.",
+  wartet_auf_freischaltung: "Zugesagt. Die Aktion wartet auf die Freischaltung durch Hometurf.",
+  vor_beginn: "Zugesagt und freigeschaltet. Die Aktion hat noch nicht begonnen.",
+  laeuft: "Zugesagt. Die Aktion läuft.",
+  beendet: "Die Aktion ist beendet.",
+  beendet_ohne_zusage: "Die Aktion ist beendet. Dein Verein hat nicht zugesagt.",
+} as const;
+
+export const NEU_ZUSAGEN_TEXT =
+  "Bitte neu zusagen: Seit deiner Zusage haben sich Werte der Aktion oder der Zusagetext geändert.";
