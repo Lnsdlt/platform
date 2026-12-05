@@ -3,7 +3,8 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 // Lokale Werte wie TEST_DATABASE_URL aus .env.local. Gesetzte Umgebungsvariablen gehen vor.
-if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+const ENV_LOKAL = fileURLToPath(new URL("./.env.local", import.meta.url));
+if (existsSync(ENV_LOKAL)) process.loadEnvFile(ENV_LOKAL);
 
 export default defineConfig({
   resolve: {

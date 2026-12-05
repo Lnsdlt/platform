@@ -29,6 +29,17 @@ end
 $$;
 
 grant usage, create on schema public to nachbau_postgres;
+-- Wie postgres auf Supabase: eigene Schemas anlegen und Erweiterungen einrichten.
+do $$
+begin
+  execute format('grant create on database %I to nachbau_postgres', current_database());
+end
+$$;
+
+-- Supabase legt Erweiterungen im Schema extensions an.
+create schema if not exists extensions;
+grant usage, create on schema extensions to nachbau_postgres;
+grant usage on schema extensions to anon, authenticated, service_role;
 
 -- Voreinstellung von Supabase: Die API-Rollen bekommen Rechte an allem Neuen in public.
 -- Die Migrationen müssen das für jede Tabelle und Funktion ausdrücklich abfangen.
@@ -42,7 +53,7 @@ alter default privileges for role nachbau_postgres in schema public
 
 -- Die Hilfsfunktionen aus dem Schema auth, wie Supabase sie anbietet.
 create schema if not exists auth;
-grant usage on schema auth to anon, authenticated, service_role;
+grant usage on schema auth to anon, authenticated, service_role, nachbau_postgres;
 
 create or replace function auth.jwt() returns jsonb
 language sql stable

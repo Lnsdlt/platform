@@ -90,7 +90,14 @@ export async function wendeMigrationenAn(
       try {
         if (optionen.rolle) await tx.unsafe(`set local role ${optionen.rolle}`);
         await tx.unsafe(migration.sql);
-        if (optionen.rolle) await tx.unsafe("reset role");
+        if (optionen.rolle) {
+          // Eine Migration darf die Rolle nicht wechseln, sonst liefe der Rest als Superuser.
+          const [{ rolle }] = await tx`select current_user::text as rolle`;
+          if (rolle !== optionen.rolle) {
+            throw new Error(`Die Migration hat die Rolle gewechselt (${rolle}).`);
+          }
+          await tx.unsafe("reset role");
+        }
       } catch (fehler) {
         throw new Error(
           `Migration ${migration.version}_${migration.name} ist fehlgeschlagen: ` +

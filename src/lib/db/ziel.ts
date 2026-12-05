@@ -2,43 +2,54 @@
 // direkt mit Node. Reine Typ-Importe fallen dabei weg und sind erlaubt.
 import type { Umgebung } from "@/lib/umgebung";
 
-const ERLAUBTE_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-const ERLAUBTE_PROTOKOLLE = new Set(["postgres:", "postgresql:"]);
+const ERLAUBTE_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+/** Einzeln geprüfte Verbindungsangaben. Der Treiber bekommt nur diese, nie die Adresse selbst. */
+export interface LokalesZiel {
+  host: string;
+  port: number;
+  user: string;
+  password: string | undefined;
+  database: string;
+}
+
+// Streng: genau ein "@", keine Prozent-Kodierung, kein Komma, "#" oder "?",
+// keine Pfadteile nach dem Datenbanknamen. Der Treiber liest Adressen anders
+// als URL. Jede Abweichung könnte an dieser Prüfung vorbei zu einem fremden Host führen.
+const ADRESSE =
+  /^postgres(?:ql)?:\/\/([A-Za-z0-9_.-]+)(?::([A-Za-z0-9_.!~*'()-]*))?@([A-Za-z0-9.-]+)(?::(\d{1,5}))?\/([A-Za-z0-9_]+)$/;
 
 /**
  * Sperre für Tests und Skripte (Regel 8): Sie verbinden nur mit einer Datenbank
  * auf diesem Rechner und nie, wenn die Umgebung Produktion ist.
  * Fehlermeldungen nennen nie Nutzer oder Passwort aus der Adresse.
  */
-export function pruefeLokalesZiel(url: string, umgebung: Umgebung): void {
+export function leseLokalesZiel(url: string, umgebung: Umgebung): LokalesZiel {
   if (umgebung === "produktion") {
+    throw new Error("Tests und Skripte laufen nie mit APP_UMGEBUNG=produktion (Regel 8).");
+  }
+
+  const treffer = ADRESSE.exec(url);
+  if (!treffer) {
     throw new Error(
-      "Tests und Skripte laufen nie mit APP_UMGEBUNG=produktion (Regel 8).",
+      "Die Datenbank-Adresse für Tests und Skripte hat nicht die Form " +
+        "postgres://nutzer:passwort@localhost:port/datenbank (Regel 8).",
+    );
+  }
+  const [, user, password, host, port, database] = treffer;
+
+  if (!ERLAUBTE_HOSTS.has(host)) {
+    throw new Error(
+      `Der Datenbank-Host "${host}" ist für Tests und Skripte nicht erlaubt. ` +
+        "Erlaubt sind nur localhost und 127.0.0.1 (Regel 8).",
     );
   }
 
-  // Der Treiber liest Komma-Listen, "#" und Parameter wie ?host= anders als URL.
-  // Darüber käme eine Verbindung zu einem fremden Host an dieser Prüfung vorbei.
-  if (/[#,?]/.test(url)) {
-    throw new Error(
-      "Die Datenbank-Adresse für Tests und Skripte darf weder #, Komma noch Parameter enthalten (Regel 8).",
-    );
-  }
-
-  let adresse: URL;
-  try {
-    adresse = new URL(url);
-  } catch {
-    throw new Error("Die Datenbank-Adresse ist keine gültige Postgres-Adresse.");
-  }
-  if (!ERLAUBTE_PROTOKOLLE.has(adresse.protocol)) {
-    throw new Error("Die Datenbank-Adresse ist keine gültige Postgres-Adresse.");
-  }
-
-  if (!ERLAUBTE_HOSTS.has(adresse.hostname)) {
-    throw new Error(
-      `Der Datenbank-Host "${adresse.hostname}" ist für Tests und Skripte nicht erlaubt. ` +
-        "Erlaubt sind nur localhost, 127.0.0.1 und ::1 (Regel 8).",
-    );
-  }
+  return {
+    host,
+    port: port === undefined ? 5432 : Number(port),
+    user,
+    password,
+    database,
+  };
 }

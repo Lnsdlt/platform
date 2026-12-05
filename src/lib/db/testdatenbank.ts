@@ -1,16 +1,13 @@
-import { randomBytes } from "node:crypto";
 import postgres, { type Sql } from "postgres";
 import { MIGRATIONEN_ORDNER, wendeMigrationenAn } from "@/lib/db/migrationen";
 import { MIGRATIONSROLLE, wendeSupabaseNachbauAn } from "@/lib/db/supabase-nachbau";
-import { pruefeLokalesZiel } from "@/lib/db/ziel";
+import { STANDARD_ADMIN_URL, testdatenbankName } from "@/lib/db/test-vorbereitung";
+import { leseLokalesZiel, type LokalesZiel } from "@/lib/db/ziel";
 import { leseUmgebung } from "@/lib/umgebung";
-
-/** Lokaler Postgres aus docker-compose.yml. Unkritischer Beispielwert, nur für localhost. */
-const STANDARD_ADMIN_URL = "postgres://postgres:postgres@localhost:54322/postgres";
 
 export interface Testdatenbank {
   name: string;
-  url: string;
+  ziel: LokalesZiel;
   sql: Sql;
   entfernen(): Promise<void>;
 }
@@ -28,16 +25,20 @@ interface Optionen {
  * Verbindet nur mit localhost und nie in Produktion (Regel 8).
  */
 export async function erzeugeTestdatenbank(optionen: Optionen = {}): Promise<Testdatenbank> {
-  const adminUrl = optionen.adminUrl ?? process.env.TEST_DATABASE_URL ?? STANDARD_ADMIN_URL;
-  pruefeLokalesZiel(adminUrl, leseUmgebung(process.env.APP_UMGEBUNG));
+  const admin = leseLokalesZiel(
+    optionen.adminUrl ?? process.env.TEST_DATABASE_URL ?? STANDARD_ADMIN_URL,
+    leseUmgebung(process.env.APP_UMGEBUNG),
+  );
 
-  const name = `hometurf_test_${randomBytes(6).toString("hex")}`;
-  await mitAdmin(adminUrl, (admin) => admin.unsafe(`create database ${name}`));
+  const name = testdatenbankName();
+  await mitAdmin(admin, (a) => a.unsafe(`create database ${name}`));
 
-  const adresse = new URL(adminUrl);
-  adresse.pathname = `/${name}`;
-  const url = adresse.toString();
-  const sql = postgres(url, { max: 4, onnotice: () => {} });
+  const ziel: LokalesZiel = { ...admin, database: name };
+  const sql = postgres({ ...ziel, max: 4, onnotice: () => {} });
+  const entfernen = async () => {
+    await sql.end();
+    await mitAdmin(admin, (a) => a.unsafe(`drop database if exists ${name} with (force)`));
+  };
 
   try {
     await wendeSupabaseNachbauAn(sql);
@@ -45,26 +46,15 @@ export async function erzeugeTestdatenbank(optionen: Optionen = {}): Promise<Tes
       await wendeMigrationenAn(sql, MIGRATIONEN_ORDNER, { rolle: MIGRATIONSROLLE });
     }
   } catch (fehler) {
-    await sql.end();
-    await mitAdmin(adminUrl, (admin) => admin.unsafe(`drop database if exists ${name} with (force)`));
+    await entfernen();
     throw fehler;
   }
 
-  return {
-    name,
-    url,
-    sql,
-    async entfernen() {
-      await sql.end();
-      await mitAdmin(adminUrl, (admin) =>
-        admin.unsafe(`drop database if exists ${name} with (force)`),
-      );
-    },
-  };
+  return { name, ziel, sql, entfernen };
 }
 
-async function mitAdmin<T>(adminUrl: string, arbeit: (admin: Sql) => Promise<T>): Promise<T> {
-  const admin = postgres(adminUrl, { max: 1, onnotice: () => {} });
+async function mitAdmin<T>(ziel: LokalesZiel, arbeit: (admin: Sql) => Promise<T>): Promise<T> {
+  const admin = postgres({ ...ziel, max: 1, onnotice: () => {} });
   try {
     return await arbeit(admin);
   } finally {

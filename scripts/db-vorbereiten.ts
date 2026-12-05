@@ -4,7 +4,7 @@
 import postgres from "postgres";
 import { MIGRATIONEN_ORDNER, wendeMigrationenAn } from "../src/lib/db/migrationen.ts";
 import { MIGRATIONSROLLE, wendeSupabaseNachbauAn } from "../src/lib/db/supabase-nachbau.ts";
-import { pruefeLokalesZiel } from "../src/lib/db/ziel.ts";
+import { leseLokalesZiel } from "../src/lib/db/ziel.ts";
 import { leseUmgebung } from "../src/lib/umgebung.ts";
 
 const DATENBANK = "hometurf";
@@ -14,9 +14,10 @@ if (!adminUrl) {
   console.error("TEST_DATABASE_URL fehlt. Vorlage: .env.example, Werte in .env.local.");
   process.exit(1);
 }
-pruefeLokalesZiel(adminUrl, leseUmgebung(process.env.APP_UMGEBUNG));
+const ziel = leseLokalesZiel(adminUrl, leseUmgebung(process.env.APP_UMGEBUNG));
 
-const admin = postgres(adminUrl, { max: 1, onnotice: () => {} });
+// Der Treiber bekommt nur die geprüften Einzelangaben, nie die Adresse selbst.
+const admin = postgres({ ...ziel, max: 1, onnotice: () => {} });
 try {
   const vorhanden = await admin`select 1 from pg_database where datname = ${DATENBANK}`;
   if (vorhanden.length === 0) {
@@ -27,9 +28,7 @@ try {
   await admin.end();
 }
 
-const adresse = new URL(adminUrl);
-adresse.pathname = `/${DATENBANK}`;
-const sql = postgres(adresse.toString(), { max: 1, onnotice: () => {} });
+const sql = postgres({ ...ziel, database: DATENBANK, max: 1, onnotice: () => {} });
 try {
   await wendeSupabaseNachbauAn(sql);
   const angewendet = await wendeMigrationenAn(sql, MIGRATIONEN_ORDNER, {

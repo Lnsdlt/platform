@@ -19,7 +19,7 @@ Lokal und in der Prüfkette läuft Postgres 17 ohne Supabase. Was Supabase von s
 | `db/lokal/supabase-nachbau.sql` | Nachbau der Supabase-Grundausstattung, nur lokal und in der Prüfkette |
 | `scripts/db-vorbereiten.ts` | legt die Datenbank `hometurf` an und wendet Nachbau und Migrationen an |
 
-Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie danach. Was ein abgebrochener Lauf liegen lässt, räumt der nächste Lauf auf. `TEST_DATABASE_URL` aus `.env.local` gilt für Tests und Skripte. Tests und Skripte verbinden nur mit `localhost`, `127.0.0.1` oder `::1`, ohne Parameter in der Adresse, und brechen bei `APP_UMGEBUNG=produktion` ab (Regel 8, `src/lib/db/ziel.ts`).
+Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie danach. Was ein abgebrochener Lauf liegen lässt, räumt ein späterer Lauf nach einer Stunde auf. `TEST_DATABASE_URL` aus `.env.local` gilt für Tests und Skripte. Tests und Skripte verbinden nur mit `localhost` oder `127.0.0.1` und brechen bei `APP_UMGEBUNG=produktion` ab (Regel 8, `src/lib/db/ziel.ts`). Die Adresse wird streng zerlegt, der Datenbanktreiber bekommt nur die geprüften Einzelangaben.
 
 ## Stand
 
