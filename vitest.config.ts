@@ -1,5 +1,9 @@
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+
+// Lokale Werte wie TEST_DATABASE_URL aus .env.local. Gesetzte Umgebungsvariablen gehen vor.
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 export default defineConfig({
   resolve: {
@@ -8,7 +12,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
-    // Tests mit Datenbank legen je Test eine eigene Datenbank an.
+    globalSetup: ["src/lib/db/test-vorbereitung.ts"],
+    // Tests mit Datenbank legen je Testdatei eine eigene Datenbank an.
     testTimeout: 20_000,
     hookTimeout: 30_000,
   },

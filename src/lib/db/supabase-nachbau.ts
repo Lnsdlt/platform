@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Sql } from "postgres";
 
+/** Nachbau der Rolle postgres von Supabase: kein Superuser. Migrationen laufen lokal unter ihr. */
+export const MIGRATIONSROLLE = "nachbau_postgres";
+
 const NACHBAU_DATEI = fileURLToPath(
   new URL("../../../db/lokal/supabase-nachbau.sql", import.meta.url),
 );

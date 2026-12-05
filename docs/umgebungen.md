@@ -10,7 +10,7 @@ Die Umgebung steht in der Variable `APP_UMGEBUNG` (`lokal`, `test`, `produktion`
 
 ## Lokale Datenbank
 
-Lokal und in der Prüfkette läuft Postgres 17 ohne Supabase. Was Supabase von sich aus mitbringt (Rollen `anon`, `authenticated`, `service_role`, Schema `auth`, Voreinstellungen für Rechte), bildet `db/lokal/supabase-nachbau.sql` nach. Diese Datei läuft nie gegen Supabase.
+Lokal und in der Prüfkette läuft Postgres 17 ohne Supabase. Was Supabase von sich aus mitbringt (Rollen `anon`, `authenticated`, `service_role`, Schema `auth`, Voreinstellungen für Rechte), bildet `db/lokal/supabase-nachbau.sql` nach. Diese Datei läuft nie gegen Supabase. Weil `postgres` auf Supabase kein Superuser ist, laufen die Migrationen lokal unter der nachgebauten Rolle `nachbau_postgres` (ohne Superuser, mit CREATEROLE, CREATEDB und BYPASSRLS).
 
 | Pfad | Inhalt |
 |---|---|
@@ -19,7 +19,7 @@ Lokal und in der Prüfkette läuft Postgres 17 ohne Supabase. Was Supabase von s
 | `db/lokal/supabase-nachbau.sql` | Nachbau der Supabase-Grundausstattung, nur lokal und in der Prüfkette |
 | `scripts/db-vorbereiten.ts` | legt die Datenbank `hometurf` an und wendet Nachbau und Migrationen an |
 
-Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie danach. Tests und Skripte verbinden nur mit `localhost`, `127.0.0.1` oder `::1` und brechen bei `APP_UMGEBUNG=produktion` ab (Regel 8, `src/lib/db/ziel.ts`).
+Tests legen je Testdatei eine eigene, frische Datenbank an und entfernen sie danach. Was ein abgebrochener Lauf liegen lässt, räumt der nächste Lauf auf. `TEST_DATABASE_URL` aus `.env.local` gilt für Tests und Skripte. Tests und Skripte verbinden nur mit `localhost`, `127.0.0.1` oder `::1`, ohne Parameter in der Adresse, und brechen bei `APP_UMGEBUNG=produktion` ab (Regel 8, `src/lib/db/ziel.ts`).
 
 ## Stand
 

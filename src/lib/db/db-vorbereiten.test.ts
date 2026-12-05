@@ -8,7 +8,7 @@ function starte(env: Record<string, string>) {
   return spawnSync(
     process.execPath,
     ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", SKRIPT],
-    { env: { PATH: process.env.PATH ?? "", ...env }, encoding: "utf8", timeout: 20_000 },
+    { env: { PATH: process.env.PATH ?? "", NODE_ENV: "test", ...env }, encoding: "utf8", timeout: 20_000 },
   );
 }
 

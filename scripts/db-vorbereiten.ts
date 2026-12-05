@@ -3,7 +3,7 @@
 // Läuft direkt mit Node (Typen werden entfernt), deshalb relative Importe mit Endung.
 import postgres from "postgres";
 import { MIGRATIONEN_ORDNER, wendeMigrationenAn } from "../src/lib/db/migrationen.ts";
-import { wendeSupabaseNachbauAn } from "../src/lib/db/supabase-nachbau.ts";
+import { MIGRATIONSROLLE, wendeSupabaseNachbauAn } from "../src/lib/db/supabase-nachbau.ts";
 import { pruefeLokalesZiel } from "../src/lib/db/ziel.ts";
 import { leseUmgebung } from "../src/lib/umgebung.ts";
 
@@ -32,7 +32,9 @@ adresse.pathname = `/${DATENBANK}`;
 const sql = postgres(adresse.toString(), { max: 1, onnotice: () => {} });
 try {
   await wendeSupabaseNachbauAn(sql);
-  const angewendet = await wendeMigrationenAn(sql, MIGRATIONEN_ORDNER);
+  const angewendet = await wendeMigrationenAn(sql, MIGRATIONEN_ORDNER, {
+    rolle: MIGRATIONSROLLE,
+  });
   console.log(
     angewendet.length === 0
       ? "Keine ausstehenden Migrationen."

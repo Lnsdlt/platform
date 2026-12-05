@@ -17,6 +17,14 @@ export function pruefeLokalesZiel(url: string, umgebung: Umgebung): void {
     );
   }
 
+  // Der Treiber liest Komma-Listen, "#" und Parameter wie ?host= anders als URL.
+  // Darüber käme eine Verbindung zu einem fremden Host an dieser Prüfung vorbei.
+  if (/[#,?]/.test(url)) {
+    throw new Error(
+      "Die Datenbank-Adresse für Tests und Skripte darf weder #, Komma noch Parameter enthalten (Regel 8).",
+    );
+  }
+
   let adresse: URL;
   try {
     adresse = new URL(url);

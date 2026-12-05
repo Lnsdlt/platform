@@ -1,3 +1,4 @@
+// Ohne Laufzeit-Importe über "@/": scripts/db-vorbereiten.ts lädt diese Datei direkt mit Node.
 export const UMGEBUNGEN = ["lokal", "test", "produktion"] as const;
 export type Umgebung = (typeof UMGEBUNGEN)[number];
 

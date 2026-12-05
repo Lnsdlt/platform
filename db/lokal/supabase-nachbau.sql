@@ -19,15 +19,26 @@ begin
     create role service_role nologin noinherit bypassrls;
   exception when duplicate_object or unique_violation then null;
   end;
+  -- Auf Supabase ist postgres kein Superuser. Diese Rolle bildet es nach,
+  -- die Migrationen laufen lokal und in der Prüfkette unter ihr.
+  begin
+    create role nachbau_postgres nologin nosuperuser createrole createdb bypassrls;
+  exception when duplicate_object or unique_violation then null;
+  end;
 end
 $$;
+
+grant usage, create on schema public to nachbau_postgres;
 
 -- Voreinstellung von Supabase: Die API-Rollen bekommen Rechte an allem Neuen in public.
 -- Die Migrationen müssen das für jede Tabelle und Funktion ausdrücklich abfangen.
 grant usage on schema public to anon, authenticated, service_role;
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+alter default privileges for role nachbau_postgres in schema public
+  grant all on tables to anon, authenticated, service_role;
+alter default privileges for role nachbau_postgres in schema public
+  grant all on functions to anon, authenticated, service_role;
+alter default privileges for role nachbau_postgres in schema public
+  grant all on sequences to anon, authenticated, service_role;
 
 -- Die Hilfsfunktionen aus dem Schema auth, wie Supabase sie anbietet.
 create schema if not exists auth;

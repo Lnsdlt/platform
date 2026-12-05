@@ -42,23 +42,40 @@ export function leseMigrationen(ordner: string): Migration[] {
   return migrationen.sort((a, b) => a.version.localeCompare(b.version));
 }
 
+export interface MigrationsOptionen {
+  /** Rolle, unter der die Migrationen laufen, lokal die nachgebaute Supabase-Rolle postgres. */
+  rolle?: string;
+}
+
+const ROLLENNAME = /^[a-z_][a-z0-9_]*$/;
+
 /**
  * Wendet ausstehende Migrationen an, jede in einer eigenen Transaktion.
  * Vermerkt werden sie in derselben Tabelle wie bei der Supabase-CLI.
  * Schlägt eine fehl, wird sie vollständig zurückgerollt und es geht nicht weiter.
  * Gibt die Versionen der angewendeten Migrationen zurück.
  */
-export async function wendeMigrationenAn(sql: Sql, ordner: string): Promise<string[]> {
+export async function wendeMigrationenAn(
+  sql: Sql,
+  ordner: string,
+  optionen: MigrationsOptionen = {},
+): Promise<string[]> {
   const migrationen = leseMigrationen(ordner);
+  if (optionen.rolle !== undefined && !ROLLENNAME.test(optionen.rolle)) {
+    throw new Error("Ungültiger Rollenname für Migrationen.");
+  }
 
-  await sql.unsafe(`
-    create schema if not exists supabase_migrations;
-    create table if not exists supabase_migrations.schema_migrations (
-      version text primary key,
-      statements text[],
-      name text
-    );
-  `);
+  await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext('hometurf_migrationen'))`;
+    await tx.unsafe(`
+      create schema if not exists supabase_migrations;
+      create table if not exists supabase_migrations.schema_migrations (
+        version text primary key,
+        statements text[],
+        name text
+      );
+    `);
+  });
 
   const angewendet: string[] = [];
   for (const migration of migrationen) {
@@ -71,7 +88,9 @@ export async function wendeMigrationenAn(sql: Sql, ordner: string): Promise<stri
       if (vorhanden.length > 0) return false;
 
       try {
+        if (optionen.rolle) await tx.unsafe(`set local role ${optionen.rolle}`);
         await tx.unsafe(migration.sql);
+        if (optionen.rolle) await tx.unsafe("reset role");
       } catch (fehler) {
         throw new Error(
           `Migration ${migration.version}_${migration.name} ist fehlgeschlagen: ` +

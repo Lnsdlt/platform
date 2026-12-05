@@ -4,7 +4,7 @@ Arbeitsname. Sponsoring-Plattform für kleine Sportvereine, erste Ausbaustufe.
 
 ## Lokal starten
 
-Voraussetzung: Node.js 22 oder neuer.
+Voraussetzung: Node.js 22.18 oder neuer.
 
 Voraussetzung für die Datenbank: Docker.
 

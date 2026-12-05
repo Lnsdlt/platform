@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import postgres, { type Sql } from "postgres";
 import { MIGRATIONEN_ORDNER, wendeMigrationenAn } from "@/lib/db/migrationen";
-import { wendeSupabaseNachbauAn } from "@/lib/db/supabase-nachbau";
+import { MIGRATIONSROLLE, wendeSupabaseNachbauAn } from "@/lib/db/supabase-nachbau";
 import { pruefeLokalesZiel } from "@/lib/db/ziel";
 import { leseUmgebung } from "@/lib/umgebung";
 
@@ -41,7 +41,9 @@ export async function erzeugeTestdatenbank(optionen: Optionen = {}): Promise<Tes
 
   try {
     await wendeSupabaseNachbauAn(sql);
-    if (!optionen.ohneMigrationen) await wendeMigrationenAn(sql, MIGRATIONEN_ORDNER);
+    if (!optionen.ohneMigrationen) {
+      await wendeMigrationenAn(sql, MIGRATIONEN_ORDNER, { rolle: MIGRATIONSROLLE });
+    }
   } catch (fehler) {
     await sql.end();
     await mitAdmin(adminUrl, (admin) => admin.unsafe(`drop database if exists ${name} with (force)`));
