@@ -33,7 +33,9 @@ describe("Einwilligungstexte (Regel 6)", () => {
     expect(zeile.pruefsumme).toBe(zeile.erwartet);
   });
 
-  it("lässt sich weder ändern noch löschen noch leeren, auch nicht von der Eigentümerin", async () => {
+  // Die Eigentümerin (Migrationsrolle) könnte den Trigger abschalten. Das lässt sich in
+  // Postgres nicht verhindern, siehe docs/umgebungen.md.
+  it("lässt sich weder ändern noch löschen noch leeren, auch nicht von der Eigentümerin, solange der Trigger an ist", async () => {
     for (const sql of [db.sql, db.migrationsSql]) {
       await expect(
         sql`update einwilligungstext set text = 'geändert' where id = ${texte.werbung}`,
@@ -160,8 +162,40 @@ describe("Aktion und Einstellungen", () => {
         db.sql`update aktion_geld_je_teilnahme set betrag_cent = 1 where aktion_id = ${id}`,
       ).rejects.toThrow(/freigeschaltet/);
     } finally {
+      await freischalten`rollback`.catch(() => {});
+      await aendern`rollback`.catch(() => {});
       freischalten.release();
       aendern.release();
+    }
+  });
+
+  it("schaltet nicht frei, wenn gleichzeitig Betrag und Obergrenze entfernt werden, auch unter REPEATABLE READ", async () => {
+    for (const stufe of ["read committed", "repeatable read"]) {
+      const id = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+      const entfernen = await db.sql.reserve();
+      const freischalten = await db.sql.reserve();
+      try {
+        await freischalten.unsafe(`begin isolation level ${stufe}`);
+        await freischalten`select 1`; // Schnappschuss festlegen
+        await entfernen`begin`;
+        await entfernen`delete from aktion_geld_je_teilnahme where aktion_id = ${id}`;
+        const versuch = freischalten`update aktion set status = 'freigeschaltet' where id = ${id}`;
+        const erwartung = expect(versuch).rejects.toThrow(
+          /Betrag und Obergrenze|could not serialize/,
+        );
+        await new Promise((r) => setTimeout(r, 200));
+        await entfernen`commit`;
+        await erwartung;
+        await freischalten`rollback`;
+      } finally {
+        // Offene Transaktionen schließen, damit die Verbindungen sauber in den Pool zurückgehen.
+        await entfernen`rollback`.catch(() => {});
+        await freischalten`rollback`.catch(() => {});
+        entfernen.release();
+        freischalten.release();
+      }
+      const [{ status }] = await db.sql`select status from aktion where id = ${id}`;
+      expect(status).toBe("entwurf");
     }
   });
 

@@ -4,6 +4,7 @@ import { APP_ROLLE } from "./supabase-nachbau";
 import {
   legeAktionAn,
   legeAktionJeVereinAn,
+  legeFanAn,
   legeSponsorAn,
   legeTexteAn,
   legeVereinMitDatenAn,
@@ -135,6 +136,29 @@ describe("Rechte und Rollen", () => {
     expect(mitglied.map((m) => ({ ...m }))).toEqual([
       { rolname: VORGANGSROLLE, admin_option: false },
     ]);
+  });
+
+  it("lässt keine andere Rolle die Rechte von fan_vorgang oder der Login-Rolle erben oder annehmen", async () => {
+    // Erben (USAGE): nur fan_vorgang selbst. Wechseln (MEMBER): nur die Login-Rolle und
+    // die anlegende Rolle mit ADMIN, die Superuser ausgenommen.
+    const erben = await db.sql`
+      select r.rolname, g.ziel from pg_roles r
+      cross join unnest(array[${VORGANGSROLLE}, ${APP_ROLLE}]) as g(ziel)
+      where not r.rolsuper and r.rolname <> g.ziel
+        and pg_has_role(r.oid, g.ziel, 'USAGE')`;
+    expect(erben).toEqual([]);
+    const fremde = await db.sql`
+      select distinct u.rolname, g.rolname as ziel from pg_auth_members m
+      join pg_roles g on g.oid = m.roleid join pg_roles u on u.oid = m.member
+      where g.rolname in (${VORGANGSROLLE}, ${APP_ROLLE})
+        and not (u.rolname = ${APP_ROLLE} and g.rolname = ${VORGANGSROLLE})
+        and not m.admin_option`;
+    expect(fremde).toEqual([]);
+    for (const rolle of ["anon", "authenticated", "service_role"]) {
+      const [{ darf }] = await db.sql`
+        select pg_has_role(${rolle}, ${VORGANGSROLLE}, 'MEMBER') as darf`;
+      expect(darf).toBe(false);
+    }
   });
 
   it("macht fan_vorgang und die Login-Rolle zu Eigentümern von nichts und gibt der Login-Rolle kein Recht an Tabellen", async () => {
@@ -269,11 +293,11 @@ describe("Mandantentrennung", () => {
         insert into fan (verein_id, vorname, nachname, email, email_normalisiert)
         values (${b.vereinId}, 'Max', 'Beispiel', 'max@beispiel.invalid', 'max@beispiel.invalid')`,
       (tx) => tx`
-        insert into teilnahme (aktion_je_verein_id, aktion_id, verein_id)
-        values (${b.aktionJeVereinId}, ${b.aktionId}, ${b.vereinId})`,
+        insert into teilnahme (aktion_je_verein_id, aktion_id, verein_id, fan_id)
+        values (${b.aktionJeVereinId}, ${b.aktionId}, ${b.vereinId}, ${b.fanId})`,
       (tx) => tx`
-        insert into einwilligung_ereignis (verein_id, fan_id, einwilligungstext_id, art)
-        values (${b.vereinId}, ${b.fanId}, ${texte.datenschutz}, 'erteilt')`,
+        insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art)
+        values (${b.vereinId}, ${b.fanId}, ${b.teilnahmeId}, ${texte.datenschutz}, 'erteilt')`,
       (tx) => tx`
         insert into link_token (pruefwert, zweck, verein_id, fan_id)
         values (${testPruefwert()}, 'abmelden', ${b.vereinId}, ${b.fanId})`,
@@ -305,6 +329,7 @@ describe("Mandantentrennung", () => {
     let avEntwurf: string;
     let avOhneZusage: string;
     let avAbgelaufen: string;
+    let avSpaeter: string;
 
     beforeAll(async () => {
       const sponsor = await legeSponsorAn(db.sql, "Beispiel Brauerei");
@@ -319,6 +344,13 @@ describe("Mandantentrennung", () => {
         ende: new Date(Date.now() - 10 * 24 * 3600 * 1000),
       });
       avAbgelaufen = await legeAktionJeVereinAn(db.sql, vorbei, a.vereinId);
+      const spaeter = await legeAktionAn(db.sql, {
+        sponsorId: sponsor,
+        texte,
+        beginn: new Date(Date.now() + 10 * 24 * 3600 * 1000),
+        ende: new Date(Date.now() + 20 * 24 * 3600 * 1000),
+      });
+      avSpaeter = await legeAktionJeVereinAn(db.sql, spaeter, a.vereinId);
     });
 
     async function neuerFan(tx: TransactionSql): Promise<string> {
@@ -359,28 +391,69 @@ describe("Mandantentrennung", () => {
     });
 
     it("lässt Teilnahmen nur an einer freigeschalteten, zugesagten, laufenden Aktion zu", async () => {
-      for (const av of [avEntwurf, avOhneZusage, avAbgelaufen]) {
+      for (const av of [avEntwurf, avOhneZusage, avAbgelaufen, avSpaeter]) {
         await expect(teilnahmeAnlegen(av)).rejects.toThrow(/row-level security/);
       }
       const [t] = await teilnahmeAnlegen(a.aktionJeVereinId);
       expect(t.id).toMatch(/^[0-9a-f-]{36}$/);
     });
 
-    it("lässt Einwilligungen nur als erteilt und ohne eigenen Zeitpunkt anfügen", async () => {
-      const anfuegen = (spalten: string, werte: string) =>
+    it("lässt Einwilligungen nur als erteilt, mit Fan und Teilnahme und ohne eigenen Zeitpunkt anfügen", async () => {
+      const anfuegen = (spalten: string, werte: string, text = texte.datenschutz) =>
         imVereinsvorgang(db.appSql, a.vereinId, (tx) =>
           tx.unsafe(
-            `insert into einwilligung_ereignis (verein_id, fan_id, einwilligungstext_id, art${spalten})
-             values ($1, $2, $3, ${werte})`,
-            [a.vereinId, a.fanId, texte.datenschutz],
+            `insert into einwilligung_ereignis (verein_id, einwilligungstext_id, art${spalten})
+             values ($1, $2, ${werte})`,
+            [a.vereinId, text, a.fanId, a.teilnahmeId],
           ),
         );
-      await expect(anfuegen("", "'bestaetigt'")).rejects.toThrow(/row-level security/);
-      await expect(anfuegen("", "'widerrufen'")).rejects.toThrow(/row-level security/);
-      await expect(anfuegen(", zeitpunkt", "'erteilt', '2020-01-01'")).rejects.toThrow(
+      const mitFan = ", fan_id, teilnahme_id";
+      await expect(anfuegen(mitFan, "'bestaetigt', $3, $4")).rejects.toThrow(/row-level security/);
+      await expect(anfuegen(mitFan, "'widerrufen', $3, $4")).rejects.toThrow(/row-level security/);
+      await expect(anfuegen(mitFan + ", zeitpunkt", "'erteilt', $3, $4, '2020-01-01'")).rejects.toThrow(
         /permission denied/,
       );
-      await expect(anfuegen("", "'erteilt'")).resolves.toBeDefined();
+      // Ohne Fan sähe ein Nachweis aus wie der eines gelöschten Fans [P6].
+      await expect(
+        anfuegen(", adress_pruefwert", `'erteilt', '${testPruefwert()}'`),
+      ).rejects.toThrow(/permission denied/);
+      await expect(anfuegen(", teilnahme_id", "'erteilt', $4")).rejects.toThrow(/row-level security/);
+      await expect(anfuegen(", fan_id", "'erteilt', $3")).rejects.toThrow(/row-level security/);
+      await expect(anfuegen(mitFan, "'erteilt', $3, $4")).resolves.toBeDefined();
+    });
+
+    it("nimmt nur einen Einwilligungstext der Aktion und einen Fan, der zur Teilnahme gehört", async () => {
+      const fremderText = (await legeTexteAn(db.sql)).werbung;
+      await expect(
+        imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
+          insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art)
+          values (${a.vereinId}, ${a.fanId}, ${a.teilnahmeId}, ${fremderText}, 'erteilt')`),
+      ).rejects.toThrow(/Einwilligungstext gehört nicht zur Aktion/);
+      const andererFan = await legeFanAn(db.sql, a.vereinId);
+      await expect(
+        imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
+          insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art)
+          values (${a.vereinId}, ${andererFan}, ${a.teilnahmeId}, ${texte.datenschutz}, 'erteilt')`),
+      ).rejects.toThrow(/Fan gehört nicht zur Teilnahme/);
+    });
+
+    it("lässt Bestätigungslinks nur zur eigenen Teilnahme und höchstens bis zur Frist der Aktion zu", async () => {
+      const link = (ablauf: string, teilnahme: string | null = a.teilnahmeId, fan = a.fanId) =>
+        imVereinsvorgang(db.appSql, a.vereinId, (tx) => tx`
+          insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
+          values (${testPruefwert()}, 'bestaetigen', ${a.vereinId}, ${teilnahme}, ${fan}, ${ablauf}::timestamptz)`);
+      await expect(link("infinity")).rejects.toThrow(/Ablauf/);
+      // Testaktion: Frist für unbestätigte Anmeldungen 7 Tage, Ende in 27 Tagen.
+      const in8Tagen = new Date(Date.now() + 8 * 24 * 3600 * 1000).toISOString();
+      await expect(link(in8Tagen)).rejects.toThrow(/Ablauf/);
+      await expect(link(new Date(Date.now() + 3600 * 1000).toISOString(), null)).rejects.toThrow(
+        /check constraint/,
+      );
+      const andererFan = await legeFanAn(db.sql, a.vereinId);
+      await expect(
+        link(new Date(Date.now() + 3600 * 1000).toISOString(), a.teilnahmeId, andererFan),
+      ).rejects.toThrow(/Fan gehört nicht zur Teilnahme/);
+      await expect(link(new Date(Date.now() + 3600 * 1000).toISOString())).resolves.toBeDefined();
     });
 
     it("lässt Links nur unverbraucht anlegen", async () => {
