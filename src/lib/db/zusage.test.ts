@@ -768,6 +768,57 @@ describe("Nebenläufigkeit", () => {
       }
   });
 
+  it("lässt keine Zusage zur alten Version durch, wenn eine neue Version gerade eingespielt wird", async () => {
+    // Die neue Version ist eingefügt, aber noch nicht gespeichert. Erst danach entsteht eine
+    // Aktion; ihr Trigger hat sie also nicht gesehen. Die Zusage muss auf die neue Version warten.
+    let zusage: Promise<string> | undefined;
+    let f: Fall | undefined;
+    await db.sql.begin(async (tx) => {
+      await tx`
+        insert into zusagetext (kampagnentyp, version, text)
+        select 'geld_je_teilnahme', max(version) + 1, ${"ENTWURF, nicht rechtsgeprüft. Offen " + ++nummer}
+        from zusagetext where kampagnentyp = 'geld_je_teilnahme'`;
+      f = await fall();
+      const alterPruefwert = await pruefwertFuer(f);
+      zusage = zusagen(f.sitzung, f.av, alterPruefwert);
+      await warteAufSperre();
+    });
+    expect(await zusage!).toBe("geaendert");
+    expect(await zusagenZahl(f!.av)).toBe(0);
+    // Mit dem neuen Text geht es.
+    const [eigene] = await aktionen(f!.sitzung);
+    const [{ v }] = await db.sql`select max(version) as v from zusagetext where kampagnentyp = 'geld_je_teilnahme'`;
+    expect(eigene.zusagetext?.version).toBe(v);
+    expect(await zusagen(f!.sitzung, f!.av, eigene.pruefwert!)).toBe("zugesagt");
+  });
+
+  it("verklemmt nicht, wenn der Sponsorname mitten in seinen Sperren auf eine neue Version trifft", async () => {
+    // Zwei Entwurfs-Aktionen eines Sponsors. Eine dritte Transaktion hält die mit der höheren id.
+    // Der Trigger auf den Sponsornamen sperrt nach id aufsteigend, hält also die erste und wartet.
+    // Dann kommt eine neue Version, deren Trigger ebenfalls aufsteigend sperrt. Bei falscher
+    // Reihenfolge in einem der beiden Trigger entstünde ein Deadlock.
+    const a = await zugesagterFall();
+    const b = await zugesagterFall({ sponsor: a.sponsor });
+    const hoehere = a.aktion > b.aktion ? a.aktion : b.aktion;
+    let name: Promise<unknown> | undefined;
+    let version: Promise<unknown> | undefined;
+    await db.sql.begin(async (tx) => {
+      await tx`select 1 from aktion where id = ${hoehere} for update`;
+      name = Promise.resolve(db.sql`update sponsor set name = name || ' neu' where id = ${a.sponsor}`);
+      await warteAufSperren(1);
+      version = Promise.resolve(db.sql`
+        insert into zusagetext (kampagnentyp, version, text)
+        select 'geld_je_teilnahme', max(version) + 1, ${"ENTWURF, nicht rechtsgeprüft. Mitte " + ++nummer}
+        from zusagetext where kampagnentyp = 'geld_je_teilnahme'`);
+      await warteAufSperren(2);
+    });
+    const [n, v] = await Promise.allSettled([name!, version!]);
+    expect(n).toMatchObject({ status: "fulfilled" });
+    expect(v).toMatchObject({ status: "fulfilled" });
+    expect(await zugesagtAm(a.av)).toBeNull();
+    expect(await zugesagtAm(b.av)).toBeNull();
+  });
+
   it("ändert Sponsorname, Aktion und Zusagetext gleichzeitig ohne Deadlock, in beiden Reihenfolgen", async () => {
     const neueVersion = (tx: typeof db.sql) => tx`
       insert into zusagetext (kampagnentyp, version, text)

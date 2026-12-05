@@ -2,7 +2,11 @@
 --
 -- Sperrreihenfolge aller Wege (Plan, Abschnitt 3): sponsor, aktion_geld_je_teilnahme, aktion,
 -- aktion_je_verein, zuletzt ansprechperson. Die Rücksetz-Trigger sperren von der geänderten
--- Zeile aus nur nach hinten.
+-- Zeile aus nur nach hinten. Davor nimmt intern.zusagen die Tabelle zusagetext im Modus SHARE:
+-- Eine neue Version und eine Zusage laufen so nie gleichzeitig. Die Zusage sieht entweder die
+-- neue Version, oder die neue Version wartet, bis die Zusage gespeichert ist, und setzt sie
+-- dann zurück. Ohne diese Sperre könnte eine Aktion, die nach dem Start des Einfügens angelegt
+-- wird, eine Zusage zur alten Version behalten.
 -- Keine Bankverbindung (Regel 13): kein Feld, keine Tabelle, kein Formular.
 
 -- Zusagetext: versioniert und unveränderlich wie einwilligungstext. Es gilt die höchste
@@ -168,6 +172,11 @@ begin
   return new;
 end
 $$;
+
+-- Zusagen aus Schritt 2 gab es nur als gesetztes zugesagt_am ohne Nachweis. Auf Supabase ist
+-- noch nichts angewendet. Lokal und für jede ältere Datenbank gilt: Wer vorher zugesagt war,
+-- sagt über den Bereich /verein neu zu.
+update public.aktion_je_verein set zugesagt_am = null where zugesagt_am is not null;
 
 create trigger aktion_je_verein_zugesagt_pruefen
   before insert or update on public.aktion_je_verein
@@ -388,7 +397,10 @@ begin
   end if;
   select a.sponsor_id into v_sponsor_id from public.aktion a where a.id = v_av.aktion_id;
 
-  -- Sperren in der festen Reihenfolge, danach alles unter den Sperren neu lesen.
+  -- Sperren in der festen Reihenfolge, danach alles unter den Sperren neu lesen. Zuerst die
+  -- Tabelle zusagetext gegen neue Versionen (siehe Kopf dieser Migration). Bis hierhin hält
+  -- die Funktion keine Zeilensperre.
+  lock table public.zusagetext in share mode;
   select s.name into v_sponsor_name from public.sponsor s where s.id = v_sponsor_id for share;
   select g.* into v_geld from public.aktion_geld_je_teilnahme g where g.aktion_id = v_av.aktion_id for share;
   select a.* into v_aktion from public.aktion a where a.id = v_av.aktion_id for share;

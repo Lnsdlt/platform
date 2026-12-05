@@ -73,4 +73,4 @@ export const ZUSTAND_TEXT = {
 } as const;
 
 export const NEU_ZUSAGEN_TEXT =
-  "Bitte neu zusagen: Seit deiner Zusage haben sich Werte der Aktion oder der Zusagetext geändert.";
+  "Bitte neu zusagen: Seit der Zusage eures Vereins haben sich Werte der Aktion oder der Zusagetext geändert.";
