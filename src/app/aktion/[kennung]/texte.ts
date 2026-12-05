@@ -17,7 +17,7 @@ export const FELD_TEXT: Record<Feld, string> = {
 /** Gleiche Antwort für neue, bekannte und schon bestätigte Adressen (Plan 4.2). */
 export const ANTWORT_TEXT: Record<Exclude<FormularAntwort["art"], "eingabe_fehler">, string> = {
   angenommen:
-    "Fast geschafft! Schau in dein Postfach und bestätige deine Teilnahme mit dem Link in der Mail. Erst dann zählt sie.",
+    "Fast geschafft! Schau in dein Postfach und bestätige deine Teilnahme mit dem Link in der Mail. Erst dann ist sie bestätigt.",
   nicht_offen: "Anmeldungen sind für diese Aktion gerade nicht möglich.",
   gesperrt: "Anmeldungen sind hier noch nicht möglich.",
   fehler: "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.",
@@ -35,7 +35,8 @@ export function standZeilen(stand: GeldJeTeilnahmeStand, verein: string, offen: 
   const anzahl = stand.teilnahmen === 1 ? "1 bestätigte Teilnahme" : `${stand.teilnahmen} bestätigte Teilnahmen`;
   return {
     betrag: `${euro(stand.erreichtCent)} von ${euro(stand.obergrenzeCent)} für ${verein}`,
-    teilnahmen: `${anzahl}, je Teilnahme ${euro(stand.betragJeTeilnahmeCent)}`,
+    // An der Obergrenze bringt eine weitere Teilnahme kein Geld, also kein Betrag je Teilnahme [H G1].
+    teilnahmen: stand.obergrenzeErreicht ? anzahl : `${anzahl}, je Teilnahme ${euro(stand.betragJeTeilnahmeCent)}`,
     steht: stand.obergrenzeErreicht
       ? `Die Obergrenze ist erreicht, der Zähler steht.${offen ? " Mitmachen kannst du trotzdem." : ""}`
       : null,
