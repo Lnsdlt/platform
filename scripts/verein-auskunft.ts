@@ -31,7 +31,8 @@ try {
     if (!auskunft) throw new Error("Eine Ansprechperson mit dieser Kennung gibt es nicht.");
     mkdirSync(ORDNER, { recursive: true });
     const datei = join(ORDNER, `ansprechperson-${values.ansprechperson}.json`);
-    writeFileSync(datei, JSON.stringify(auskunft, null, 2));
+    // Personendaten: nur für den Besitzer lesbar.
+    writeFileSync(datei, JSON.stringify(auskunft, null, 2), { mode: 0o600 });
     console.log(`Die Auskunft liegt in ${datei}.`);
   } finally {
     await sql.end();

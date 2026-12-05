@@ -228,6 +228,9 @@ describe("Fristen für den Vereinszugang", () => {
     await expect(
       imVereinsvorgang(db.appSql, await legeVereinAn(db.sql, "SV Teil"), (tx) => tx`select intern.fristen('gibtsnicht')`),
     ).rejects.toThrow(/Unbekannter Teil/);
+    await expect(
+      imVereinsvorgang(db.appSql, await legeVereinAn(db.sql, "SV Teil leer"), (tx) => tx`select intern.fristen(null)`),
+    ).rejects.toThrow(/Unbekannter Teil/);
     const bericht = await fristenAbarbeiten({ sql: db.appSql });
     expect(Object.keys(bericht).sort()).toEqual(["fans", "pruefung", "unbestaetigteTeilnahmen", "verein", "zaehler"]);
   });

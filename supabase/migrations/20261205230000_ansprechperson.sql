@@ -151,7 +151,7 @@ declare
   v_anzahl integer := 0;
   v_geloescht integer;
 begin
-  if p_teil <> 'verein' then
+  if p_teil is distinct from 'verein' then
     return intern.fristen_schritt2(p_teil);
   end if;
 
