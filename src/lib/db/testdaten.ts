@@ -52,6 +52,7 @@ export interface AktionsEinstellungen {
   beginn?: Date;
   ende?: Date;
   verlosung?: boolean;
+  verlosungGekoppelt?: boolean;
   werbeEinwilligung?: "pflicht" | "kuer";
   mindestalter?: number | null;
   betragCent?: number;
@@ -77,7 +78,7 @@ export async function legeAktionAn(sql: Sql, e: AktionsEinstellungen): Promise<s
       ${e.beginn ?? new Date(jetzt - 24 * 3600 * 1000)},
       ${e.ende ?? new Date(jetzt + 27 * 24 * 3600 * 1000)},
       48, 7, 14, 30,
-      ${e.werbeEinwilligung ?? "kuer"}, ${e.mindestalter != null}, ${e.mindestalter ?? null}, ${verlosung}, false,
+      ${e.werbeEinwilligung ?? "kuer"}, ${e.mindestalter != null}, ${e.mindestalter ?? null}, ${verlosung}, ${e.verlosungGekoppelt ?? false},
       ${e.texte.datenschutz}, ${e.texte.werbung}, ${verlosung ? e.texte.verlosung : null}
     )
     returning id`;
@@ -155,4 +156,13 @@ export async function legeVereinMitDatenAn(
     insert into link_token (pruefwert, zweck, verein_id, fan_id)
     values (${testPruefwert()}, 'abmelden', ${vereinId}, ${fanId})`;
   return { aktionId, vereinId, aktionJeVereinId, fanId, teilnahmeId };
+}
+
+/** Testwerte für den ganzen Betrieb aus docs/plan-bauschritt-2.md [P10]. */
+export async function legeBetriebseinstellungAn(sql: Sql): Promise<void> {
+  await sql`
+    insert into betrieb_einstellung (
+      raten_mails_je_adresse, raten_anmeldungen_je_ip, raten_fenster_minuten,
+      raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden
+    ) values (3, 20, 60, 24, 3)`;
 }
