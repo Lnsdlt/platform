@@ -331,7 +331,9 @@ describe("Mandantentrennung", () => {
       select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%'
         and has_function_privilege(${VORGANGSROLLE}, p.oid, 'execute')
-        and n.nspname <> 'extensions'
+        -- Erweiterungen und auth.uid/role/jwt von Supabase sind für alle ausführbar und lesen
+        -- keine Tabellen der Anwendung.
+        and n.nspname not in ('extensions', 'auth')
       order by 1`;
     expect(funktionen.map((f) => f.proname)).toEqual([
       "aktionsseite",

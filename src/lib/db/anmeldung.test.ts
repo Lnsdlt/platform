@@ -11,7 +11,7 @@ import {
   type Texte,
 } from "./testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
-import { imVereinsvorgang } from "./vereinsvorgang";
+import { imVereinsvorgang, imVorgang } from "./vereinsvorgang";
 
 // Anmeldung und Bestätigung in der Datenbank (Abschnitt C). Die Anwendung ruft nur
 // diese Funktionen auf, sie schreibt nicht selbst in die Tabellen.
@@ -104,11 +104,13 @@ async function teilnahmeVon(f: Fassung, email: string) {
 describe("Auflösen der Aktionsseite", () => {
   it("liefert zur Kennung nur Verein und Fassung, für Unbekanntes nichts", async () => {
     const f = await legeFassungAn();
-    const treffer = await db.appSql`select * from intern.aktionsseite(${f.kennung})`;
+    const treffer = await imVorgang(db.appSql, (tx) => tx`select * from intern.aktionsseite(${f.kennung})`);
     expect(treffer.map((z) => ({ ...z }))).toEqual([
       { aktion_je_verein_id: f.avId, verein_id: f.vereinId },
     ]);
-    expect(await db.appSql`select * from intern.aktionsseite('gibt-es-nicht')`).toEqual([]);
+    expect(
+      await imVorgang(db.appSql, (tx) => tx`select * from intern.aktionsseite('gibt-es-nicht')`),
+    ).toEqual([]);
   });
 });
 
@@ -393,7 +395,7 @@ describe("Bestätigen (Regel 11)", () => {
     const f = await legeFassungAn();
     const a = await anmelden(f);
     const verein = async (link: string) =>
-      (await db.appSql`select intern.bestaetigungslink_verein(${link}) as v`)[0].v;
+      (await imVorgang(db.appSql, (tx) => tx`select intern.bestaetigungslink_verein(${link}) as v`))[0].v;
     expect(await verein(a.links.bestaetigen)).toBe(f.vereinId);
     expect(await verein(a.links.abmelden)).toBeNull();
     expect(await verein(testPruefwert())).toBeNull();
@@ -403,7 +405,8 @@ describe("Bestätigen (Regel 11)", () => {
 describe("Ratenbegrenzung [P10]", () => {
   it("lässt je Schlüssel nur die eingestellte Zahl im Zeitfenster zu", async () => {
     const zaehlen = async (art: string, schluessel: string) =>
-      (await db.appSql`select intern.rate_zaehlen(${art}, ${schluessel}) as ok`)[0].ok as boolean;
+      (await imVorgang(db.appSql, (tx) => tx`select intern.rate_zaehlen(${art}, ${schluessel}) as ok`))[0]
+        .ok as boolean;
     const adresse = testPruefwert();
     // Testwerte aus legeBetriebseinstellungAn: 3 je Adresse, 20 je IP.
     const ergebnisse = [];
@@ -416,16 +419,16 @@ describe("Ratenbegrenzung [P10]", () => {
   });
 
   it("liefert die Mindestzeit zum Ausfüllen aus der Betriebseinstellung", async () => {
-    const [{ sekunden }] = await db.appSql`select intern.mindestzeit_sekunden() as sekunden`;
+    const [{ sekunden }] = await imVorgang(db.appSql, (tx) => tx`select intern.mindestzeit_sekunden() as sekunden`);
     expect(sekunden).toBe(3);
   });
 
   it("lässt ohne Betriebseinstellung nichts zu", async () => {
     const leer = await erzeugeTestdatenbank();
     try {
-      const [{ ok }] = await leer.appSql`select intern.rate_zaehlen('ip', ${testPruefwert()}) as ok`;
+      const [{ ok }] = await imVorgang(leer.appSql, (tx) => tx`select intern.rate_zaehlen('ip', ${testPruefwert()}) as ok`);
       expect(ok).toBe(false);
-      const [{ sekunden }] = await leer.appSql`select intern.mindestzeit_sekunden() as sekunden`;
+      const [{ sekunden }] = await imVorgang(leer.appSql, (tx) => tx`select intern.mindestzeit_sekunden() as sekunden`);
       expect(sekunden).toBeNull();
     } finally {
       await leer.entfernen();
