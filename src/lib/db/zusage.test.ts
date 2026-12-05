@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { fristenAbarbeiten } from "@/lib/fan/fristen";
 import {
   legeAktionAn,
   legeAktionJeVereinAn,
@@ -33,6 +34,21 @@ const TAG = 24 * 3600 * 1000;
 
 function warte(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+/**
+ * Wartet, bis eine andere Verbindung dieser Testdatenbank auf eine Sperre wartet. So belegt ein
+ * Nebenläufigkeitstest, dass sich die beiden Abläufe wirklich überschneiden.
+ */
+async function warteAufSperre(): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    const [{ n }] = await db.sql`
+      select count(*)::int as n from pg_stat_activity
+      where datname = ${db.name} and wait_event_type = 'Lock'`;
+    if (n > 0) return;
+    await warte(20);
+  }
+  throw new Error("Keine Verbindung wartet auf eine Sperre.");
 }
 
 interface Fall {
@@ -134,7 +150,18 @@ describe("Zusagetext", () => {
     await expect(db.sql`truncate zusagetext cascade`).rejects.toThrow(/unveränderlich/);
     await expect(
       db.sql`insert into zusagetext (kampagnentyp, version, text) values ('geld_je_teilnahme', 1, 'x')`,
-    ).rejects.toThrow(/duplicate key/);
+    ).rejects.toThrow(/höher sein|duplicate key/);
+  });
+
+  it("nimmt nur eine neue Version an, die höher ist als alle bisherigen", async () => {
+    await db.sql`insert into zusagetext (kampagnentyp, version, text)
+                 select 'geld_je_teilnahme', max(version) + 5, 'ENTWURF, nicht rechtsgeprüft. Sprung'
+                 from zusagetext where kampagnentyp = 'geld_je_teilnahme'`;
+    await expect(
+      db.sql`insert into zusagetext (kampagnentyp, version, text)
+             select 'geld_je_teilnahme', max(version) - 1, 'ENTWURF, nicht rechtsgeprüft. Zurück'
+             from zusagetext where kampagnentyp = 'geld_je_teilnahme'`,
+    ).rejects.toThrow(/höher sein/);
   });
 
   it("setzt mit einer neuen Version die Zusagen nicht freigeschalteter Aktionen zurück, freigeschaltete nicht", async () => {
@@ -311,6 +338,19 @@ describe("Nachweis", () => {
     expect(await zugesagtAm(anderer.av)).toBeNull();
   });
 
+  it("lässt nur die jüngste Zusage gelten, keine ältere mit veralteten Werten", async () => {
+    const f = await zugesagterFall();
+    await db.sql`update aktion_geld_je_teilnahme set betrag_cent = betrag_cent + 1 where aktion_id = ${f.aktion}`;
+    expect(await zusagen(f.sitzung, f.av, await pruefwertFuer(f))).toBe("zugesagt");
+    await db.sql`update aktion_geld_je_teilnahme set betrag_cent = betrag_cent + 1 where aktion_id = ${f.aktion}`;
+    expect(await zusagenZahl(f.av)).toBe(2);
+    await expect(
+      db.sql`update aktion_je_verein set zugesagt_am = (
+               select zeitpunkt from zusage where aktion_je_verein_id = ${f.av} order by zeitpunkt limit 1)
+             where id = ${f.av}`,
+    ).rejects.toThrow(/passenden Zusage/);
+  });
+
   it("hält eine Zusage mit fremder Ansprechperson oder fremdem Verein schon im Schema ab", async () => {
     const a = await fall();
     const b = await fall();
@@ -450,7 +490,7 @@ describe("Nebenläufigkeit", () => {
     await db.sql.begin(async (tx) => {
       await aendern(tx as unknown as typeof db.sql);
       zusage = zusagen(f.sitzung, f.av, pruefwert);
-      await warte(150);
+      await warteAufSperre();
     });
     return zusage!;
   }
@@ -497,8 +537,9 @@ describe("Nebenläufigkeit", () => {
         await tx`set local role verein_zugang`;
         const [{ e }] = await tx`select intern.zusagen(${f.sitzung}, ${f.av}, ${pruefwert}) as e`;
         expect(e, was).toBe("zugesagt");
-        aenderung = aendern(f);
-        await warte(150);
+        // Promise.resolve startet die Abfrage sofort. postgres.js führt sie sonst erst beim Warten aus.
+        aenderung = Promise.resolve(aendern(f));
+        await warteAufSperre();
       });
       await aenderung;
       expect(await zusagenZahl(f.av), was).toBe(1);
@@ -526,10 +567,55 @@ describe("Nebenläufigkeit", () => {
         ),
       ]);
     }
-    // Zwei gleichzeitige neue Versionen dürfen an der eindeutigen Version scheitern, nie an einem Deadlock.
+    // Zwei gleichzeitige neue Versionen dürfen an der eindeutigen oder höheren Version scheitern,
+    // nie an einem Deadlock.
     const deadlocks = fehler.filter((e) => (e as { code?: string }).code === "40P01");
     expect(deadlocks).toEqual([]);
-    expect(fehler.filter((e) => (e as { code?: string }).code !== "23505")).toEqual([]);
+    expect(fehler.filter((e) => !["23505", "23514"].includes((e as { code?: string }).code ?? ""))).toEqual([]);
+    // Endzustand: Jede gültige Zusage passt zu den Werten, die jetzt gelten.
+    const unpassend = await db.sql`
+      select av.id from aktion_je_verein av
+      join aktion a on a.id = av.aktion_id
+      join sponsor s on s.id = a.sponsor_id
+      join aktion_geld_je_teilnahme g on g.aktion_id = a.id
+      cross join lateral (select z.pruefwert from zusage z where z.aktion_je_verein_id = av.id
+                          order by z.zeitpunkt desc limit 1) z
+      cross join lateral (select t.version, t.pruefsumme from zusagetext t where t.kampagnentyp = a.kampagnentyp
+                          order by t.version desc limit 1) t
+      where av.zugesagt_am is not null and a.status = 'entwurf'
+        and z.pruefwert <> intern.zusage_pruefwert(t.version, t.pruefsumme, g.betrag_cent, g.obergrenze_cent,
+                                                   a.beginn, a.ende, a.nachfrist_stunden, s.name)`;
+    expect(unpassend).toEqual([]);
+  });
+
+  it("ändert Sponsorname, Aktion und Zusagetext gleichzeitig ohne Deadlock, in beiden Reihenfolgen", async () => {
+    const neueVersion = (tx: typeof db.sql) => tx`
+      insert into zusagetext (kampagnentyp, version, text)
+      select 'geld_je_teilnahme', max(version) + 1, ${"ENTWURF, nicht rechtsgeprüft. Paar " + ++nummer}
+      from zusagetext where kampagnentyp = 'geld_je_teilnahme'`;
+    const wege: Record<string, (f: Fall) => (tx: typeof db.sql) => Promise<unknown>> = {
+      Sponsorname: (f) => (tx) => tx`update sponsor set name = name || ' neu' where id = ${f.sponsor}`,
+      Aktion: (f) => (tx) => tx`update aktion set ende = ende + interval '1 hour' where id = ${f.aktion}`,
+      Zusagetext: () => neueVersion,
+    };
+    const paare: [string, string][] = [
+      ["Sponsorname", "Aktion"],
+      ["Aktion", "Sponsorname"],
+      ["Sponsorname", "Zusagetext"],
+      ["Zusagetext", "Sponsorname"],
+    ];
+    for (const [zuerst, danach] of paare) {
+      const f = await zugesagterFall();
+      let zweiter: Promise<unknown> | undefined;
+      await db.sql.begin(async (tx) => {
+        await wege[zuerst](f)(tx as unknown as typeof db.sql);
+        zweiter = Promise.resolve(wege[danach](f)(db.sql));
+        await warteAufSperre();
+      });
+      await expect(zweiter!, `${zuerst} vor ${danach}`).resolves.toBeDefined();
+      expect(await zugesagtAm(f.av), `${zuerst} vor ${danach}`).toBeNull();
+      expect(await zusagenZahl(f.av)).toBe(1);
+    }
   });
 });
 
@@ -543,6 +629,28 @@ describe("Keine Bankverbindung (Regel 13)", () => {
 });
 
 describe("Auskunft und Löschen", () => {
+  it("lässt Zusagen stehen, wenn nach normalem Ersetzen die Frist Name und Mail entfernt", async () => {
+    const sponsor = await legeSponsorAn(db.sql, `Beispiel Stadtwerke ${++nummer}`);
+    const aktion = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+    const verein = await legeVereinAn(db.sql, `SV Frist ${++nummer}`);
+    const [{ id: person }] = await db.sql`
+      insert into ansprechperson (verein_id, vorname, nachname, email, erstellt_am)
+      values (${verein}, 'Erika', 'Beispiel', ${`frist-${++nummer}@beispiel.invalid`}, now() - interval '200 days')
+      returning id`;
+    const av = await legeAktionJeVereinAn(db.sql, aktion, verein);
+    // Ersetzt ohne sofortiges Löschen, vor mehr als der Frist (Testwert 90 Tage).
+    await db.sql`update ansprechperson set ersetzt_am = now() - interval '91 days' where id = ${person}`;
+    await fristenAbarbeiten({ sql: db.appSql });
+    const [p] = await db.sql`select vorname, nachname, email, daten_entfernt_am from ansprechperson where id = ${person}`;
+    expect(p).toMatchObject({ vorname: null, nachname: null, email: null });
+    expect(p.daten_entfernt_am).not.toBeNull();
+    const [z] = await db.sql`select ansprechperson_id from zusage where aktion_je_verein_id = ${av}`;
+    expect(z.ansprechperson_id).toBe(person);
+    expect(await zugesagtAm(av)).not.toBeNull();
+    const [{ a }] = await db.sql`select intern.ansprechperson_auskunft(${person}) as a`;
+    expect(a.zusagen).toHaveLength(1);
+  });
+
   it("enthält die Zusagen der Person und lässt sie nach dem Löschen ohne Personendaten stehen", async () => {
     const f = await zugesagterFall();
     const [{ a }] = await db.sql`select intern.ansprechperson_auskunft(${f.person}) as a`;

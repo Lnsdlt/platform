@@ -35,6 +35,26 @@ create trigger zusagetext_nicht_leeren
   before truncate on public.zusagetext
   for each statement execute function intern.sperre_zusagetext();
 
+-- Eine neue Version muss höher sein als jede bisherige dieses Kampagnentyps. Gleichzeitige
+-- Versionen scheitern an der eindeutigen Version.
+create or replace function intern.pruefe_zusagetext_version() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.version <= coalesce(
+    (select max(t.version) from public.zusagetext t where t.kampagnentyp = new.kampagnentyp), 0) then
+    raise exception 'Eine neue Version des Zusagetextes muss höher sein als die bisherigen.'
+      using errcode = 'check_violation';
+  end if;
+  return new;
+end
+$$;
+
+create trigger zusagetext_version_pruefen
+  before insert on public.zusagetext
+  for each row execute function intern.pruefe_zusagetext_version();
+
 -- Zusage je aktion_je_verein. Nur anfügen. Die Momentaufnahme stammt immer aus der Datenbank.
 create table public.zusage (
   id uuid primary key default gen_random_uuid(),
@@ -110,9 +130,10 @@ begin
 end
 $$;
 
--- zugesagt_am nur zusammen mit einer passenden Zusage (Plan, Abschnitt 3): Wer es setzt, muss
--- in derselben Transaktion vorher eine Zusage zu genau dieser aktion_je_verein mit genau diesem
--- Zeitpunkt angelegt haben. Zurücksetzen auf leer ist immer erlaubt.
+-- zugesagt_am nur zusammen mit einer passenden Zusage (Plan, Abschnitt 3): Der Zeitpunkt muss
+-- der der jüngsten Zusage zu genau dieser aktion_je_verein sein. Eine ältere, zurückgesetzte
+-- Zusage mit veralteten Werten lässt sich so nicht wieder gültig machen. Zurücksetzen auf leer
+-- ist immer erlaubt.
 create or replace function intern.pruefe_zugesagt_am() returns trigger
 language plpgsql
 set search_path = ''
@@ -120,9 +141,10 @@ as $$
 begin
   if new.zugesagt_am is not null
      and (tg_op = 'INSERT' or new.zugesagt_am is distinct from old.zugesagt_am) then
-    perform 1 from public.zusage z
-      where z.aktion_je_verein_id = new.id and z.zeitpunkt = new.zugesagt_am;
-    if not found then
+    if new.zugesagt_am is distinct from (
+      select z.zeitpunkt from public.zusage z
+      where z.aktion_je_verein_id = new.id order by z.zeitpunkt desc, z.id desc limit 1
+    ) then
       raise exception 'zugesagt_am gibt es nur mit einer passenden Zusage.' using errcode = 'check_violation';
     end if;
   end if;
@@ -444,6 +466,7 @@ as $$
 $$;
 
 revoke all on function intern.sperre_zusagetext() from public, anon, authenticated, service_role;
+revoke all on function intern.pruefe_zusagetext_version() from public, anon, authenticated, service_role;
 revoke all on function intern.sperre_zusage() from public, anon, authenticated, service_role;
 revoke all on function intern.pruefe_zugesagt_am() from public, anon, authenticated, service_role;
 revoke all on function intern.zusage_pruefwert(integer, text, integer, integer, timestamptz, timestamptz, integer, text)
