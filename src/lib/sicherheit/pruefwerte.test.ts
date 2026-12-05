@@ -81,7 +81,7 @@ describe("Prüfwerte [H Z1]", () => {
     expect(grobeIp("203.0.113.57")).toBe("203.0.113.0");
     expect(grobeIp("2001:db8:85a3:8d3:1319:8a2e:370:7348")).toBe("2001:db8:85a3::");
     expect(grobeIp("2001::5:6:7:8:9:a")).toBe("2001:0:5::");
-    expect(grobeIp("::ffff:203.0.113.57")).toBe("0:0:0::");
+    expect(grobeIp("::ffff:203.0.113.57")).toBe("203.0.113.0");
     expect(grobeIp("unsinn")).toBeNull();
     expect(ipPruefwert(S, "203.0.113.57")).toBe(ipPruefwert(S, "203.0.113.9"));
     expect(ipPruefwert(S, "unsinn")).toBeNull();
@@ -127,6 +127,8 @@ describe("IP für die Ratenbegrenzung", () => {
     expect(ratenIp("203.0.113.57")).toBe("203.0.113.57");
     expect(ratenIp("2001:db8:85a3:8d3:1319:8a2e:370:7348")).toBe("2001:db8:85a3:8d3::");
     expect(ratenIp("2001:db8::1")).toBe("2001:db8:0:0::");
+    expect(ratenIp("::ffff:203.0.113.57")).toBe("203.0.113.57");
+    expect(ratenIp("::FFFF:203.0.113.9")).toBe("203.0.113.9");
   });
 
   it("fasst fehlende oder unbrauchbare Angaben unter einem Schlüssel zusammen", () => {

@@ -23,6 +23,19 @@ describe("normalisiereAdresse [P2]", () => {
     expect(normalisiereAdresse("erika@beispiel.invalid.")).toBe("erika@beispiel.invalid");
   });
 
+  it("prüft die Längen nach der Umwandlung in ASCII", () => {
+    const label = "ü".repeat(40);
+    const lang = `erika@${[label, label, label, label, label].join(".")}.invalid`;
+    expect(lang.length).toBeLessThan(254);
+    expect(normalisiereAdresse(lang)).toBeNull();
+    expect(normalisiereAdresse(`erika@${"a".repeat(64)}.invalid`)).toBeNull();
+    expect(normalisiereAdresse(`${"a".repeat(65)}@beispiel.invalid`)).toBeNull();
+  });
+
+  it("vereinheitlicht Unicode im lokalen Teil (NFC)", () => {
+    expect(normalisiereAdresse("a\u0308b@beispiel.invalid")).toBe(normalisiereAdresse("\u00e4b@beispiel.invalid"));
+  });
+
   it("lässt Punkte bei anderen Anbietern stehen", () => {
     expect(normalisiereAdresse("e.rika@beispiel.invalid")).toBe("e.rika@beispiel.invalid");
   });
