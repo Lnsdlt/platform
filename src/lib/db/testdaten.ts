@@ -58,6 +58,10 @@ export interface AktionsEinstellungen {
   betragCent?: number;
   obergrenzeCent?: number;
   freischalten?: boolean;
+  nachfristStunden?: number;
+  fristUnbestaetigtTage?: number;
+  pruefFristTage?: number;
+  loeschfristOhneWerbungTage?: number;
 }
 
 /**
@@ -77,7 +81,8 @@ export async function legeAktionAn(sql: Sql, e: AktionsEinstellungen): Promise<s
       ${e.sponsorId}, ${"Beispielaktion " + zufall()}, 'geld_je_teilnahme',
       ${e.beginn ?? new Date(jetzt - 24 * 3600 * 1000)},
       ${e.ende ?? new Date(jetzt + 27 * 24 * 3600 * 1000)},
-      48, 7, 14, 30,
+      ${e.nachfristStunden ?? 48}, ${e.fristUnbestaetigtTage ?? 7}, ${e.pruefFristTage ?? 14},
+      ${e.loeschfristOhneWerbungTage ?? 30},
       ${e.werbeEinwilligung ?? "kuer"}, ${e.mindestalter != null}, ${e.mindestalter ?? null}, ${verlosung}, ${e.verlosungGekoppelt ?? false},
       ${e.texte.datenschutz}, ${e.texte.werbung}, ${verlosung ? e.texte.verlosung : null}
     )
