@@ -38,6 +38,13 @@ describe("leseSchluessel", () => {
     expect(() => leseSchluessel({ ...umgebung, RATEN_SCHLUESSEL: S.token })).toThrow(/verschieden/);
   });
 
+  it("nimmt die Beispielschlüssel aus .env.example nur lokal an", () => {
+    const beispiel = { ...umgebung, TOKEN_SCHLUESSEL: "nur-lokal-beispiel-token-schluessel-0000" };
+    expect(leseSchluessel(beispiel, "lokal").token).toBe("nur-lokal-beispiel-token-schluessel-0000");
+    expect(() => leseSchluessel(beispiel, "test")).toThrow(/TOKEN_SCHLUESSEL/);
+    expect(() => leseSchluessel(beispiel, "produktion")).toThrow(/TOKEN_SCHLUESSEL/);
+  });
+
   it("nennt in Fehlermeldungen nie den Wert", () => {
     try {
       leseSchluessel({ ...umgebung, PRUEFWERT_SCHLUESSEL: "geheim-aber-zu-kurz" });

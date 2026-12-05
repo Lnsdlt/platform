@@ -267,6 +267,14 @@ describe("anmelden", () => {
     });
   });
 
+  it("weist Werte ab, die kein Text sind, auch bei direktem Aufruf der Server Action", async () => {
+    const s = await seite();
+    const keinText = [s.kennung] as unknown as string;
+    expect(await anmelden(abh(), eingabe(keinText))).toEqual({ art: "nicht_offen" });
+    expect(await bestaetigeTeilnahme(abh(), ["A".repeat(43)] as unknown as string)).toBe("ungueltig");
+    expect(await istBestaetigungslink(abh(), ["A".repeat(43)] as unknown as string)).toBe(false);
+  });
+
   it("begrenzt auch Anfragen ohne erkennbare IP gemeinsam", async () => {
     const s = await seite();
     const mitMail = [];

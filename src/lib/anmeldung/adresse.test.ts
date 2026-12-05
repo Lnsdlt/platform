@@ -36,6 +36,12 @@ describe("normalisiereAdresse [P2]", () => {
     expect(normalisiereAdresse("a\u0308b@beispiel.invalid")).toBe(normalisiereAdresse("\u00e4b@beispiel.invalid"));
   });
 
+  it("weist unsichtbare Formatzeichen und Kompatibilitätszeichen ab", () => {
+    expect(normalisiereAdresse("x\u200b@beispiel.invalid")).toBeNull();
+    expect(normalisiereAdresse("\u212Aim@beispiel.invalid")).toBeNull();
+    expect(normalisiereAdresse("kim@\uFF42eispiel.invalid")).toBeNull();
+  });
+
   it("lässt Punkte bei anderen Anbietern stehen", () => {
     expect(normalisiereAdresse("e.rika@beispiel.invalid")).toBe("e.rika@beispiel.invalid");
   });
