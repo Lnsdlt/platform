@@ -88,6 +88,16 @@ export interface AnsprechpersonAuskunft {
   wappen: { hochgeladen_am: string; rechte_bestaetigt_am: string; breite: number; hoehe: number; pruefsumme: string }[];
   /** Von dieser Person gesetzte Farben (C). */
   farben: { gesetzt_am: string; farbe: string; schriftfarbe: "schwarz" | "weiss" }[];
+  /** Freigaben von Texten durch diese Person (D). */
+  freigaben: {
+    aktion: string;
+    zeitpunkt: string;
+    kanal: "whatsapp" | "instagram" | "aushang";
+    tonlage: "locker" | "sachlich";
+    quelle: "vorlage";
+    vorlage_version: number | null;
+    werbekennzeichnung_version: number;
+  }[];
 }
 
 /** Auskunft für eine Ansprechperson, auch eine frühere ohne Zugang. Null, wenn es sie nicht gibt. */

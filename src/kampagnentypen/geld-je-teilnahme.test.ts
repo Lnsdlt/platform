@@ -95,3 +95,20 @@ describe("Verzeichnis der Kampagnentypen", () => {
     expect(() => kampagnentyp("verlosung_pur")).toThrow(KonfigurationsFehler);
   });
 });
+
+describe("Platzhalter für das Materialpaket (Plan 3, Abschnitt 5)", () => {
+  it("liefert Betrag und Obergrenze, aus ganzen Cent erst hier als Euro geschrieben", () => {
+    const e = geldJeTeilnahme.einstellungenPruefen({ betragCent: 305, obergrenzeCent: 123_456 });
+    expect(geldJeTeilnahme.platzhalter(e)).toEqual({ betrag: "3,05 €", obergrenze: "1.234,56 €" });
+    expect(geldJeTeilnahme.platzhalter({ betragCent: 1, obergrenzeCent: 100 })).toEqual({
+      betrag: "0,01 €",
+      obergrenze: "1,00 €",
+    });
+  });
+
+  it("nennt genau die Platzhalter, die es liefert", () => {
+    expect([...geldJeTeilnahme.platzhalterNamen].sort()).toEqual(
+      Object.keys(geldJeTeilnahme.platzhalter({ betragCent: 300, obergrenzeCent: 50_000 })).sort(),
+    );
+  });
+});

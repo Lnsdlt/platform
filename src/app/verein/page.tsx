@@ -10,11 +10,24 @@ import { wirksameUmgebung } from "@/lib/umgebung";
 import type { AnsprechpersonAuskunft } from "@/lib/verein/ansprechperson";
 import { sitzungsCookie, vereinsAuskunft, vereinsBereich, type VereinsBereich } from "@/lib/verein/zugang";
 import { vereinsAktionen, zeitpunktText, type AktionDesVereins } from "@/lib/verein/zusage";
-import { abmeldenAktion, farbeSetzenAktion, zusagenAktion } from "./aktionen";
+import { materialLesen, type Materialpaket } from "@/lib/material/paket";
+import { KANAL_NAME, TONLAGE_NAME } from "@/lib/material/texte";
+import { abmeldenAktion, farbeSetzenAktion, textFreigebenAktion, zusagenAktion } from "./aktionen";
 import { FarbeFormular } from "./farbe-formular";
+import { FreigabeFormular } from "./freigabe-formular";
+import { Kopieren } from "./kopieren";
 import { WappenFormular } from "./wappen-formular";
 import { Teilen } from "@/app/aktion/[kennung]/teilen";
-import { ABMELDE_TEXT, LOGIN_TEXT, NEU_ZUSAGEN_TEXT, OBERGRENZE_TEXT, VORGEMERKT_TEXT, ZUSTAND_TEXT } from "./texte";
+import {
+  ABMELDE_TEXT,
+  FEHLT_TEXT,
+  LOGIN_TEXT,
+  MATERIAL_TEXT,
+  NEU_ZUSAGEN_TEXT,
+  OBERGRENZE_TEXT,
+  VORGEMERKT_TEXT,
+  ZUSTAND_TEXT,
+} from "./texte";
 import { ZusageFormular } from "./zusage-formular";
 
 // Bereich des Vereins (Plan 3, Abschnitte 7 und 8). Er hängt an der Sitzung und wird bei jedem
@@ -167,6 +180,36 @@ function Auskunft({ a }: { a: AnsprechpersonAuskunft }) {
           </tbody>
         </table>
       )}
+      <h3>Freigegebene Texte</h3>
+      {a.freigaben.length === 0 ? (
+        <p>Keine.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Aktion</th>
+              <th scope="col">Freigegeben</th>
+              <th scope="col">Kanal</th>
+              <th scope="col">Text</th>
+              <th scope="col">Kennzeichnung</th>
+            </tr>
+          </thead>
+          <tbody>
+            {a.freigaben.map((f, i) => (
+              <tr key={i}>
+                <td>{f.aktion}</td>
+                <td>{zeit(f.zeitpunkt)}</td>
+                <td>{KANAL_NAME[f.kanal]}</td>
+                <td>
+                  Vorlage {TONLAGE_NAME[f.tonlage]}
+                  {f.vorlage_version !== null ? `, Version ${f.vorlage_version}` : ""}
+                </td>
+                <td>Version {f.werbekennzeichnung_version}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <p>
         Abgelaufene Links und Sitzungen werden regelmäßig gelöscht. Ältere Wappen werden einige Zeit nach dem Ersetzen
         gelöscht. Wenn deine Daten gelöscht werden sollen, schreib an Hometurf.
@@ -175,8 +218,110 @@ function Auskunft({ a }: { a: AnsprechpersonAuskunft }) {
   );
 }
 
+function Absaetze({ text }: { text: string }) {
+  return text.split(/\n\s*\n/).map((absatz, i) => <p key={i}>{absatz}</p>);
+}
+
+/**
+ * Materialpaket einer Aktion (Plan 3, Abschnitt 5). Vor der Freischaltung ist alles als Vorschau
+ * gekennzeichnet; Kopieren und Herunterladen gibt es nur für die endgültige Fassung. Texte werden
+ * nur als Text gezeigt, nie als HTML. Schlichtes HTML ohne eigene Gestaltung [P4].
+ */
+function Material({ m }: { m: Materialpaket }) {
+  const basis = `/verein/material/${m.aktionJeVereinId}`;
+  return (
+    <>
+      <h4>Material{m.fassung === "vorschau" ? " (Vorschau)" : ""}</h4>
+      <p>{m.fassung === "vorschau" ? MATERIAL_TEXT.vorschau : MATERIAL_TEXT.endgueltig}</p>
+      {m.kanaele.map((k) => (
+        <section key={k.kanal}>
+          <h5>{KANAL_NAME[k.kanal]}</h5>
+          {k.endgueltig && k.freigabe ? (
+            <>
+              <p>Endgültige Fassung (Vorlage {TONLAGE_NAME[k.freigabe.tonlage]}):</p>
+              <Absaetze text={k.freigabe.text} />
+              <Kopieren text={k.freigabe.text} />
+            </>
+          ) : k.freigabe ? (
+            <p>
+              Freigegeben: Vorlage {TONLAGE_NAME[k.freigabe.tonlage]}. Kopieren geht ab der Freischaltung der Aktion.
+            </p>
+          ) : (
+            <p>{MATERIAL_TEXT.keinText}</p>
+          )}
+          {k.vorschlaege.map((v) => (
+            <div key={v.vorlageId}>
+              <p>
+                Vorschau, Vorlage {TONLAGE_NAME[v.tonlage]}
+                {v.freigegeben ? " (freigegeben)" : ""}:
+              </p>
+              <Absaetze text={v.text} />
+              {k.kanal === "aushang" && (
+                <p>
+                  <a href={`${basis}/aushang?tonlage=${v.tonlage}`}>Aushang mit diesem Text ansehen (Vorschau)</a>
+                </p>
+              )}
+              {!(v.freigegeben && k.freigabe?.kennzeichnungVersionBeiFreigabe === k.kennzeichnung.version) && (
+                <FreigabeFormular
+                  aktion={textFreigebenAktion}
+                  aktionJeVereinId={m.aktionJeVereinId}
+                  vorlageId={v.vorlageId}
+                  kennzeichnungVersion={k.kennzeichnung.version}
+                />
+              )}
+            </div>
+          ))}
+        </section>
+      ))}
+      <section>
+        <h5>Aushang zum Ausdrucken</h5>
+        <p>
+          {/* Eigene Route mit Sitzungsprüfung, kein öffentliches Bild: next/image passt hier nicht. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`${basis}/aushang`}
+            alt={`Aushang${m.aushang.endgueltig ? "" : " (Vorschau)"}`}
+            width={310}
+            height={439}
+            loading="lazy"
+          />
+        </p>
+        {m.aushang.endgueltig ? (
+          <p>
+            <a href={`${basis}/aushang`} download={`aushang-${m.kennung}.png`}>
+              Aushang herunterladen
+            </a>
+          </p>
+        ) : (
+          m.aushang.fehlt.map((f) => <p key={f}>{FEHLT_TEXT[f]}</p>)
+        )}
+        <h5>Bild für soziale Medien</h5>
+        <p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`${basis}/bild`}
+            alt={`Bild für soziale Medien${m.bild.endgueltig ? "" : " (Vorschau)"}`}
+            width={300}
+            height={300}
+            loading="lazy"
+          />
+        </p>
+        {m.bild.endgueltig ? (
+          <p>
+            <a href={`${basis}/bild`} download={`bild-${m.kennung}.png`}>
+              Bild herunterladen
+            </a>
+          </p>
+        ) : (
+          m.bild.fehlt.map((f) => <p key={f}>{FEHLT_TEXT[f]}</p>)
+        )}
+      </section>
+    </>
+  );
+}
+
 /** Eine Aktion des Vereins mit Zustand und, wenn offen, Zusagetext und Knopf (Plan 3, Abschnitt 3). */
-function Aktion({ a, basisUrl }: { a: AktionDesVereins; basisUrl: string }) {
+function Aktion({ a, basisUrl, m }: { a: AktionDesVereins; basisUrl: string; m: Materialpaket | null }) {
   return (
     <article>
       <h3>{a.titel}</h3>
@@ -217,6 +362,7 @@ function Aktion({ a, basisUrl }: { a: AktionDesVereins; basisUrl: string }) {
           <ZusageFormular aktion={zusagenAktion} aktionJeVereinId={a.aktionJeVereinId} pruefwert={a.zusage.pruefwert} />
         </>
       )}
+      {m && <Material m={m} />}
     </article>
   );
 }
@@ -266,12 +412,14 @@ function Bereich({
   b,
   a,
   aktionen,
+  material,
   basisUrl,
 }: {
   b: VereinsBereich;
   basisUrl: string;
   a: AnsprechpersonAuskunft | null;
   aktionen: AktionDesVereins[];
+  material: Map<string, Materialpaket>;
 }) {
   return (
     <>
@@ -287,7 +435,9 @@ function Bereich({
         {aktionen.length === 0 ? (
           <p>Für deinen Verein gibt es noch keine Aktion.</p>
         ) : (
-          aktionen.map((x) => <Aktion key={x.aktionJeVereinId} a={x} basisUrl={basisUrl} />)
+          aktionen.map((x) => (
+            <Aktion key={x.aktionJeVereinId} a={x} basisUrl={basisUrl} m={material.get(x.aktionJeVereinId) ?? null} />
+          ))
         )}
       </section>
       {a && <Auskunft a={a} />}
@@ -310,6 +460,7 @@ async function Inhalt() {
   let bereich: VereinsBereich | null | "ohne_datenbank";
   let auskunft: AnsprechpersonAuskunft | null = null;
   let aktionen: AktionDesVereins[] = [];
+  const material = new Map<string, Materialpaket>();
   let basisUrl = "";
   try {
     const d = vereinsAbhaengigkeiten();
@@ -320,6 +471,12 @@ async function Inhalt() {
       if (bereich) {
         auskunft = await vereinsAuskunft(d, token);
         aktionen = (await vereinsAktionen(d, token)) ?? [];
+        for (const x of aktionen) {
+          // Material nur mit gültiger oder vorgemerkter Zusage (Plan 3, Abschnitt 5).
+          if (x.zugesagtAm === null && !x.vorgemerkt) continue;
+          const m = await materialLesen(d, token, x.aktionJeVereinId);
+          if (m && m !== "keine_zusage") material.set(x.aktionJeVereinId, m);
+        }
       }
     } else {
       bereich = "ohne_datenbank";
@@ -340,7 +497,7 @@ async function Inhalt() {
       </>
     );
   }
-  return <Bereich b={bereich} a={auskunft} aktionen={aktionen} basisUrl={basisUrl} />;
+  return <Bereich b={bereich} a={auskunft} aktionen={aktionen} material={material} basisUrl={basisUrl} />;
 }
 
 export default function VereinSeite() {

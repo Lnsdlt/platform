@@ -8,6 +8,7 @@ import {
   legeTexteAn,
   legeVereinAn,
 } from "../db/testdaten.ts";
+import { pruefeSchriftzeichen } from "../material/zeichen.ts";
 import { baueEinladungsmail } from "../mail/vereinsmail.ts";
 import type { Mail } from "../mail/versand.ts";
 import { neuesToken, vereinLinkPruefwert } from "../sicherheit/pruefwerte.ts";
@@ -83,6 +84,9 @@ export async function ladeEin(sql: Sql, o: EinladungsOptionen): Promise<Einladun
   if (o.aktionId !== undefined && !UUID.test(o.aktionId)) {
     throw new Error("Die Kennung der Aktion ist keine UUID.");
   }
+  // Namen erscheinen im Material als Bild. Zeichen außerhalb der Schrift werden schon beim
+  // Anlegen abgewiesen, damit sie nie das fertige Material blockieren (Plan 3, Abschnitt 5).
+  if (o.vereinName !== undefined) pruefeSchriftzeichen(o.vereinName, "Der Vereinsname");
   return (await sql.begin(async (tx) => {
     const t = tx as unknown as Sql;
     let betriebseinstellungAngelegt = false;
@@ -98,8 +102,10 @@ export async function ladeEin(sql: Sql, o: EinladungsOptionen): Promise<Einladun
       const sponsorId = await legeSponsorAn(t, `Beispiel Sponsor ${zufall()}`);
       aktionId = await legeAktionAn(t, { sponsorId, texte: await legeTexteAn(t), freischalten: false });
     } else {
-      const [vorhanden] = await t`select 1 from aktion where id = ${aktionId}`;
+      const [vorhanden] = await t`
+        select s.name as sponsor from aktion a join sponsor s on s.id = a.sponsor_id where a.id = ${aktionId}`;
       if (!vorhanden) throw new Error("Eine Aktion mit dieser Kennung gibt es nicht.");
+      pruefeSchriftzeichen(vorhanden.sponsor as string, "Der Sponsorname der Aktion");
     }
 
     const vereinName = o.vereinName ?? `SV Beispiel ${zufall()}`;
