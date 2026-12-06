@@ -23,6 +23,10 @@ const NEUE_TABELLEN = [
   "vereinsbild",
   "vereinsfarbe",
   "upload_versuch",
+  "vorlage",
+  "werbekennzeichnung",
+  "textvorschlag",
+  "textfreigabe",
 ];
 const FAN_TABELLEN = [
   "fan",
@@ -116,7 +120,7 @@ describe("Rolle verein_zugang", () => {
       select has_schema_privilege(${ZUGANGSROLLE}, 'intern', 'usage') as nutzen`;
     expect(nutzen).toBe(true);
     // Abschnitte A2 und A3: Login, Einlösen, Bereich, Auskunft, Abmelden, dazu Ratenbegrenzung
-    // und Formularzeiten. B1: Aktionen des Vereins und Zusagen. C: Upload zählen, Wappen und Farbe.
+    // und Formularzeiten. B1: Aktionen des Vereins und Zusagen. C: Upload zählen, Wappen und Farbe. D: Material lesen und Texte freigeben.
     // verein_sitzung_gueltig ist ein innerer Baustein und für niemanden freigegeben.
     const funktionen = await db.sql`
       select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -134,6 +138,8 @@ describe("Rolle verein_zugang", () => {
       "intern.verein_farbe_setzen",
       "intern.verein_link_einloesen",
       "intern.verein_login_anfordern",
+      "intern.verein_material",
+      "intern.verein_text_freigeben",
       "intern.verein_upload_zaehlen",
       "intern.verein_wappen_lesen",
       "intern.verein_wappen_speichern",

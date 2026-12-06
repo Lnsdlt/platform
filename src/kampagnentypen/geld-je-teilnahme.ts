@@ -1,3 +1,4 @@
+import { euro } from "@/lib/geld";
 import { KonfigurationsFehler } from "@/lib/konfiguration";
 import type { Kampagnentyp } from "./typ";
 
@@ -59,5 +60,11 @@ export const geldJeTeilnahme: Kampagnentyp<GeldJeTeilnahmeEinstellungen, GeldJeT
       obergrenzeCent,
       obergrenzeErreicht,
     };
+  },
+
+  platzhalterNamen: ["betrag", "obergrenze"],
+
+  platzhalter({ betragCent, obergrenzeCent }) {
+    return { betrag: euro(betragCent), obergrenze: euro(obergrenzeCent) };
   },
 };

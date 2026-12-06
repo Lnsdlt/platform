@@ -8,6 +8,7 @@ import { legeSponsorAn, legeTexteAn, legeAktionAn } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
 import { STANDARD_ADMIN_URL } from "@/lib/db/test-vorbereitung";
 import { vereinLinkPruefwert } from "@/lib/sicherheit/pruefwerte";
+import { SchriftzeichenFehler } from "@/lib/material/zeichen";
 import { ladeEin } from "./einladen";
 
 // Einladung per Skript bis Schritt 4 (Plan 3, Abschnitt 1). Nur lokal, nur erfundene Daten.
@@ -82,6 +83,31 @@ describe("ladeEin", () => {
     ).rejects.toMatchObject({ code: "23505" });
     const [{ nachher }] = await db.sql`select count(*)::int as nachher from verein`;
     expect(nachher).toBe(vorher);
+  });
+});
+
+describe("Namen mit Zeichen außerhalb der Schrift (Plan 3, Abschnitt 5)", () => {
+  it("weist einen solchen Vereinsnamen beim Anlegen ab und legt nichts an", async () => {
+    const [{ vorher }] = await db.sql`select count(*)::int as vorher from verein`;
+    await expect(
+      ladeEin(db.sql, { vereinName: "SV Sonne ☀", sitzungSchluessel: SITZUNG, basisUrl: BASIS }),
+    ).rejects.toThrow(SchriftzeichenFehler);
+    const [{ nachher }] = await db.sql`select count(*)::int as nachher from verein`;
+    expect(nachher).toBe(vorher);
+    const e = await ladeEin(db.sql, { vereinName: "SV Łódź-Müßig", sitzungSchluessel: SITZUNG, basisUrl: BASIS });
+    const [v] = await db.sql`select name from verein where id = ${e.zusammenfassung.vereinId}`;
+    expect(v.name).toBe("SV Łódź-Müßig");
+  });
+
+  it("weist eine bestehende Aktion ab, deren Sponsorname nicht darstellbar ist", async () => {
+    const aktionId = await legeAktionAn(db.sql, {
+      sponsorId: await legeSponsorAn(db.sql, "Stadtwerke 中"),
+      texte: await legeTexteAn(db.sql),
+      freischalten: false,
+    });
+    await expect(ladeEin(db.sql, { aktionId, sitzungSchluessel: SITZUNG, basisUrl: BASIS })).rejects.toThrow(
+      /Sponsorname/,
+    );
   });
 });
 

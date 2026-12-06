@@ -129,3 +129,46 @@ export const FARB_TEXT: Record<FarbAntwort, string> = {
 };
 
 export const FARB_FELD = { farbe: "farbe" } as const;
+
+export type FreigabeAntwort =
+  | "freigegeben"
+  | "unveraendert"
+  | "veraltet"
+  | "keine_zusage"
+  | "beendet"
+  | "ungueltig"
+  | "abgelehnt"
+  | "gesperrt"
+  | "fehler";
+
+export const FREIGABE_TEXT: Record<FreigabeAntwort, string> = {
+  freigegeben: "Danke, der Text ist freigegeben.",
+  unveraendert: "Dieser Text ist schon freigegeben.",
+  veraltet:
+    "Der Text oder die Kennzeichnung als Werbung hat sich geändert. Die Seite zeigt jetzt die aktuelle Fassung.",
+  keine_zusage: "Texte kann euer Verein erst nach der Zusage freigeben.",
+  beendet: "Die Aktion ist beendet. Eine Freigabe ist nicht mehr möglich.",
+  ungueltig: ZUSAGE_TEXT.ungueltig,
+  abgelehnt: LOGIN_TEXT.abgelehnt,
+  gesperrt: LOGIN_TEXT.gesperrt,
+  fehler: LOGIN_TEXT.fehler,
+};
+
+export const FREIGABE_FELD = {
+  aktionJeVerein: "aktion_je_verein",
+  vorlage: "vorlage",
+  kennzeichnung: "kennzeichnung",
+} as const;
+
+export const FEHLT_TEXT = {
+  wappen: "Es fehlt noch das Wappen.",
+  farbe: "Es fehlt noch die Vereinsfarbe.",
+  aushangtext: "Es ist noch kein Aushangtext freigegeben.",
+} as const;
+
+export const MATERIAL_TEXT = {
+  vorschau:
+    "Vorschau. Herunterladen und Kopieren gehen erst, wenn euer Verein zugesagt hat und Hometurf die Aktion freigeschaltet hat.",
+  endgueltig: "Endgültige Fassung. Nur freigegebene Texte erscheinen hier.",
+  keinText: "Noch kein Text freigegeben.",
+} as const;

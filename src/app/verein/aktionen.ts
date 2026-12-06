@@ -10,15 +10,18 @@ import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { wirksameUmgebung } from "@/lib/umgebung";
 import { abmelden, linkEinloesen, loginAnfordern, loginLinkAnlegen, sitzungsCookie } from "@/lib/verein/zugang";
 import { farbeSetzen } from "@/lib/verein/farbe";
+import { textFreigeben } from "@/lib/material/paket";
 import { zusagen } from "@/lib/verein/zusage";
 import {
   EINLOESE_FELD,
   FARB_FELD,
+  FREIGABE_FELD,
   LOGIN_FELD,
   ZUSAGE_FELD,
   type AbmeldeAntwort,
   type EinloeseAntwort,
   type FarbAntwort,
+  type FreigabeAntwort,
   type LoginAntwort,
   type ZusageAntwort,
 } from "./texte";
@@ -153,5 +156,33 @@ export async function farbeSetzenAktion(_vorher: FarbAntwort | null, formData: F
     return "fehler";
   }
   if (ergebnis === "gespeichert") refresh();
+  return ergebnis;
+}
+
+/**
+ * Text freigeben (Plan 3, Abschnitt 5): Sitzung, Herkunft, Form. Zusage, Verein und geltende
+ * Versionen prüft die Datenbank unter Sperre. Danach die Seite neu laden.
+ */
+export async function textFreigebenAktion(
+  _vorher: FreigabeAntwort | null,
+  formData: FormData,
+): Promise<FreigabeAntwort> {
+  if (gesperrt()) return "gesperrt";
+  let ergebnis: FreigabeAntwort;
+  try {
+    const d = vereinsAbhaengigkeiten();
+    if (!d) return "fehler";
+    ergebnis = await textFreigeben(d, {
+      sitzungToken: (await cookies()).get(sitzungsCookie(d.umgebung).name)?.value,
+      origin: (await anfrage()).origin,
+      aktionJeVereinId: feld(formData, FREIGABE_FELD.aktionJeVerein),
+      vorlageId: feld(formData, FREIGABE_FELD.vorlage),
+      kennzeichnungVersion: feld(formData, FREIGABE_FELD.kennzeichnung),
+    });
+  } catch (fehler) {
+    protokolliereFehler("verein_text_freigeben", fehler);
+    return "fehler";
+  }
+  if (ergebnis === "freigegeben" || ergebnis === "veraltet") refresh();
   return ergebnis;
 }
