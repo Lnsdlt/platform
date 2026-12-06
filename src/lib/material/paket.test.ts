@@ -415,6 +415,12 @@ describe("Mandantentrennung", () => {
         insert into textfreigabe (textvorschlag_id, verein_id, kanal, werbekennzeichnung_version, ansprechperson_id)
         values (${t.id}, ${a.verein}, 'aushang', 1, ${a.person})`,
     ).rejects.toThrow(/foreign key/);
+    // Eine Version der Kennzeichnung, die es nicht gibt.
+    await expect(
+      db.sql`
+        insert into textfreigabe (textvorschlag_id, verein_id, kanal, werbekennzeichnung_version, ansprechperson_id)
+        values (${t.id}, ${a.verein}, 'whatsapp', 99, ${a.person})`,
+    ).rejects.toThrow(/werbekennzeichnung/);
     // Nur anfügen.
     await expect(db.sql`update textvorschlag set tonlage = 'sachlich' where id = ${t.id}`).rejects.toThrow(
       /nur angefügt/,
