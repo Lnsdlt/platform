@@ -27,6 +27,7 @@ const NEUE_TABELLEN = [
   "werbekennzeichnung",
   "textvorschlag",
   "textfreigabe",
+  "ki_aufruf",
 ];
 const FAN_TABELLEN = [
   "fan",
@@ -121,6 +122,7 @@ describe("Rolle verein_zugang", () => {
     expect(nutzen).toBe(true);
     // Abschnitte A2 und A3: Login, Einlösen, Bereich, Auskunft, Abmelden, dazu Ratenbegrenzung
     // und Formularzeiten. B1: Aktionen des Vereins und Zusagen. C: Upload zählen, Wappen und Farbe. D: Material lesen und Texte freigeben.
+    // E: KI-Aufruf reservieren und abschließen, KI-Text freigeben.
     // verein_sitzung_gueltig ist ein innerer Baustein und für niemanden freigegeben.
     const funktionen = await db.sql`
       select n.nspname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -136,6 +138,9 @@ describe("Rolle verein_zugang", () => {
       "intern.verein_auskunft",
       "intern.verein_bereich",
       "intern.verein_farbe_setzen",
+      "intern.verein_ki_abschliessen",
+      "intern.verein_ki_reservieren",
+      "intern.verein_ki_text_freigeben",
       "intern.verein_link_einloesen",
       "intern.verein_login_anfordern",
       "intern.verein_material",

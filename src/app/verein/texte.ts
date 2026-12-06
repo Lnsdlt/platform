@@ -157,7 +157,40 @@ export const FREIGABE_TEXT: Record<FreigabeAntwort, string> = {
 export const FREIGABE_FELD = {
   aktionJeVerein: "aktion_je_verein",
   vorlage: "vorlage",
+  textvorschlag: "textvorschlag",
   kennzeichnung: "kennzeichnung",
+} as const;
+
+export type KiAntwort =
+  | "vorgeschlagen"
+  | "rueckfall"
+  | "begrenzt"
+  | "nicht_verfuegbar"
+  | "keine_zusage"
+  | "beendet"
+  | "ungueltig"
+  | "abgelehnt"
+  | "gesperrt"
+  | "fehler";
+
+/** Antworten auf "KI-Vorschlag holen" (Plan 3, Abschnitt 6). */
+export const KI_TEXT: Record<KiAntwort, string> = {
+  vorgeschlagen: "Die KI hat einen Vorschlag gemacht. Er gilt erst, wenn ihr ihn freigebt.",
+  rueckfall: "Vorschlag nicht verfügbar, hier die Vorlage.",
+  begrenzt: "Für diese Aktion gibt es keine weiteren KI-Vorschläge. Es gelten die festen Vorlagen.",
+  nicht_verfuegbar: "KI-Vorschläge sind gerade ausgeschaltet. Es gelten die festen Vorlagen.",
+  keine_zusage: "KI-Vorschläge gibt es erst nach der Zusage.",
+  beendet: "Die Aktion ist beendet. Es gibt keine KI-Vorschläge mehr.",
+  ungueltig: ZUSAGE_TEXT.ungueltig,
+  abgelehnt: LOGIN_TEXT.abgelehnt,
+  gesperrt: LOGIN_TEXT.gesperrt,
+  fehler: LOGIN_TEXT.fehler,
+};
+
+export const KI_FELD = {
+  aktionJeVerein: "aktion_je_verein",
+  kanal: "kanal",
+  tonlage: "tonlage",
 } as const;
 
 export const FEHLT_TEXT = {

@@ -41,13 +41,24 @@ export interface MaterialRoh {
   freigaben: {
     kanal: Kanal;
     tonlage: Tonlage;
-    quelle: "vorlage";
+    quelle: "vorlage" | "ki";
     rahmentext: string;
+    textvorschlag_id: string;
+    ki_modell: string | null;
     vorlage_id: string | null;
     vorlage_version: number | null;
     werbekennzeichnung_version: number;
     zeitpunkt: string;
   }[];
+  ki_vorschlaege: {
+    id: string;
+    kanal: Kanal;
+    tonlage: Tonlage;
+    rahmentext: string;
+    ki_modell: string;
+    ki_zeitpunkt: string;
+  }[];
+  ki_aufrufe: { verbraucht: number; grenze: number };
 }
 
 export type Fassung = "vorschau" | "endgueltig";
@@ -69,6 +80,18 @@ export interface Textvorschlag {
   freigegeben: boolean;
 }
 
+/** Geprüfter Vorschlag der KI. Er erscheint im Material erst nach der Freigabe. */
+export interface KiTextvorschlag {
+  id: string;
+  tonlage: Tonlage;
+  /** Modell, mit dem der Text erzeugt wurde. */
+  modell: string;
+  zeitpunkt: Date;
+  inhalt: string;
+  text: string;
+  freigegeben: boolean;
+}
+
 export interface KanalMaterial {
   kanal: Kanal;
   /** Geltende, also höchste Version der Kennzeichnung. Sie steht auf jeder Fassung. */
@@ -76,6 +99,9 @@ export interface KanalMaterial {
   /** Jüngste Freigabe des Kanals, gefüllt und mit der geltenden Kennzeichnung. */
   freigabe: {
     tonlage: Tonlage;
+    quelle: "vorlage" | "ki";
+    /** Bei einem KI-Text das Modell. */
+    kiModell: string | null;
     vorlageVersion: number | null;
     inhalt: string;
     text: string;
@@ -84,6 +110,7 @@ export interface KanalMaterial {
     kennzeichnungVersionBeiFreigabe: number;
   } | null;
   vorschlaege: Textvorschlag[];
+  kiVorschlaege: KiTextvorschlag[];
   /** Endgültige Fassung zum Kopieren: freigeschaltet, gültige Zusage und Freigabe. */
   endgueltig: boolean;
 }
@@ -106,6 +133,8 @@ export interface Materialpaket {
   kanaele: KanalMaterial[];
   aushang: { endgueltig: boolean; fehlt: Fehlt[] };
   bild: { endgueltig: boolean; fehlt: Fehlt[]; kennzeichnung: Kennzeichnung };
+  /** KI-Aufrufe dieser Aktion des Vereins, alle Ergebnisse gezählt [H4]. */
+  ki: { verbraucht: number; grenze: number };
 }
 
 /** Kanal, dessen Kennzeichnung das Bild für soziale Medien trägt. */
@@ -140,6 +169,8 @@ export function materialAufbereiten(roh: MaterialRoh, basisUrl: string): Materia
     const freigabe = f
       ? {
           tonlage: f.tonlage,
+          quelle: f.quelle,
+          kiModell: f.ki_modell,
           vorlageVersion: f.vorlage_version,
           inhalt: rahmenFuellen(f.rahmentext, werte),
           text: "",
@@ -163,7 +194,28 @@ export function materialAufbereiten(roh: MaterialRoh, basisUrl: string): Materia
           };
         }),
     );
-    return { kanal, kennzeichnung, freigabe, vorschlaege, endgueltig: fassung === "endgueltig" && freigabe !== null };
+    const kiVorschlaege = roh.ki_vorschlaege
+      .filter((k) => k.kanal === kanal)
+      .map((k): KiTextvorschlag => {
+        const inhalt = rahmenFuellen(k.rahmentext, werte);
+        return {
+          id: k.id,
+          tonlage: k.tonlage,
+          modell: k.ki_modell,
+          zeitpunkt: new Date(k.ki_zeitpunkt),
+          inhalt,
+          text: mitKennzeichnung(kennzeichnung.text, inhalt),
+          freigegeben: f?.textvorschlag_id === k.id,
+        };
+      });
+    return {
+      kanal,
+      kennzeichnung,
+      freigabe,
+      vorschlaege,
+      kiVorschlaege,
+      endgueltig: fassung === "endgueltig" && freigabe !== null,
+    };
   });
 
   const ohneBild: Fehlt[] = [...(roh.wappen ? [] : ["wappen" as const]), ...(roh.farbe ? [] : ["farbe" as const])];
@@ -189,6 +241,7 @@ export function materialAufbereiten(roh: MaterialRoh, basisUrl: string): Materia
       fehlt: ohneBild,
       kennzeichnung: kennzeichnungVon(roh, BILD_KANAL),
     },
+    ki: { verbraucht: roh.ki_aufrufe.verbraucht, grenze: roh.ki_aufrufe.grenze },
   };
 }
 
@@ -229,8 +282,9 @@ const DB_ERGEBNISSE: readonly FreigabeErgebnis[] = [
 ];
 
 /**
- * Gibt einen Text aus einer Vorlage frei. Prüft Sperre, Herkunft und Form; Sitzung, Verein,
- * Zusage und geltende Versionen prüft intern.verein_text_freigeben unter Sperre.
+ * Gibt einen Text frei: aus einer Vorlage (vorlageId) oder einen KI-Vorschlag (textvorschlagId),
+ * genau eines von beiden. Prüft Sperre, Herkunft und Form; Sitzung, Verein, Zusage und geltende
+ * Versionen prüfen intern.verein_text_freigeben und intern.verein_ki_text_freigeben unter Sperre.
  */
 export async function textFreigeben(
   d: VereinsAbhaengigkeiten,
@@ -238,22 +292,29 @@ export async function textFreigeben(
     sitzungToken: string | undefined;
     origin: string | null;
     aktionJeVereinId: unknown;
-    vorlageId: unknown;
+    vorlageId?: unknown;
+    textvorschlagId?: unknown;
     kennzeichnungVersion: unknown;
   },
 ): Promise<FreigabeErgebnis> {
   if (istGesperrt(d.umgebung)) return "gesperrt";
   if (!herkunftErlaubt(e.origin, d.basisUrl)) return "abgelehnt";
   if (!istTokenForm(e.sitzungToken)) return "ungueltig";
-  const { aktionJeVereinId, vorlageId } = e;
+  const { aktionJeVereinId, vorlageId, textvorschlagId } = e;
   if (typeof aktionJeVereinId !== "string" || !UUID.test(aktionJeVereinId)) return "ungueltig";
-  if (typeof vorlageId !== "string" || !UUID.test(vorlageId)) return "ungueltig";
+  const ki = textvorschlagId !== undefined && textvorschlagId !== null;
+  if ((vorlageId !== undefined && vorlageId !== null) === ki) return "ungueltig";
+  const id = ki ? textvorschlagId : vorlageId;
+  if (typeof id !== "string" || !UUID.test(id)) return "ungueltig";
   const version = typeof e.kennzeichnungVersion === "string" ? e.kennzeichnungVersion : "";
   if (!/^[1-9][0-9]{0,8}$/.test(version)) return "veraltet";
   const sitzung = sitzungPruefwert(d.sitzungSchluessel, e.sitzungToken);
   const ergebnis = await imVereinszugang(d.sql, async (tx) => {
-    const [{ e: r }] = await tx`
-      select intern.verein_text_freigeben(${sitzung}, ${aktionJeVereinId}, ${vorlageId}, ${Number(version)}) as e`;
+    const [{ e: r }] = ki
+      ? await tx`
+          select intern.verein_ki_text_freigeben(${sitzung}, ${aktionJeVereinId}, ${id}, ${Number(version)}) as e`
+      : await tx`
+          select intern.verein_text_freigeben(${sitzung}, ${aktionJeVereinId}, ${id}, ${Number(version)}) as e`;
     return r as string;
   });
   if (!DB_ERGEBNISSE.includes(ergebnis as FreigabeErgebnis)) throw new Error("Unerwartetes Ergebnis der Freigabe.");
