@@ -10,7 +10,9 @@ import { wirksameUmgebung } from "@/lib/umgebung";
 import type { AnsprechpersonAuskunft } from "@/lib/verein/ansprechperson";
 import { sitzungsCookie, vereinsAuskunft, vereinsBereich, type VereinsBereich } from "@/lib/verein/zugang";
 import { vereinsAktionen, zeitpunktText, type AktionDesVereins } from "@/lib/verein/zusage";
-import { abmeldenAktion, zusagenAktion } from "./aktionen";
+import { abmeldenAktion, farbeSetzenAktion, zusagenAktion } from "./aktionen";
+import { FarbeFormular } from "./farbe-formular";
+import { WappenFormular } from "./wappen-formular";
 import { Teilen } from "@/app/aktion/[kennung]/teilen";
 import { ABMELDE_TEXT, LOGIN_TEXT, NEU_ZUSAGEN_TEXT, OBERGRENZE_TEXT, VORGEMERKT_TEXT, ZUSTAND_TEXT } from "./texte";
 import { ZusageFormular } from "./zusage-formular";
@@ -115,9 +117,59 @@ function Auskunft({ a }: { a: AnsprechpersonAuskunft }) {
           </tbody>
         </table>
       )}
+      <h3>Hochgeladene Wappen</h3>
+      {a.wappen.length === 0 ? (
+        <p>Keine.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Hochgeladen</th>
+              <th scope="col">Rechte bestätigt</th>
+              <th scope="col">Größe</th>
+              <th scope="col">Prüfsumme</th>
+            </tr>
+          </thead>
+          <tbody>
+            {a.wappen.map((w, i) => (
+              <tr key={i}>
+                <td>{zeit(w.hochgeladen_am)}</td>
+                <td>{zeit(w.rechte_bestaetigt_am)}</td>
+                <td>
+                  {w.breite} × {w.hoehe} Pixel
+                </td>
+                <td>{w.pruefsumme}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <h3>Gesetzte Farben</h3>
+      {a.farben.length === 0 ? (
+        <p>Keine.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Gesetzt</th>
+              <th scope="col">Farbe</th>
+              <th scope="col">Schrift</th>
+            </tr>
+          </thead>
+          <tbody>
+            {a.farben.map((f, i) => (
+              <tr key={i}>
+                <td>{zeit(f.gesetzt_am)}</td>
+                <td>{f.farbe}</td>
+                <td>{f.schriftfarbe === "schwarz" ? "Schwarz" : "Weiß"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <p>
-        Abgelaufene Links und Sitzungen werden regelmäßig gelöscht. Wenn deine Daten gelöscht werden sollen, schreib an
-        Hometurf.
+        Abgelaufene Links und Sitzungen werden regelmäßig gelöscht. Ältere Wappen werden einige Zeit nach dem Ersetzen
+        gelöscht. Wenn deine Daten gelöscht werden sollen, schreib an Hometurf.
       </p>
     </section>
   );
@@ -169,6 +221,47 @@ function Aktion({ a, basisUrl }: { a: AktionDesVereins; basisUrl: string }) {
   );
 }
 
+/**
+ * Wappen und Farbe des Vereins (Plan 3, Abschnitte 4 und 7), einmal je Verein. Die Vorschau zeigt
+ * die Farbe mit der berechneten Schrift; das ist keine Gestaltung der Seite [P4].
+ */
+function WappenUndFarbe({ b }: { b: VereinsBereich }) {
+  return (
+    <section>
+      <h2>Wappen und Farbe</h2>
+      <h3>Wappen</h3>
+      {b.wappen ? (
+        <p>
+          {/* Eigene Route mit Sitzungsprüfung, kein öffentliches Bild: next/image passt hier nicht. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`/verein/wappen/${b.wappen.pruefsumme}`}
+            alt={`Wappen von ${b.verein}`}
+            width={b.wappen.breite}
+            height={b.wappen.hoehe}
+          />
+          <br />
+          Hochgeladen am {zeitpunktText(b.wappen.hochgeladenAm)}.
+        </p>
+      ) : (
+        <p>Noch kein Wappen.</p>
+      )}
+      <WappenFormular />
+      <h3>Farbe</h3>
+      {b.farbe ? (
+        <p
+          style={{ backgroundColor: b.farbe.farbe, color: b.farbe.schriftfarbe === "schwarz" ? "#000000" : "#ffffff" }}
+        >
+          {b.verein}: Hauptfarbe {b.farbe.farbe}, Schrift {b.farbe.schriftfarbe === "schwarz" ? "schwarz" : "weiß"}.
+        </p>
+      ) : (
+        <p>Noch keine Farbe.</p>
+      )}
+      <FarbeFormular aktion={farbeSetzenAktion} farbe={b.farbe?.farbe ?? null} />
+    </section>
+  );
+}
+
 function Bereich({
   b,
   a,
@@ -188,6 +281,7 @@ function Bereich({
         endet am {zeitpunkt(b.sitzungLaeuftAb)}.
       </p>
       <KnopfFormular aktion={abmeldenAktion} knopf="Abmelden" texte={ABMELDE_TEXT} />
+      <WappenUndFarbe b={b} />
       <section>
         <h2>Aktionen</h2>
         {aktionen.length === 0 ? (

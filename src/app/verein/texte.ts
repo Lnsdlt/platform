@@ -79,3 +79,53 @@ export const VORGEMERKT_TEXT =
   "Euer Verein hat einer früheren Aktion dieser Art zugestimmt. Diese Zusage gilt auch hier, sobald Hometurf die Aktion freischaltet. Du bekommst dann eine Mail mit den endgültigen Werten.";
 
 export const OBERGRENZE_TEXT = "Die Obergrenze ist erreicht. Weitere Teilnahmen bringen kein zusätzliches Geld.";
+
+export type WappenAntwort =
+  | "gespeichert"
+  | "unveraendert"
+  | "zu_gross"
+  | "format"
+  | "rechte_fehlen"
+  | "eingabe_fehler"
+  | "begrenzt"
+  | "ungueltig"
+  | "abgelehnt"
+  | "gesperrt"
+  | "fehler";
+
+export const WAPPEN_TEXT: Record<WappenAntwort, string> = {
+  gespeichert: "Danke, das Wappen ist gespeichert.",
+  unveraendert: "Dieses Wappen ist schon gespeichert.",
+  zu_gross: "Die Datei ist größer als 2 MB.",
+  format: "Bitte lade ein PNG- oder JPEG-Bild hoch, das sich öffnen lässt.",
+  rechte_fehlen: "Bitte bestätige, dass ihr das Wappen für die Aktion nutzen dürft.",
+  eingabe_fehler: "Bitte wähle eine Datei aus.",
+  begrenzt: "Heute sind keine weiteren Uploads möglich. Morgen geht es wieder.",
+  ungueltig: "Du bist nicht mehr angemeldet.",
+  abgelehnt: LOGIN_TEXT.abgelehnt,
+  gesperrt: LOGIN_TEXT.gesperrt,
+  fehler: LOGIN_TEXT.fehler,
+};
+
+export const RECHTE_TEXT = "Wir dürfen dieses Wappen für die Aktion nutzen.";
+
+export type FarbAntwort =
+  | "gespeichert"
+  | "unveraendert"
+  | "eingabe_fehler"
+  | "ungueltig"
+  | "abgelehnt"
+  | "gesperrt"
+  | "fehler";
+
+export const FARB_TEXT: Record<FarbAntwort, string> = {
+  gespeichert: "Danke, die Farbe ist gespeichert.",
+  unveraendert: "Diese Farbe ist schon gespeichert.",
+  eingabe_fehler: "Bitte gib eine Farbe in der Form #rrggbb an.",
+  ungueltig: "Du bist nicht mehr angemeldet.",
+  abgelehnt: LOGIN_TEXT.abgelehnt,
+  gesperrt: LOGIN_TEXT.gesperrt,
+  fehler: LOGIN_TEXT.fehler,
+};
+
+export const FARB_FELD = { farbe: "farbe" } as const;
