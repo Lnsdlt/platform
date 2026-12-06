@@ -5,7 +5,8 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { protokolliereFehler } from "@/lib/server/fehler";
-import { vereinsAbhaengigkeiten } from "@/lib/server/verein-abhaengigkeiten";
+import { kiAbhaengigkeiten, vereinsAbhaengigkeiten } from "@/lib/server/verein-abhaengigkeiten";
+import { kiVorschlagen } from "@/lib/ki/vorschlag";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { wirksameUmgebung } from "@/lib/umgebung";
 import { abmelden, linkEinloesen, loginAnfordern, loginLinkAnlegen, sitzungsCookie } from "@/lib/verein/zugang";
@@ -16,12 +17,14 @@ import {
   EINLOESE_FELD,
   FARB_FELD,
   FREIGABE_FELD,
+  KI_FELD,
   LOGIN_FELD,
   ZUSAGE_FELD,
   type AbmeldeAntwort,
   type EinloeseAntwort,
   type FarbAntwort,
   type FreigabeAntwort,
+  type KiAntwort,
   type LoginAntwort,
   type ZusageAntwort,
 } from "./texte";
@@ -177,6 +180,7 @@ export async function textFreigebenAktion(
       origin: (await anfrage()).origin,
       aktionJeVereinId: feld(formData, FREIGABE_FELD.aktionJeVerein),
       vorlageId: feld(formData, FREIGABE_FELD.vorlage),
+      textvorschlagId: feld(formData, FREIGABE_FELD.textvorschlag),
       kennzeichnungVersion: feld(formData, FREIGABE_FELD.kennzeichnung),
     });
   } catch (fehler) {
@@ -184,5 +188,30 @@ export async function textFreigebenAktion(
     return "fehler";
   }
   if (ergebnis === "freigegeben" || ergebnis === "veraltet") refresh();
+  return ergebnis;
+}
+
+/**
+ * KI-Vorschlag für einen Kanal und eine Tonlage holen (Plan 3, Abschnitt 6). Der Vorschlag gilt
+ * erst nach der Freigabe. Zählt gegen die Höchstzahl je Verein und Aktion.
+ */
+export async function kiVorschlagenAktion(_vorher: KiAntwort | null, formData: FormData): Promise<KiAntwort> {
+  if (gesperrt()) return "gesperrt";
+  let ergebnis: KiAntwort;
+  try {
+    const d = kiAbhaengigkeiten();
+    if (!d) return "fehler";
+    ergebnis = await kiVorschlagen(d, {
+      sitzungToken: (await cookies()).get(sitzungsCookie(d.umgebung).name)?.value,
+      origin: (await anfrage()).origin,
+      aktionJeVereinId: feld(formData, KI_FELD.aktionJeVerein),
+      kanal: feld(formData, KI_FELD.kanal),
+      tonlage: feld(formData, KI_FELD.tonlage),
+    });
+  } catch (fehler) {
+    protokolliereFehler("ki_vorschlag", fehler);
+    return "fehler";
+  }
+  if (ergebnis === "vorgeschlagen" || ergebnis === "rueckfall" || ergebnis === "begrenzt") refresh();
   return ergebnis;
 }

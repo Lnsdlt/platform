@@ -94,7 +94,7 @@ export interface AnsprechpersonAuskunft {
     zeitpunkt: string;
     kanal: "whatsapp" | "instagram" | "aushang";
     tonlage: "locker" | "sachlich";
-    quelle: "vorlage";
+    quelle: "vorlage" | "ki";
     vorlage_version: number | null;
     werbekennzeichnung_version: number;
   }[];

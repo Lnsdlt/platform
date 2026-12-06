@@ -24,8 +24,10 @@ vi.mock("next/navigation", () => ({
   }),
 }));
 
-const { abmeldenAktion, einloesenAktion, farbeSetzenAktion, loginAnfordernAktion, zusagenAktion } =
+const { abmeldenAktion, einloesenAktion, farbeSetzenAktion, kiVorschlagenAktion, loginAnfordernAktion, zusagenAktion } =
   await import("./aktionen");
+
+const KI_FORMULAR = { aktion_je_verein: "00000000-0000-4000-8000-000000000000", kanal: "whatsapp", tonlage: "locker" };
 
 const SCHLUESSEL = {
   PRUEFWERT_SCHLUESSEL: "test-pruefwert-schluessel-nur-fuer-tests-0001",
@@ -90,6 +92,14 @@ describe("Herkunftsprüfung in den Server Actions", () => {
       expect(refresh).not.toHaveBeenCalled();
     });
 
+    it(`lehnt einen KI-Vorschlag ${fall} ab, ohne die Seite neu zu laden`, async () => {
+      vi.stubEnv("KI_ANBIETER", "ersatz");
+      if (origin) kopf.set("origin", origin);
+      cookieSpeicher.get.mockReturnValue({ value: "A".repeat(43) });
+      expect(await kiVorschlagenAktion(null, formular(KI_FORMULAR))).toBe("abgelehnt");
+      expect(refresh).not.toHaveBeenCalled();
+    });
+
     it(`lehnt Login anfordern ${fall} ab`, async () => {
       if (origin) kopf.set("origin", origin);
       const antwort = await loginAnfordernAktion(
@@ -119,7 +129,37 @@ describe("Sperre und Einstellung", () => {
     const f = formular({ aktion_je_verein: "00000000-0000-4000-8000-000000000000", pruefwert: "a".repeat(64) });
     expect(await zusagenAktion(null, f)).toBe("gesperrt");
     expect(await farbeSetzenAktion(null, formular({ farbe: "#112233" }))).toBe("gesperrt");
+    vi.stubEnv("KI_ANBIETER", "ersatz");
+    expect(await kiVorschlagenAktion(null, formular(KI_FORMULAR))).toBe("gesperrt");
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("antwortet beim KI-Vorschlag ohne Sitzung oder ohne KI, ohne die Datenbank zu fragen", async () => {
+    kopf.set("origin", "http://localhost:3000");
+    vi.stubEnv("KI_ANBIETER", "ersatz");
+    expect(await kiVorschlagenAktion(null, formular(KI_FORMULAR))).toBe("ungueltig");
+    cookieSpeicher.get.mockReturnValue({ value: "A".repeat(43) });
+    expect(await kiVorschlagenAktion(null, formular({ ...KI_FORMULAR, kanal: "fax" }))).toBe("ungueltig");
+    vi.stubEnv("KI_ANBIETER", "");
+    expect(await kiVorschlagenAktion(null, formular(KI_FORMULAR))).toBe("nicht_verfuegbar");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("antwortet bei falschem KI_ANBIETER mit fehler und nennt im Log nur die Variable", async () => {
+    kopf.set("origin", "http://localhost:3000");
+    cookieSpeicher.get.mockReturnValue({ value: "A".repeat(43) });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("APP_UMGEBUNG", "produktion");
+    vi.stubEnv("KI_ANBIETER", "ersatz");
+    // In Produktion sperrt schon die Sperre; in der Testumgebung prüft die Einstellung selbst.
+    expect(await kiVorschlagenAktion(null, formular(KI_FORMULAR))).toBe("gesperrt");
+    vi.stubEnv("APP_UMGEBUNG", "test");
+    vi.stubEnv("KI_ANBIETER", "unbekannt-xyz");
+    expect(await kiVorschlagenAktion(null, formular(KI_FORMULAR))).toBe("fehler");
+    const geschrieben = JSON.stringify(log.mock.calls);
+    expect(geschrieben).toContain("KI_ANBIETER");
+    expect(geschrieben).not.toContain("unbekannt-xyz");
+    log.mockRestore();
   });
 
   it("antwortet bei Farbe ohne Sitzung oder in falscher Form, ohne die Datenbank zu fragen", async () => {

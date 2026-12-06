@@ -5,22 +5,24 @@ import { KnopfFormular } from "@/app/_teile/knopf-formular";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { euro } from "@/lib/geld";
 import { protokolliereFehler } from "@/lib/server/fehler";
-import { vereinsAbhaengigkeiten } from "@/lib/server/verein-abhaengigkeiten";
+import { kiAnbieter, vereinsAbhaengigkeiten } from "@/lib/server/verein-abhaengigkeiten";
 import { wirksameUmgebung } from "@/lib/umgebung";
 import type { AnsprechpersonAuskunft } from "@/lib/verein/ansprechperson";
 import { sitzungsCookie, vereinsAuskunft, vereinsBereich, type VereinsBereich } from "@/lib/verein/zugang";
 import { vereinsAktionen, zeitpunktText, type AktionDesVereins } from "@/lib/verein/zusage";
 import { materialLesen, type Materialpaket } from "@/lib/material/paket";
-import { KANAL_NAME, TONLAGE_NAME } from "@/lib/material/texte";
-import { abmeldenAktion, farbeSetzenAktion, textFreigebenAktion, zusagenAktion } from "./aktionen";
+import { KANAL_NAME, TONLAGE_NAME, TONLAGEN } from "@/lib/material/texte";
+import { abmeldenAktion, farbeSetzenAktion, kiVorschlagenAktion, textFreigebenAktion, zusagenAktion } from "./aktionen";
 import { FarbeFormular } from "./farbe-formular";
 import { FreigabeFormular } from "./freigabe-formular";
+import { KiFormular } from "./ki-formular";
 import { Kopieren } from "./kopieren";
 import { WappenFormular } from "./wappen-formular";
 import { Teilen } from "@/app/aktion/[kennung]/teilen";
 import {
   ABMELDE_TEXT,
   FEHLT_TEXT,
+  KI_TEXT,
   LOGIN_TEXT,
   MATERIAL_TEXT,
   NEU_ZUSAGEN_TEXT,
@@ -201,7 +203,7 @@ function Auskunft({ a }: { a: AnsprechpersonAuskunft }) {
                 <td>{zeit(f.zeitpunkt)}</td>
                 <td>{KANAL_NAME[f.kanal]}</td>
                 <td>
-                  Vorlage {TONLAGE_NAME[f.tonlage]}
+                  {f.quelle === "ki" ? "KI-Text" : "Vorlage"} {TONLAGE_NAME[f.tonlage]}
                   {f.vorlage_version !== null ? `, Version ${f.vorlage_version}` : ""}
                 </td>
                 <td>Version {f.werbekennzeichnung_version}</td>
@@ -222,13 +224,21 @@ function Absaetze({ text }: { text: string }) {
   return text.split(/\n\s*\n/).map((absatz, i) => <p key={i}>{absatz}</p>);
 }
 
+/** Herkunft eines freigegebenen Textes, wie sie der Verein sieht. */
+function herkunft(f: NonNullable<Materialpaket["kanaele"][number]["freigabe"]>): string {
+  return f.quelle === "ki"
+    ? `KI-Text, ${TONLAGE_NAME[f.tonlage]}, Modell ${f.kiModell ?? "unbekannt"}`
+    : `Vorlage ${TONLAGE_NAME[f.tonlage]}`;
+}
+
 /**
  * Materialpaket einer Aktion (Plan 3, Abschnitt 5). Vor der Freischaltung ist alles als Vorschau
  * gekennzeichnet; Kopieren und Herunterladen gibt es nur für die endgültige Fassung. Texte werden
  * nur als Text gezeigt, nie als HTML. Schlichtes HTML ohne eigene Gestaltung [P4].
  */
-function Material({ m }: { m: Materialpaket }) {
+function Material({ m, kiAn }: { m: Materialpaket; kiAn: boolean }) {
   const basis = `/verein/material/${m.aktionJeVereinId}`;
+  const kiUebrig = Math.max(0, m.ki.grenze - m.ki.verbraucht);
   return (
     <>
       <h4>Material{m.fassung === "vorschau" ? " (Vorschau)" : ""}</h4>
@@ -238,14 +248,12 @@ function Material({ m }: { m: Materialpaket }) {
           <h5>{KANAL_NAME[k.kanal]}</h5>
           {k.endgueltig && k.freigabe ? (
             <>
-              <p>Endgültige Fassung (Vorlage {TONLAGE_NAME[k.freigabe.tonlage]}):</p>
+              <p>Endgültige Fassung ({herkunft(k.freigabe)}):</p>
               <Absaetze text={k.freigabe.text} />
               <Kopieren text={k.freigabe.text} />
             </>
           ) : k.freigabe ? (
-            <p>
-              Freigegeben: Vorlage {TONLAGE_NAME[k.freigabe.tonlage]}. Kopieren geht ab der Freischaltung der Aktion.
-            </p>
+            <p>Freigegeben: {herkunft(k.freigabe)}. Kopieren geht ab der Freischaltung der Aktion.</p>
           ) : (
             <p>{MATERIAL_TEXT.keinText}</p>
           )}
@@ -271,8 +279,44 @@ function Material({ m }: { m: Materialpaket }) {
               )}
             </div>
           ))}
+          {k.kiVorschlaege.map((v) => (
+            <div key={v.id}>
+              <p>
+                Vorschlag der KI ({TONLAGE_NAME[v.tonlage]}, Modell {v.modell}, {zeitpunktText(v.zeitpunkt)})
+                {v.freigegeben ? " (freigegeben)" : ""}:
+              </p>
+              <Absaetze text={v.text} />
+              {!(v.freigegeben && k.freigabe?.kennzeichnungVersionBeiFreigabe === k.kennzeichnung.version) && (
+                <FreigabeFormular
+                  aktion={textFreigebenAktion}
+                  aktionJeVereinId={m.aktionJeVereinId}
+                  textvorschlagId={v.id}
+                  kennzeichnungVersion={k.kennzeichnung.version}
+                />
+              )}
+            </div>
+          ))}
+          {kiAn &&
+            kiUebrig > 0 &&
+            TONLAGEN.map((tonlage) => (
+              <KiFormular
+                key={tonlage}
+                aktion={kiVorschlagenAktion}
+                aktionJeVereinId={m.aktionJeVereinId}
+                kanal={k.kanal}
+                tonlage={tonlage}
+                knopf={`KI-Vorschlag holen (${TONLAGE_NAME[tonlage]})`}
+              />
+            ))}
         </section>
       ))}
+      {kiAn && (
+        <p>
+          {kiUebrig > 0
+            ? `KI-Vorschläge für diese Aktion: noch ${kiUebrig} von ${m.ki.grenze}. Fakten wie Betrag, Zeitraum und Link setzt immer Hometurf ein.`
+            : KI_TEXT.begrenzt}
+        </p>
+      )}
       <section>
         <h5>Aushang zum Ausdrucken</h5>
         <p>
@@ -321,7 +365,17 @@ function Material({ m }: { m: Materialpaket }) {
 }
 
 /** Eine Aktion des Vereins mit Zustand und, wenn offen, Zusagetext und Knopf (Plan 3, Abschnitt 3). */
-function Aktion({ a, basisUrl, m }: { a: AktionDesVereins; basisUrl: string; m: Materialpaket | null }) {
+function Aktion({
+  a,
+  basisUrl,
+  m,
+  kiAn,
+}: {
+  a: AktionDesVereins;
+  basisUrl: string;
+  m: Materialpaket | null;
+  kiAn: boolean;
+}) {
   return (
     <article>
       <h3>{a.titel}</h3>
@@ -362,7 +416,7 @@ function Aktion({ a, basisUrl, m }: { a: AktionDesVereins; basisUrl: string; m: 
           <ZusageFormular aktion={zusagenAktion} aktionJeVereinId={a.aktionJeVereinId} pruefwert={a.zusage.pruefwert} />
         </>
       )}
-      {m && <Material m={m} />}
+      {m && <Material m={m} kiAn={kiAn && a.zustand !== "beendet"} />}
     </article>
   );
 }
@@ -414,9 +468,11 @@ function Bereich({
   aktionen,
   material,
   basisUrl,
+  kiAn,
 }: {
   b: VereinsBereich;
   basisUrl: string;
+  kiAn: boolean;
   a: AnsprechpersonAuskunft | null;
   aktionen: AktionDesVereins[];
   material: Map<string, Materialpaket>;
@@ -436,7 +492,13 @@ function Bereich({
           <p>Für deinen Verein gibt es noch keine Aktion.</p>
         ) : (
           aktionen.map((x) => (
-            <Aktion key={x.aktionJeVereinId} a={x} basisUrl={basisUrl} m={material.get(x.aktionJeVereinId) ?? null} />
+            <Aktion
+              key={x.aktionJeVereinId}
+              a={x}
+              basisUrl={basisUrl}
+              m={material.get(x.aktionJeVereinId) ?? null}
+              kiAn={kiAn}
+            />
           ))
         )}
       </section>
@@ -462,10 +524,17 @@ async function Inhalt() {
   let aktionen: AktionDesVereins[] = [];
   const material = new Map<string, Materialpaket>();
   let basisUrl = "";
+  let kiAn = false;
   try {
     const d = vereinsAbhaengigkeiten();
     if (d) {
       basisUrl = d.basisUrl;
+      try {
+        kiAn = kiAnbieter(d) !== null;
+      } catch (fehler) {
+        // Falscher Wert in KI_ANBIETER: nur feste Vorlagen, der Bereich bleibt nutzbar.
+        protokolliereFehler("ki_anbieter", fehler);
+      }
       const token = speicher.get(sitzungsCookie(d.umgebung).name)?.value;
       bereich = await vereinsBereich(d, token);
       if (bereich) {
@@ -497,7 +566,7 @@ async function Inhalt() {
       </>
     );
   }
-  return <Bereich b={bereich} a={auskunft} aktionen={aktionen} material={material} basisUrl={basisUrl} />;
+  return <Bereich b={bereich} a={auskunft} aktionen={aktionen} material={material} basisUrl={basisUrl} kiAn={kiAn} />;
 }
 
 export default function VereinSeite() {

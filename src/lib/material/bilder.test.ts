@@ -60,12 +60,16 @@ function roh(o: Partial<MaterialRoh> = {}): MaterialRoh {
         tonlage: "sachlich",
         quelle: "vorlage",
         rahmentext: "Sachlich für {verein}: {betrag}, höchstens {obergrenze}. {link}",
+        textvorschlag_id: "44444444-4444-4444-8444-444444444444",
+        ki_modell: null,
         vorlage_id: "33333333-3333-4333-8333-333333333333",
         vorlage_version: 1,
         werbekennzeichnung_version: 2,
         zeitpunkt: "2027-03-01T10:00:00Z",
       },
     ],
+    ki_vorschlaege: [],
+    ki_aufrufe: { verbraucht: 0, grenze: 10 },
     ...o,
   };
 }
