@@ -15,5 +15,5 @@ export const NACHHOL_TEXT: Record<NachholAntwort, string> = {
 export function anzahlText(n: number): string {
   if (n === 0) return "Keine.";
   const mails = n === 1 ? "1 Bestätigungsmail ist" : `${n} Bestätigungsmails sind`;
-  return `${mails} seit mehr als 10 Minuten nicht verschickt. Nachholen erzeugt neue Links, die alten gelten dann nicht mehr.`;
+  return `${mails} seit über 10 Minuten offen. Nachholen erzeugt neue Links, die alten gelten dann nicht mehr.`;
 }

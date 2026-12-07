@@ -7,7 +7,7 @@ import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank
 import { abh as fanAbh, BASIS, eingabe, S, seite, tokenAus } from "@/lib/fan/testhilfe";
 import { loeschen } from "@/lib/fan/links";
 import { SpeicherVersand, VersandFehler, type Mail } from "@/lib/mail/versand";
-import { neuesToken } from "@/lib/sicherheit/pruefwerte";
+import { neuesToken, tokenPruefwert } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel } from "@/lib/sicherheit/schluessel";
 import { mailsNachholen, mailsOffenLesen } from "./mails-offen";
 import type { VereinsAbhaengigkeiten } from "./vereine";
@@ -240,6 +240,23 @@ describe("mailsNachholen bei Doppelklick und vielen Einträgen", () => {
     expect(s.mails).toHaveLength(1);
     expect((await bestaetige(fanAbh(db), tokenAus(s.mails[0].text, "bestaetigen"))).ergebnis).toBe("bestaetigt");
     expect((await eintraege(a.ort.av)).map((z) => z.erledigt)).toEqual([null]);
+  });
+
+  it("überspringt in der Datenbank einen Eintrag, den ein anderer Klick gerade erneuert hat", async () => {
+    await aufraeumen();
+    const b = await betreiber();
+    const a = await angemeldet();
+    await altern();
+    const [{ id }] = await eintraege(a.ort.av);
+    const pw = betreiberSitzungPruefwert(BS, b.token);
+    const erneuern = async () => {
+      const t = () => tokenPruefwert(S, neuesToken());
+      const [{ x }] = await db.sql`
+        select intern.betreiber_mail_erneuern(${pw}, ${b.d.adressen}, ${id}, ${t()}, ${t()}, ${t()}) as x`;
+      return x.art as string;
+    };
+    expect(await erneuern()).toBe("mail");
+    expect(await erneuern()).toBe("spaeter");
   });
 
   it("holt höchstens 50 je Klick nach, der Rest bleibt offen", async () => {
