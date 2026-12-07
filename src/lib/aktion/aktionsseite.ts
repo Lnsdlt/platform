@@ -133,7 +133,8 @@ export async function ladeAktionsseite(d: AktionsseitenAbhaengigkeiten, kennung:
   const einstellungen = typ.einstellungenPruefen({ betragCent: z.betrag_cent, obergrenzeCent: z.obergrenze_cent });
   const stand = typ.stand(einstellungen, anzahl(z.teilnahmen));
 
-  if (z.jetzt >= z.ende && z.abschluss_cent !== null) {
+  // Eine Abrechnung gibt es erst nach dem Ende plus Nachfrist.
+  if (z.abschluss_cent !== null) {
     if (!Number.isSafeInteger(z.abschluss_cent) || z.abschluss_cent < 0) {
       throw new KonfigurationsFehler("Unerwarteter Betrag der Abrechnung.");
     }

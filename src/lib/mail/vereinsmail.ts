@@ -1,4 +1,5 @@
 // Ohne Laufzeit-Importe über "@/": Die Skripte laden diese Datei direkt mit Node.
+import { STREICH_GRUENDE, STREICH_GRUND_TEXT } from "../betrieb/streichgruende.ts";
 import { euro } from "../geld.ts";
 import { einzeilig, pruefeBasisUrl } from "./bestaetigungsmail.ts";
 import type { Mail } from "./versand.ts";
@@ -168,21 +169,10 @@ export function baueStartMail(d: HinweisDaten): Mail {
   return { an: d.an, absenderName: ABSENDER, betreff: `„${aktion}“ ist freigeschaltet`, text };
 }
 
-/** Gründe einer Streichung, wie der Verein sie sieht: nur als Kategorie (Plan 4b, Abschnitt 6). */
-export const STREICH_GRUND_VEREIN: Record<string, string> = {
-  wegwerf: "Wegwerf-Adresse",
-  haeufung: "Häufung derselben IP",
-  muster: "Auffälliges Muster",
-  hinweis: "Hinweis von außen",
-};
-
-/** Reihenfolge der Gründe in Mail und Vereinsbereich. */
-export const STREICH_GRUENDE_REIHE = ["wegwerf", "haeufung", "muster", "hinweis"] as const;
-
 /** Gestrichene je Grund als Text, etwa "Wegwerf-Adresse: 1, Häufung derselben IP: 1". */
 export function streichGruende(nachGrund: Record<string, number>): string {
-  return STREICH_GRUENDE_REIHE.filter((g) => nachGrund[g])
-    .map((g) => `${STREICH_GRUND_VEREIN[g]}: ${nachGrund[g]}`)
+  return STREICH_GRUENDE.filter((g) => nachGrund[g])
+    .map((g) => `${STREICH_GRUND_TEXT[g]}: ${nachGrund[g]}`)
     .join(", ");
 }
 

@@ -2,6 +2,7 @@ import { imBetreiberzugang } from "@/lib/db/vereinsvorgang";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { istTokenForm } from "@/lib/sicherheit/pruefwerte";
 import { abrechnungZusatz } from "./abrechnung";
+import { STREICH_GRUENDE, type StreichGrund } from "./streichgruende";
 import { huelle, kennung, vorpruefung, type Ablehnung, type Ergebnis, type Grundlage } from "./vereine";
 import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugang";
 
@@ -10,9 +11,7 @@ import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugan
 // gezeigt hat: Das Formular schickt die Kennungen, der Server rechnet die Gruppe nicht neu.
 // Die Schwellen der Auffälligkeiten stehen in intern.auffaelligkeiten [H3].
 
-/** Feste Liste der Gründe einer Streichung. Kein Freitext (Regel 2). */
-export const STREICH_GRUENDE = ["wegwerf", "haeufung", "muster", "hinweis"] as const;
-export type StreichGrund = (typeof STREICH_GRUENDE)[number];
+export { STREICH_GRUENDE, type StreichGrund };
 
 /** Höchstzahl der Kennungen in einem Formular. Mehr zeigt keine Gruppe einer Fassung. */
 const HOECHSTENS = 2000;

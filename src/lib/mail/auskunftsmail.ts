@@ -1,5 +1,5 @@
 import { einzeilig, pruefeBasisUrl } from "./bestaetigungsmail";
-import { STREICH_GRUND_VEREIN } from "./vereinsmail";
+import { STREICH_GRUND_TEXT, type StreichGrund } from "../betrieb/streichgruende";
 import type { Mail } from "./versand";
 
 // Auskunftsmail an die betroffene Person (Plan 4.8, P11). Ohne KI erstellt (Regel 3). Der Text
@@ -33,7 +33,7 @@ export interface AuskunftDaten {
       pruef_wegwerf: boolean | null;
       pruef_ip: boolean;
       /** Streichungen dieser Teilnahme vor der Abrechnung (Plan 4b, Abschnitt 11). */
-      streichungen: { art: "gestrichen" | "aufgehoben"; grund: string | null; zeitpunkt: string }[];
+      streichungen: { art: "gestrichen" | "aufgehoben"; grund: StreichGrund | null; zeitpunkt: string }[];
     }[];
     einwilligungen: AuskunftEinwilligung[];
     offene_namen: { aktion: string; vorname: string; nachname: string; am: string }[];
@@ -110,10 +110,10 @@ export function baueAuskunftsmail(an: string, d: AuskunftDaten, basisUrl: string
         `  Prüfmerkmale: Domain ${t.pruef_domain ? einzeilig(t.pruef_domain) : "nicht gespeichert"}, ` +
           `Wegwerf-Adresse ${janein(t.pruef_wegwerf)}, grober Prüfwert der IP-Adresse ${t.pruef_ip ? "gespeichert" : "nicht gespeichert"}`,
       );
-      for (const st of t.streichungen ?? []) {
+      for (const st of t.streichungen) {
         zeilen.push(
           st.art === "gestrichen"
-            ? `  Gestrichen am ${zeit(st.zeitpunkt)}, Grund: ${STREICH_GRUND_VEREIN[st.grund ?? ""] ?? "nicht angegeben"}`
+            ? `  Gestrichen am ${zeit(st.zeitpunkt)}, Grund: ${st.grund ? STREICH_GRUND_TEXT[st.grund] : "nicht angegeben"}`
             : `  Streichung aufgehoben am ${zeit(st.zeitpunkt)}`,
         );
       }

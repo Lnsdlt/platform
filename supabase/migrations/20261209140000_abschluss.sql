@@ -98,8 +98,8 @@ $$;
 -- ---- Zahlen der Abrechnung je Verein ----
 
 -- Abrechnung einer Fassung: gezählt, gestrichen, gestrichen je Grund und Grundbetrag, oder null
--- vor dem Einfrieren und für Fassungen ohne Zeile. Die Gründe kommen aus teilnahme_streichung;
--- nach dem Einfrieren ändert sich dort nichts mehr (HTF29), sie passen also zu "gestrichen".
+-- vor dem Einfrieren und für Fassungen ohne Zeile. Die Gründe zählen wie abrechnung_einfrieren
+-- (zählende Teilnahmen, Stand der Streichung); danach ändert sich dort nichts mehr (HTF29).
 -- Keine Kennungen von Teilnahmen. Für keine Rolle freigegeben, nur in den Hüllen genutzt.
 create function intern.abrechnung_des_vereins(p_aktion_je_verein uuid)
 returns jsonb
@@ -112,8 +112,10 @@ as $$
     'grundbetrag_cent', rv.grundbetrag_cent,
     'gestrichen_nach_grund', coalesce((
       select jsonb_object_agg(g.grund, g.n) from (
-        select x.grund, count(*)::integer as n from intern.auffaelligkeiten(p_aktion_je_verein) x
-        where x.streichung = 'gestrichen' group by x.grund) g), '{}'::jsonb)
+        select st.grund, count(*)::integer as n
+        from intern.zaehlende_teilnahme_ids(p_aktion_je_verein) i
+        cross join lateral intern.streichung(i.id) st
+        where st.art = 'gestrichen' group by st.grund) g), '{}'::jsonb)
   )
   from public.abrechnung_verein rv
   where rv.aktion_je_verein_id = p_aktion_je_verein

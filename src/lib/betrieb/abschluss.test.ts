@@ -13,7 +13,7 @@ import {
   type Texte,
 } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
-import { imVereinsvorgang, imVorgang } from "@/lib/db/vereinsvorgang";
+import { imFristenzugang, imVereinsvorgang, imVorgang } from "@/lib/db/vereinsvorgang";
 import type { Mail } from "@/lib/mail/versand";
 import { neuesToken, sitzungPruefwert } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schluessel";
@@ -175,6 +175,19 @@ describe("Abschlussseite des Fans (Abschnitt 6)", () => {
     expect(await imVorgang(db.appSql, async (tx) => (await tx`select intern.abschluss_verein(${s.a.av}) as x`)[0].x)).toBeNull();
   });
 
+  it("zeigt den Betrag auch einem nach der Freischaltung zurückgezogenen Verein", async () => {
+    const b = await betreiber();
+    const aktion = await beendet();
+    const z = await verein(aktion);
+    await teilnahme(z.av, z.v);
+    await db.sql`
+      insert into zusage_rueckzug (aktion_je_verein_id, nach_freischaltung, grund, betreiber_id)
+      values (${z.av}, true, 'sonstiges', ${b.id})`;
+    await db.sql`select intern.abrechnung_einfrieren(${aktion}, 'automatisch', null)`;
+    const seite = await ladeAktionsseite({ sql: db.appSql, schluessel: S, umgebung: "lokal" }, z.kennung);
+    expect(seite).toMatchObject({ art: "abgerechnet", betragCent: 300 });
+  });
+
   it("vor dem Einfrieren null", async () => {
     const aktion = await beendet();
     const a = await verein(aktion);
@@ -228,6 +241,23 @@ describe("Mail an die Vereine (Abschnitt 5)", () => {
     // Ein zweiter Versuch einzufrieren legt nichts an.
     await expect(db.sql`select intern.abrechnung_einfrieren(${aktion}, 'automatisch', null)`).rejects.toThrow();
     expect(await benachrichtigungen(a.av)).toHaveLength(1);
+  });
+
+  it("legt die Benachrichtigung auch beim Einfrieren durch den täglichen Lauf an", async () => {
+    const aktion = await legeAktionAn(db.sql, {
+      sponsorId: await legeSponsorAn(db.sql, `Beispiel Stadtwerke ${++nummer}`),
+      texte,
+      beginn: new Date(Date.now() - 10 * TAG),
+      ende: new Date(Date.now() - 3 * TAG - 3600 * 1000),
+      nachfristStunden: 24,
+      pruefFristTage: 3,
+      loeschfristOhneWerbungTage: 3,
+      betragCent: 300,
+      obergrenzeCent: 1000,
+    });
+    const a = await verein(aktion);
+    await imFristenzugang(db.appSql, (tx) => tx`select intern.fristen('abrechnung')`);
+    expect(await benachrichtigungen(a.av)).toEqual([{ art: "abrechnung", zustand: "offen" }]);
   });
 
   it("verschickt genau einmal, mit Zahlen und Gründen, mit Bankbitte nur über 0 €", async () => {
