@@ -99,8 +99,32 @@ describe("intern.zaehlende_teilnahme_ids", () => {
     expect(m).toBe(1);
   });
 
+  it("trennt Aktionen und Vereine: derselbe Verein in zwei Aktionen, anderer Verein derselben Aktion", async () => {
+    const sponsor = await legeSponsorAn(db.sql);
+    const verein = await legeVereinAn(db.sql, `TSV Zwei Aktionen ${++nummer}`);
+    const andere = await legeVereinAn(db.sql, `TSV Fremd ${nummer}`);
+    const eins = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    const zwei = await legeAktionAn(db.sql, { sponsorId: sponsor, texte });
+    const av1 = await legeAktionJeVereinAn(db.sql, eins, verein);
+    const av2 = await legeAktionJeVereinAn(db.sql, zwei, verein);
+    const avFremd = await legeAktionJeVereinAn(db.sql, eins, andere);
+    const t1 = await teilnahme(av1, verein, new Date());
+    await teilnahme(av2, verein, new Date());
+    await teilnahme(av2, verein, new Date());
+    // Eine Teilnahme mit fremder verein_id verhindert schon der Fremdschlüssel auf
+    // (aktion_je_verein_id, aktion_id, verein_id); die Teilnahme des anderen Vereins zählt nicht.
+    await teilnahme(avFremd, andere, new Date());
+    const ids = (await db.sql`select intern.zaehlende_teilnahme_ids(${av1}) as id`).map((z) => z.id as string);
+    expect(ids).toEqual([t1]);
+    const [{ n }] = await db.sql`select intern.zaehlende_teilnahmen(${av2}) as n`;
+    expect(n).toBe(2);
+  });
+
   it("ist für keine Rolle der Anwendung aufrufbar", async () => {
-    for (const rolle of ["anon", "authenticated", "fan_vorgang", "verein_zugang", "betreiber_zugang", "sponsor_zugang"]) {
+    for (const rolle of [
+      "anon", "authenticated", "service_role", "hometurf_server",
+      "fan_vorgang", "verein_zugang", "betreiber_zugang", "sponsor_zugang", "fristen_zugang",
+    ]) {
       const [{ darf }] = await db.sql`
         select has_function_privilege(${rolle}, 'intern.zaehlende_teilnahme_ids(uuid)', 'execute') as darf`;
       expect(darf, rolle).toBe(false);
@@ -154,6 +178,12 @@ describe("Startseite", () => {
     expect(eintrag.betrag_cent).toBe(300);
     expect(eintrag.obergrenze_cent).toBe(600);
     expect(JSON.stringify(seite.aktionen)).not.toContain(email as string);
+    expect(Object.keys(eintrag).sort()).toEqual(
+      [
+        "beginn", "ende", "id", "kampagnentyp", "nachfrist_stunden", "obergrenze_cent", "betrag_cent",
+        "pruef_frist_tage", "teilnahmen", "titel",
+      ].sort(),
+    );
   });
 });
 
