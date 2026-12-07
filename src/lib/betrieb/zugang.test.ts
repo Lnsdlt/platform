@@ -491,6 +491,16 @@ describe("Sitzung", () => {
     expect(await betriebsStartseite(abh([a.mail], "produktion"), a.sitzung)).toBeNull();
   });
 
+  // Plan 4a, Abschnitt 8: letzter Lauf der Fristen auf der Startseite.
+  it("zeigt den Zeitpunkt des letzten Laufs der Fristen", async () => {
+    const a = await angemeldet();
+    const vorher = await betriebsStartseite(abh([a.mail]), a.sitzung);
+    expect(vorher?.letzterFristenlauf).toBeNull();
+    await imFristenzugang(db.appSql, (tx) => tx`select intern.fristen_lauf_eintragen('{"fans": 0}'::jsonb, null)`);
+    const [{ z }] = await db.sql`select max(zeitpunkt) as z from fristen_lauf`;
+    expect((await betriebsStartseite(abh([a.mail]), a.sitzung))?.letzterFristenlauf).toEqual(z);
+  });
+
   it("lehnt eine abgelaufene Sitzung ab", async () => {
     const a = await angemeldet();
     const b = await betreiberZeile(a.mail);

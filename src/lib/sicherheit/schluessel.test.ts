@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leseBetreiberSchluessel, leseSchluessel, leseSitzungsSchluessel } from "./schluessel";
+import { leseBetreiberSchluessel, leseCronSecret, leseSchluessel, leseSitzungsSchluessel } from "./schluessel";
 
 // SITZUNG_SCHLUESSEL (Plan 3, Abschnitt 12): dieselben Prüfungen wie die anderen Schlüssel.
 
@@ -71,5 +71,33 @@ describe("leseBetreiberSchluessel", () => {
     } catch (fehler) {
       expect(String(fehler)).not.toContain(sonstige[0]);
     }
+  });
+});
+
+// CRON_SECRET (Plan 4a, Abschnitt 12): dieselben Prüfungen, verglichen nur mit gesetzten Schlüsseln.
+describe("leseCronSecret", () => {
+  const GEHEIM = "test-cron-geheimnis-nur-fuer-tests-0000000006";
+
+  it("liest den Wert, auch ohne die übrigen Schlüssel, und gibt ohne Wert null", () => {
+    expect(leseCronSecret({ CRON_SECRET: GEHEIM }, "produktion")).toBe(GEHEIM);
+    expect(leseCronSecret({ ...ANDERE, CRON_SECRET: GEHEIM }, "test")).toBe(GEHEIM);
+    expect(leseCronSecret({}, "test")).toBeNull();
+    expect(leseCronSecret({ CRON_SECRET: "" }, "test")).toBeNull();
+  });
+
+  it("weist kurze, doppelte und außerhalb von lokal die Beispielwerte ab, ohne den Wert zu nennen", () => {
+    expect(() => leseCronSecret({ CRON_SECRET: "kurz" }, "lokal")).toThrow(/kürzer als 32/);
+    for (const name of ["PRUEFWERT_SCHLUESSEL", "TOKEN_SCHLUESSEL", "RATEN_SCHLUESSEL", "SITZUNG_SCHLUESSEL", "BETREIBER_SCHLUESSEL"]) {
+      const env = { ...ANDERE, [name]: GEHEIM, CRON_SECRET: GEHEIM };
+      expect(() => leseCronSecret(env, "test")).toThrow(/verschieden/);
+      try {
+        leseCronSecret(env, "test");
+      } catch (fehler) {
+        expect(String(fehler)).not.toContain(GEHEIM);
+      }
+    }
+    const beispiel = "nur-lokal-beispiel-cron-geheimnis-00000000";
+    expect(() => leseCronSecret({ CRON_SECRET: beispiel }, "test")).toThrow(/Beispielwert/);
+    expect(leseCronSecret({ CRON_SECRET: beispiel }, "lokal")).toBe(beispiel);
   });
 });

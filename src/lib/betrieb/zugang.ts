@@ -291,6 +291,8 @@ export interface BetriebsStartseite {
   ereignisse: ProtokollEintrag[];
   /** Betriebseinstellungen zum Lesen, Name und Wert. */
   einstellungen: Record<string, number>;
+  /** Zeitpunkt des letzten Laufs der Fristen, oder null, wenn es noch keinen gab. */
+  letzterFristenlauf: Date | null;
 }
 
 type ProtokollZeile = { zeitpunkt: string; handlung: string; betreiber_id: string | null; objekte: string[] };
@@ -314,6 +316,7 @@ export async function betriebsStartseite(
       sitzung_laeuft_ab: string;
       ereignisse: ProtokollZeile[];
       einstellungen: Record<string, number>;
+      letzter_fristenlauf: string | null;
     } | null;
   });
   if (!daten) return null;
@@ -322,6 +325,7 @@ export async function betriebsStartseite(
     sitzungLaeuftAb: new Date(daten.sitzung_laeuft_ab),
     ereignisse: daten.ereignisse.map(eintrag),
     einstellungen: daten.einstellungen,
+    letzterFristenlauf: daten.letzter_fristenlauf ? new Date(daten.letzter_fristenlauf) : null,
   };
 }
 
