@@ -32,6 +32,7 @@ export type KiErgebnis =
   | "nicht_verfuegbar"
   | "keine_zusage"
   | "beendet"
+  | "zurueckgezogen"
   | "ungueltig"
   | "abgelehnt"
   | "gesperrt";
@@ -70,10 +71,10 @@ async function mitHoechstdauer(ki: KiAnbieter, eingabe: ReturnType<typeof kiEing
 
 type Reservierung =
   | { ergebnis: "reserviert"; aufruf: string; kampagnentyp: string; hoechstdauer_sekunden: number }
-  | { ergebnis: "begrenzt" | "keine_zusage" | "beendet" | "ungueltig" };
+  | { ergebnis: "begrenzt" | "keine_zusage" | "beendet" | "zurueckgezogen" | "ungueltig" };
 
-const RESERVIERUNG_ERGEBNISSE = ["reserviert", "begrenzt", "keine_zusage", "beendet", "ungueltig"];
-const ABSCHLUSS_ERGEBNISSE = ["gespeichert", "eingetragen", "abgelaufen", "ungueltig"];
+const RESERVIERUNG_ERGEBNISSE = ["reserviert", "begrenzt", "keine_zusage", "beendet", "zurueckgezogen", "ungueltig"];
+const ABSCHLUSS_ERGEBNISSE = ["gespeichert", "eingetragen", "abgelaufen", "zurueckgezogen", "ungueltig"];
 
 async function abschliessen(
   d: KiAbhaengigkeiten,
@@ -123,7 +124,7 @@ export async function kiVorschlagen(d: KiAbhaengigkeiten, e: KiEingabeFormular):
   } catch (fehler) {
     protokolliereFehler("ki_vorschlag", fehler);
     const a = await abschliessen(d, sitzung, r.aufruf, "fehler", null);
-    return a === "ungueltig" ? "ungueltig" : "rueckfall";
+    return a === "ungueltig" || a === "zurueckgezogen" ? a : "rueckfall";
   }
 
   // 3. Prüfen und eintragen.
@@ -131,9 +132,9 @@ export async function kiVorschlagen(d: KiAbhaengigkeiten, e: KiEingabeFormular):
   if (!p.ok) {
     console.error(`KI-Vorschlag abgelehnt: ${p.grund}`);
     const a = await abschliessen(d, sitzung, r.aufruf, "abgelehnt", null);
-    return a === "ungueltig" ? "ungueltig" : "rueckfall";
+    return a === "ungueltig" || a === "zurueckgezogen" ? a : "rueckfall";
   }
   const a = await abschliessen(d, sitzung, r.aufruf, "ok", p.rahmentext);
   if (a === "gespeichert") return "vorgeschlagen";
-  return a === "ungueltig" ? "ungueltig" : "rueckfall";
+  return a === "ungueltig" || a === "zurueckgezogen" ? a : "rueckfall";
 }

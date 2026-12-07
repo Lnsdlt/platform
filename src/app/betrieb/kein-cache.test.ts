@@ -26,6 +26,16 @@ describe("Betriebsbereich ohne Zwischenspeicher", () => {
     expect(funde).toEqual([]);
   });
 
+  it("lädt Seiten mit Personendaten nie im Voraus: jeder Link auf eine Detailseite hat prefetch={false}", () => {
+    // Ein vorab geladener Link würde „angezeigt“ ins Protokoll schreiben, ohne dass jemand die
+    // Seite geöffnet hat (Abschnitt 1, Protokoll). Detailseiten erkennt man an einer Adresse mit ${…}.
+    const links = dateien(ORDNER[0])
+      .filter((pfad) => pfad.endsWith(".tsx"))
+      .flatMap((pfad) => readFileSync(pfad, "utf8").match(/<Link\b[^>]*href=\{`[^`]*\$\{[^>]*>/g) ?? []);
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link).toContain("prefetch={false}");
+  });
+
   it("liefert Betrieb und Sponsor mit Schutz-Headern aus", async () => {
     const regeln = await nextConfig.headers!();
     expect(regeln.map((r) => r.source)).toEqual(["/betrieb", "/betrieb/:path*", "/sponsor", "/sponsor/:path*"]);

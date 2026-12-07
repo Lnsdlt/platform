@@ -62,6 +62,7 @@ export interface AktionsEinstellungen {
   fristUnbestaetigtTage?: number;
   pruefFristTage?: number;
   loeschfristOhneWerbungTage?: number;
+  hoechstzahlVereine?: number;
 }
 
 /**
@@ -73,12 +74,12 @@ export async function legeAktionAn(sql: Sql, e: AktionsEinstellungen): Promise<s
   const verlosung = e.verlosung ?? false;
   const [{ id }] = await sql`
     insert into aktion (
-      sponsor_id, titel, kampagnentyp, beginn, ende, nachfrist_stunden,
+      sponsor_id, titel, region, hoechstzahl_vereine, frist_freigabe_name_tage, kampagnentyp, beginn, ende, nachfrist_stunden,
       frist_unbestaetigt_tage, pruef_frist_tage, loeschfrist_ohne_werbung_tage,
       werbe_einwilligung, altersabfrage, mindestalter, verlosung, verlosung_an_werbung_gekoppelt,
       text_datenschutz_id, text_werbung_id, text_verlosung_id
     ) values (
-      ${e.sponsorId}, ${"Beispielaktion " + zufall()}, 'geld_je_teilnahme',
+      ${e.sponsorId}, ${"Beispielaktion " + zufall()}, 'Beispielregion', ${e.hoechstzahlVereine ?? 30}, 1095, 'geld_je_teilnahme',
       ${e.beginn ?? new Date(jetzt - 24 * 3600 * 1000)},
       ${e.ende ?? new Date(jetzt + 27 * 24 * 3600 * 1000)},
       ${e.nachfristStunden ?? 48}, ${e.fristUnbestaetigtTage ?? 7}, ${e.pruefFristTage ?? 14},

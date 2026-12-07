@@ -14,6 +14,8 @@ export interface BestaetigungsAbhaengigkeiten {
 export type BestaetigungsErgebnis =
   | "bestaetigt"
   | "schon_dabei"
+  /** Der Verein ist aus der Aktion zurückgezogen. Nichts wurde gespeichert (Plan 4a, Abschnitt 7). */
+  | "zurueckgezogen"
   | "abgelaufen"
   | "ungueltig"
   | "gesperrt"

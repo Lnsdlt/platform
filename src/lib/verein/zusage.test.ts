@@ -89,6 +89,16 @@ describe("Zustand", () => {
     expect(zustand({ ...basis, status: "entwurf", zugesagt: false, jetzt: ende })).toBe("beendet_ohne_zusage");
   });
 
+  it("zeigt einen Rückzug während der Laufzeit, danach wie jede beendete Aktion (Plan 4a, P4)", () => {
+    for (const status of ["entwurf", "freigeschaltet"] as const) {
+      expect(zustand({ ...basis, status, zugesagt: true, zurueckgezogen: true })).toBe("zurueckgezogen");
+      expect(zustand({ ...basis, status, zugesagt: false, zurueckgezogen: true })).toBe("zurueckgezogen");
+    }
+    expect(zustand({ ...basis, status: "freigeschaltet", zugesagt: true, zurueckgezogen: true, jetzt: ende })).toBe(
+      "beendet",
+    );
+  });
+
   it("zeigt eine vorgemerkte Übernahme als wartend, nur im Entwurf", () => {
     expect(zustand({ ...basis, status: "entwurf", zugesagt: false, vorgemerkt: true })).toBe(
       "wartet_auf_freischaltung",
