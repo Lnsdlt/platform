@@ -72,4 +72,12 @@ export const HANDLUNG_TEXT: Record<string, string> = {
   abgemeldet: "Abgemeldet",
   entfernt: "Aus der Liste entfernt",
   zurueckgesetzt: "Zurückgesetzt",
+  verein_angelegt: "Verein angelegt",
+  verein_geaendert: "Verein geändert",
+  eingeladen: "Eingeladen",
+  ansprechperson_eingesetzt: "Ansprechperson eingesetzt",
+  ansprechperson_ersetzt: "Ansprechperson ersetzt",
+  ansprechperson_geloescht: "Ansprechperson gelöscht",
+  auskunft: "Auskunft heruntergeladen",
+  angezeigt: "Personendaten angezeigt",
 };

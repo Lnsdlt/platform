@@ -1,0 +1,46 @@
+import type { Ablehnung } from "@/lib/betrieb/vereine";
+
+// Texte der Vereinsverwaltung im Betreiberbereich (Plan 4a, Abschnitt 3). Keine Meldung nennt
+// Personendaten.
+
+// "nicht_versandt": Die Handlung ist eingetragen, nur die Mail ging nicht hinaus.
+export type HandlungsAntwort = "erledigt" | Ablehnung | "nicht_versandt" | "fehler";
+
+export const ABLEHNUNG_TEXT: Record<Exclude<HandlungsAntwort, "erledigt">, string> = {
+  gesperrt: "Das ist hier noch nicht möglich.",
+  abgelehnt: "Die Anfrage kam nicht von dieser Seite. Bitte lade die Seite neu und versuch es noch einmal.",
+  ungueltig: "Deine Sitzung gilt nicht mehr. Bitte melde dich neu an.",
+  eingabe_fehler: "Bitte prüfe die Eingaben: alle Felder ausfüllen, Mail-Adresse vollständig.",
+  schriftzeichen: "Name oder Kurzname enthält Zeichen, die im Material nicht darstellbar sind.",
+  betreiber_adresse: "Diese Adresse ist als Betreiber eingetragen und kann keine Ansprechperson sein.",
+  adresse_vergeben: "Diese Adresse gehört schon zu einer aktiven Ansprechperson.",
+  schon_aktiv: "Der Verein hat schon eine aktive Ansprechperson. Nutze Ersetzen.",
+  keine_person: "Der Verein hat keine aktive Ansprechperson. Setze zuerst eine ein.",
+  nicht_gefunden: "Das gibt es nicht oder nicht mehr. Bitte lade die Seite neu.",
+  nicht_versandt:
+    "Eingetragen, aber die Mail ging nicht hinaus. Bitte lade mit dem Knopf „Einladen“ auf der Seite des Vereins erneut ein.",
+  fehler: "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.",
+};
+
+export function texte(erledigt: string): Record<HandlungsAntwort, string> {
+  return { erledigt, ...ABLEHNUNG_TEXT };
+}
+
+export const ANGELEGT = texte("Der Verein ist angelegt. Eingeladen wird erst per Knopf auf seiner Seite.");
+export const GEAENDERT = texte("Gespeichert.");
+export const EINGELADEN = texte("Eingeladen. Die Mail mit dem Link ist verschickt.");
+export const EINGESETZT = texte("Die Person ist eingesetzt und eingeladen. Die Mail ist verschickt.");
+export const ERSETZT = texte("Ersetzt. Die neue Person ist eingeladen, die bisherige hat keinen Zugang mehr.");
+export const GELOESCHT = texte("Name und Mail sind gelöscht, Sitzungen und Links beendet.");
+
+export const FELD = {
+  verein: "verein",
+  ansprechperson: "ansprechperson",
+  name: "name",
+  kurzname: "kurzname",
+  vorname: "vorname",
+  nachname: "nachname",
+  email: "email",
+  datenEntfernen: "daten_entfernen",
+  bestaetigt: "bestaetigt",
+} as const;

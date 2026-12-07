@@ -48,6 +48,9 @@ async function Inhalt() {
         Angemeldet als {seite.mail}. Die Sitzung endet am {zeitpunkt(seite.sitzungLaeuftAb)}.
       </p>
       <KnopfFormular aktion={abmeldenAktion} knopf="Abmelden" texte={ABMELDE_TEXT} />
+      <p>
+        <Link href="/betrieb/vereine">Vereine</Link>
+      </p>
       <h2>Letzte Ereignisse</h2>
       <ProtokollTabelle eintraege={seite.ereignisse} />
       <p>

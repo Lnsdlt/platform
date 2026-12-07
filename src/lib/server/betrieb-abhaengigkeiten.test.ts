@@ -45,6 +45,17 @@ describe("Abhängigkeiten des Betreiberbereichs", () => {
     }
   });
 
+  it("wirft ohne SITZUNG_SCHLUESSEL, den das Einladen braucht, Fans laufen weiter", () => {
+    setze({
+      ...GRUND,
+      SITZUNG_SCHLUESSEL: "",
+      BETREIBER_ADRESSEN: "betrieb@beispiel.invalid",
+      BETREIBER_SCHLUESSEL: "test-betreiber-schluessel-nur-fuer-tests-00005",
+    });
+    expect(() => betriebsAbhaengigkeiten()).toThrow(/SITZUNG_SCHLUESSEL/);
+    expect(serverAbhaengigkeiten()).not.toBeNull();
+  });
+
   it("liest Adressen und Schlüssel, wenn beide gültig sind", () => {
     setze({
       ...GRUND,
@@ -54,5 +65,6 @@ describe("Abhängigkeiten des Betreiberbereichs", () => {
     const d = betriebsAbhaengigkeiten();
     expect(d?.adressen).toEqual(["betrieb@beispiel.invalid"]);
     expect(d?.betreiberSchluessel.link).toMatch(/^[0-9a-f]{64}$/);
+    expect(d?.sitzungSchluessel).toBe(GRUND.SITZUNG_SCHLUESSEL);
   });
 });
