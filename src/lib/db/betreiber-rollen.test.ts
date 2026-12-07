@@ -37,9 +37,21 @@ const FAN_TABELLEN = ["fan", "teilnahme", "link_token", "einwilligung_ereignis",
 // Genau die Funktionen, die jede neue Rolle nach A1 ausführen darf. Jeder weitere Abschnitt
 // ergänzt seine (Plan, Abschnitte 2 und 9).
 const FUNKTIONEN: Record<string, string[]> = {
-  [BETREIBERROLLE]: ["intern.betreiber_rate_zaehlen"],
+  [BETREIBERROLLE]: [
+    "intern.betreiber_abgleichen",
+    "intern.betreiber_abmelden",
+    "intern.betreiber_code_pruefen",
+    "intern.betreiber_einrichten",
+    "intern.betreiber_formular_zeiten",
+    "intern.betreiber_link_einloesen",
+    "intern.betreiber_login_anfordern",
+    "intern.betreiber_protokoll_lesen",
+    "intern.betreiber_rate_zaehlen",
+    "intern.betreiber_startseite",
+    "intern.betreiber_vorsitzung_schluessel",
+  ],
   [SPONSORROLLE]: ["intern.sponsor_rate_zaehlen"],
-  [FRISTENROLLE]: ["intern.fristen"],
+  [FRISTENROLLE]: ["intern.betreiber_abgleichen", "intern.fristen"],
 };
 
 let db: Testdatenbank;

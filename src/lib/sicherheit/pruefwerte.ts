@@ -29,7 +29,14 @@ export function tokenPruefwert(s: Schluessel, token: string): string {
 /** Prüfwert für die Ratenbegrenzung. */
 export function ratenPruefwert(
   s: Schluessel,
-  art: "adresse" | "ip" | "verein_login_adresse" | "verein_login_ip",
+  art:
+    | "adresse"
+    | "ip"
+    | "verein_login_adresse"
+    | "verein_login_ip"
+    | "betreiber_login_adresse"
+    | "betreiber_login_ip"
+    | "sponsor_ip",
   wert: string,
 ): string {
   return hmac(s.raten, `rate:${art}`, wert);

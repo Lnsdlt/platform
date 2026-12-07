@@ -18,6 +18,11 @@ export interface FristenBericht {
    * gelöschte abgelaufene Links und Sitzungen.
    */
   verein: number;
+  /**
+   * Betreiber (Plan 4a, Abschnitt 9): geleerte Mails entfernter Betreiber nach der Frist und
+   * gelöschte abgelaufene oder beendete Links und Sitzungen.
+   */
+  betreiber: number;
 }
 
 const TEILE = [
@@ -26,6 +31,7 @@ const TEILE = [
   ["pruefung", "pruefung"],
   ["zaehler", "zaehler"],
   ["verein", "verein"],
+  ["betreiber", "betreiber"],
 ] as const;
 
 /**

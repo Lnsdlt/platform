@@ -232,7 +232,7 @@ describe("Fristen für den Vereinszugang", () => {
       imFristenzugang(db.appSql, (tx) => tx`select intern.fristen(null)`),
     ).rejects.toThrow(/Unbekannter Teil/);
     const bericht = await fristenAbarbeiten({ sql: db.appSql });
-    expect(Object.keys(bericht).sort()).toEqual(["fans", "pruefung", "unbestaetigteTeilnahmen", "verein", "zaehler"]);
+    expect(Object.keys(bericht).sort()).toEqual(["betreiber", "fans", "pruefung", "unbestaetigteTeilnahmen", "verein", "zaehler"]);
   });
 });
 

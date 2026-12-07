@@ -22,6 +22,8 @@ export function fehlerMeldung(fehler: unknown): string {
   if (code === "HTF02") return "Die Aktion ist schon freigeschaltet.";
   if (code === "HTF03") return "Ohne Betrag und Obergrenze lässt sich die Aktion nicht freischalten.";
   if (code === "HTF04") return "Der Sponsor der Aktion hat sich gerade geändert. Bitte neu versuchen.";
+  // Eigener Code von intern.betreiber_zuruecksetzen.
+  if (code === "HTF05") return "Zu dieser Adresse gibt es keinen Betreiber.";
   if (code !== null) return `Fehler: ${code}`;
   return fehler instanceof Error ? fehler.message : "Fehler: unbekannt";
 }
