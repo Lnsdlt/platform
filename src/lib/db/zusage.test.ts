@@ -150,6 +150,28 @@ async function zugesagterFall(o: Parameters<typeof fall>[0] = {}): Promise<Fall>
 }
 
 describe("Zusagetext", () => {
+  it("hat eine zweite Version als Entwurf mit Streichklausel, Version 1 bleibt unverändert", async () => {
+    const zeilen = await db.sql`
+      select version, text, pruefsumme from zusagetext
+      where kampagnentyp = 'geld_je_teilnahme' and version in (1, 2) order by version`;
+    expect(zeilen.map((z) => z.version)).toEqual([1, 2]);
+    const [v1, v2] = zeilen;
+    expect((v2.text as string).startsWith("ENTWURF, nicht rechtsgeprüft.")).toBe(true);
+    for (const p of ["{sponsor}", "{betrag}", "{obergrenze}", "{beginn}", "{ende}", "{nachfrist}"]) {
+      expect(v2.text).toContain(p);
+    }
+    expect(v2.text).toContain(
+      "Hometurf darf ungültige Teilnahmen vor der Abrechnung streichen. Der Verein erfährt dann die Anzahl und den Grund.",
+    );
+    expect(v2.text).toContain(
+      "Deine Bankverbindung schickst du per Mail an Hometurf. In der Plattform wird sie nicht gespeichert.",
+    );
+    expect(v2.text).not.toMatch(/Guthaben|Weiterleitung|Treuhand/);
+    expect(v2.pruefsumme).toMatch(/^[0-9a-f]{64}$/);
+    expect(v2.pruefsumme).not.toBe(v1.pruefsumme);
+    expect(v1.text).not.toContain("streichen");
+  });
+
   it("hat eine erste Version als Entwurf mit allen Platzhaltern und dem Satz zur Bankverbindung", async () => {
     const [t] = await db.sql`
       select version, text, pruefsumme from zusagetext where kampagnentyp = 'geld_je_teilnahme' order by version`;
