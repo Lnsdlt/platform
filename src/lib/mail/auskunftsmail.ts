@@ -5,6 +5,14 @@ import type { Mail } from "./versand";
 // Auskunftsmail an die betroffene Person (Plan 4.8, P11). Ohne KI erstellt (Regel 3). Der Text
 // ist ein ungeprüfter Entwurf, bis der Anwalt ihn freigibt.
 
+/** Stand eines gezogenen Loses für die betroffene Person. */
+const LOS_TEXT = {
+  aktiv: "Gewinner, Antwort offen",
+  wartend: "Ersatzgewinner, wartet auf Nachrücken",
+  verfallen: "verfallen",
+  uebergeben: "Preis übergeben",
+} as const;
+
 export interface AuskunftEinwilligung {
   aktion: string | null;
   text: string;
@@ -34,6 +42,8 @@ export interface AuskunftDaten {
       pruef_ip: boolean;
       /** Streichungen dieser Teilnahme vor der Abrechnung (Plan 4b, Abschnitt 11). */
       streichungen: { art: "gestrichen" | "aufgehoben"; grund: StreichGrund | null; zeitpunkt: string }[];
+      /** Gezogenes Los dieser Teilnahme in der Verlosung (Plan 4b, Abschnitt 9), sonst null. */
+      los: { rang: number; zustand: keyof typeof LOS_TEXT } | null;
     }[];
     einwilligungen: AuskunftEinwilligung[];
     offene_namen: { aktion: string; vorname: string; nachname: string; am: string }[];
@@ -117,6 +127,7 @@ export function baueAuskunftsmail(an: string, d: AuskunftDaten, basisUrl: string
             : `  Streichung aufgehoben am ${zeit(st.zeitpunkt)}`,
         );
       }
+      if (t.los) zeilen.push(`  Bei der Verlosung gezogen, Rang ${t.los.rang}: ${LOS_TEXT[t.los.zustand]}`);
     }
     if (f.einwilligungen.length > 0) {
       zeilen.push("- Einwilligungen:", ...f.einwilligungen.map(einwilligung));

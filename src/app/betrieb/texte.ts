@@ -102,7 +102,17 @@ export const HANDLUNG_TEXT: Record<string, string> = {
   abrechnung_eingefroren: "Abrechnung eingefroren",
   korrektur_eingetragen: "Korrektur eingetragen",
   auszahlung_vermerkt: "Auszahlung vermerkt",
+  ausgelost: "Verlosung ausgelost",
+  gewinner_benachrichtigt: "Gewinner benachrichtigt",
+  los_verfallen: "Los verfallen",
+  preis_uebergeben: "Preis übergeben",
 };
+
+/** Startseite: Warnung zum Auslosen (Plan 4b, Abschnitt 1). */
+export const VERLOSUNG_WARNUNG = {
+  bald: "Bitte bald auslosen: Danach löscht die Frist die Fans ohne Werbe-Einwilligung, Auslosen geht dann nicht mehr.",
+  vorbei: "Die Löschfrist ist vorbei, Auslosen geht nicht mehr.",
+} as const;
 
 /** Startseite: letzter Lauf der Fristen (Plan 4a, Abschnitte 8 und 9). */
 export const FRISTEN_TEXT = {

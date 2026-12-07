@@ -111,6 +111,7 @@ export const FELD = {
   abrechnungVerein: "abrechnung_verein",
   betrag: "betrag",
   datum: "datum",
+  los: "los",
 } as const;
 
 export const GESTRICHEN = texte(
@@ -134,3 +135,14 @@ export const KORREKTUR_HINWEIS =
   "Korrektur nach dem Stichtag: plus oder minus, mit Grund. Die Obergrenze gilt hier nicht, die Summe des Vereins fällt aber nie unter 0 €. Der Verein sieht Betrag und Grund in seinem Stand, eine Mail bekommt er nicht.";
 export const EINFRIEREN_HINWEIS =
   "Einfrieren rechnet je Verein mit Zusage gezählte und gestrichene Teilnahmen und den Grundbetrag. Danach lässt sich nichts mehr streichen. Hast du bis zum Ende der Prüffrist nicht eingefroren, friert der tägliche Lauf ein.";
+
+// ---- Verlosung (Plan 4b, Abschnitt 9) ----
+
+export const VERLOSUNG_HINWEIS =
+  "Ausgelost wird einmal unter den gezählten, nicht gestrichenen Teilnahmen mit bestätigter Einwilligung zur Verlosung, deren Fan seine Daten nicht gelöscht hat, auch aus zurückgezogenen Vereinen. Gezogen werden die Gewinner und 3 Ersatzgewinner in fester Reihenfolge. Du siehst nur Rang und Kurznummer.";
+export const GEWINNER_HINWEIS =
+  "Die Plattform schickt dem Gewinner eine feste Mail von Hometurf mit Preis, Antwortfrist und Kurznummer als Bezug. Seine Antwort kommt ins Postfach von Hometurf. Die Postadresse fragst du dort ab und löschst sie nach dem Versand. Nach Ablauf der Antwortfrist setzt du das Los auf „Verfallen“, dann rückt der nächste Ersatzgewinner nach.";
+export const AUSGELOST = texte("Ausgelost. Die Gewinner stehen unten, benachrichtigt wird je Los per Knopf.");
+export const GEWINNER_BENACHRICHTIGT = texte("Die Gewinnermail ist verschickt. Die Antwortfrist läuft ab der ersten Mail.");
+export const LOS_VERFALLEN = texte("Das Los ist verfallen. Rückt ein Ersatzgewinner nach, steht er jetzt als aktiv da.");
+export const PREIS_UEBERGEBEN = texte("Die Übergabe ist vermerkt. Das bleibt so, auch wenn der Fan später seine Daten löscht.");
