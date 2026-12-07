@@ -12,7 +12,7 @@ import { ProtokollTabelle, zeitpunkt } from "./protokoll-tabelle";
 import { ABMELDE_TEXT, AUS_TEXT, LOGIN_TEXT } from "./texte";
 
 // Startseite des Betreibers (Plan 4a, Abschnitt 1). Sie hängt an der Sitzung mit zweitem Faktor
-// und wird bei jedem Aufruf neu erzeugt. Kein "use cache". Aktionen und Vereine folgen in 4a C1.
+// und wird bei jedem Aufruf neu erzeugt. Kein "use cache".
 
 async function Inhalt() {
   // Zuerst auf die Anfrage warten, damit nichts davor schon beim Bauen feststeht.
@@ -48,6 +48,9 @@ async function Inhalt() {
         Angemeldet als {seite.mail}. Die Sitzung endet am {zeitpunkt(seite.sitzungLaeuftAb)}.
       </p>
       <KnopfFormular aktion={abmeldenAktion} knopf="Abmelden" texte={ABMELDE_TEXT} />
+      <p>
+        <Link href="/betrieb/aktionen">Aktionen</Link>
+      </p>
       <p>
         <Link href="/betrieb/vereine">Vereine</Link>
       </p>

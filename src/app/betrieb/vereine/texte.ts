@@ -19,6 +19,13 @@ export const ABLEHNUNG_TEXT: Record<Exclude<HandlungsAntwort, "erledigt">, strin
   nicht_gefunden: "Das gibt es nicht oder nicht mehr. Bitte lade die Seite neu.",
   schon_zurueckgezogen: "Der Verein ist aus dieser Aktion schon zurückgezogen.",
   zu_spaet: "Nach Ende und Nachfrist der Aktion ist kein Rückzug mehr möglich.",
+  schon_freigeschaltet: "Die Aktion ist freigeschaltet. Das lässt sich nicht mehr ändern.",
+  sponsor_geaendert: "Die Aktion hat sich gerade geändert. Bitte lade die Seite neu.",
+  beendet: "Die Aktion ist beendet. Es kommen keine Vereine mehr hinzu.",
+  hoechstzahl: "Die Höchstzahl der Vereine dieser Aktion ist erreicht.",
+  schon_dabei: "Der Verein ist schon in dieser Aktion.",
+  abhaengig: "Der Verein hat in dieser Aktion schon Zusage, Texte oder Rückzug. Entfernen geht nicht mehr.",
+  kennung_vergeben: "Diese Kennung ist schon vergeben.",
   nicht_versandt:
     "Eingetragen, aber die Mail ging nicht hinaus. Bitte lade mit dem Knopf „Einladen“ auf der Seite des Vereins erneut ein.",
   fehler: "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.",

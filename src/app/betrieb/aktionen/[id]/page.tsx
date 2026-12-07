@@ -1,0 +1,238 @@
+import { cookies } from "next/headers";
+import Link from "next/link";
+import { Suspense } from "react";
+import { istGesperrt } from "@/lib/anmeldung/sperre";
+import { aktionLesen, type AktionSeite, type VereinDerAktion } from "@/lib/betrieb/aktionen";
+import { betriebsCookie } from "@/lib/betrieb/zugang";
+import { euro } from "@/lib/geld";
+import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
+import { protokolliereFehler } from "@/lib/server/fehler";
+import { wirksameUmgebung } from "@/lib/umgebung";
+import { zeitpunkt } from "../../protokoll-tabelle";
+import { AUS_TEXT, LOGIN_TEXT } from "../../texte";
+import { Formular } from "../../vereine/formular";
+import { AktionFelder } from "../felder";
+import {
+  aktionSpeichernAktion,
+  alleEinladenAktion,
+  einladenAktion,
+  kennungAendernAktion,
+  vereinEntfernenAktion,
+  vereineHinzufuegenAktion,
+} from "../handlungen";
+import {
+  AKTION_GESPEICHERT,
+  ALLE_EINGELADEN,
+  EINGELADEN,
+  ENTFERNT,
+  FELD,
+  HINZUGEFUEGT,
+  KENNUNG_GEAENDERT,
+  ZUSTAND_TEXT,
+} from "../texte";
+
+// Seite einer Aktion (Plan 4a, Abschnitte 4 und 8): Einstellungen, Vereine mit Kennung, Zusage,
+// Rückzug und Einladung, Hinzufügen. Keine Personendaten. Kein "use cache".
+
+function janein(wert: boolean): string {
+  return wert ? "ja" : "nein";
+}
+
+function Einstellungen({ a }: { a: AktionSeite }) {
+  const zeilen: [string, string][] = [
+    ["Sponsor", a.sponsor],
+    ["Region", a.region],
+    ["Kampagnentyp", a.kampagnentyp === "geld_je_teilnahme" ? "Geld je Teilnahme" : a.kampagnentyp],
+    ["Betrag je bestätigter Teilnahme", a.betrag_cent == null ? "–" : euro(a.betrag_cent)],
+    ["Obergrenze je Verein", a.obergrenze_cent == null ? "–" : euro(a.obergrenze_cent)],
+    ["Höchstzahl der Vereine", String(a.hoechstzahl_vereine)],
+    ["Beginn", zeitpunkt(new Date(a.beginn))],
+    ["Ende", zeitpunkt(new Date(a.ende))],
+    ["Nachfrist in Stunden", String(a.nachfrist_stunden)],
+    ["Löschfrist unbestätigter Anmeldungen in Tagen", String(a.frist_unbestaetigt_tage)],
+    ["Prüffrist in Tagen", String(a.pruef_frist_tage)],
+    ["Löschfrist ohne Werbe-Einwilligung in Tagen", String(a.loeschfrist_ohne_werbung_tage)],
+    ["Frist für den Namen in der Freigabe in Tagen", String(a.frist_freigabe_name_tage)],
+    ["Werbe-Einwilligung", a.werbe_einwilligung === "pflicht" ? "Pflicht" : "Kür"],
+    ["Altersabfrage", a.altersabfrage ? `ja, ab ${a.mindestalter}` : "nein"],
+    ["Verlosung", a.verlosung ? `ja, ${a.verlosung_an_werbung_gekoppelt ? "" : "nicht "}an die Werbe-Einwilligung gekoppelt` : "nein"],
+  ];
+  return (
+    <table>
+      <tbody>
+        {zeilen.map(([name, wert]) => (
+          <tr key={name}>
+            <th scope="row">{name}</th>
+            <td>{wert}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function VereinZeile({ a, v }: { a: AktionSeite; v: VereinDerAktion }) {
+  const entwurf = a.status === "entwurf";
+  const av = <input type="hidden" name={FELD.aktionJeVerein} value={v.aktion_je_verein_id} />;
+  return (
+    <tr>
+      <td>
+        <Link href={`/betrieb/vereine/${v.verein_id}`} prefetch={false}>
+          {v.name}
+        </Link>
+      </td>
+      <td>
+        {v.kennung}
+        {entwurf && (
+          <Formular aktion={kennungAendernAktion} knopf="Kennung ändern" texte={KENNUNG_GEAENDERT}>
+            {av}
+            <label>
+              Neue Kennung{" "}
+              <input type="text" name={FELD.kennung} required maxLength={60} pattern="[a-z0-9][a-z0-9\-]{1,58}[a-z0-9]" />
+            </label>
+          </Formular>
+        )}
+      </td>
+      <td>{janein(v.zugesagt)}</td>
+      <td>{janein(v.zurueckgezogen)}</td>
+      <td>{janein(v.ansprechperson)}</td>
+      <td>{janein(v.eingeladen)}</td>
+      <td>{v.teilnahmen}</td>
+      <td>
+        {!v.zurueckgezogen && v.ansprechperson && (
+          <Formular aktion={einladenAktion} knopf={v.eingeladen ? "Erneut einladen" : "Einladen"} texte={EINGELADEN}>
+            <input type="hidden" name={FELD.verein} value={v.verein_id} />
+            {av}
+          </Formular>
+        )}
+        {entwurf && (
+          <Formular aktion={vereinEntfernenAktion} knopf="Entfernen" texte={ENTFERNT}>
+            {av}
+          </Formular>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+function Bereich({ a }: { a: AktionSeite }) {
+  const aktion = <input type="hidden" name={FELD.aktion} value={a.id} />;
+  const offen = a.vereine.filter((v) => !v.eingeladen && !v.zurueckgezogen && v.ansprechperson).length;
+  return (
+    <>
+      <h1>{a.titel}</h1>
+      <p>
+        <Link href="/betrieb/aktionen">Zurück zur Liste</Link>
+      </p>
+      <p>Zustand: {ZUSTAND_TEXT[a.zustand]}</p>
+
+      <h2>Einstellungen</h2>
+      {a.status === "entwurf" ? (
+        <>
+          <p>Bis zur Freischaltung änderbar. Geänderte Werte, denen ein Verein zugesagt hat, setzen seine Zusage zurück.</p>
+          <Formular aktion={aktionSpeichernAktion} knopf="Speichern" texte={AKTION_GESPEICHERT} behalten>
+            {aktion}
+            <AktionFelder auswahl={a} a={a} />
+          </Formular>
+        </>
+      ) : (
+        <>
+          <p>Freigeschaltet. Die Einstellungen sind gesperrt.</p>
+          <Einstellungen a={a} />
+        </>
+      )}
+
+      <h2>Vereine</h2>
+      <p>
+        {a.vereine_gezaehlt} von höchstens {a.hoechstzahl_vereine}. Im Entwurf zurückgezogene Vereine zählen nicht mit.
+      </p>
+      {a.vereine.length === 0 ? (
+        <p>Noch keine Vereine.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Verein</th>
+              <th>Kennung</th>
+              <th>Zugesagt</th>
+              <th>Zurückgezogen</th>
+              <th>Ansprechperson</th>
+              <th>Eingeladen</th>
+              <th>Teilnahmen</th>
+              <th>Handlungen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {a.vereine.map((v) => (
+              <VereinZeile key={v.aktion_je_verein_id} a={a} v={v} />
+            ))}
+          </tbody>
+        </table>
+      )}
+      {offen > 0 && (
+        <Formular aktion={alleEinladenAktion} knopf={`Alle noch nicht eingeladenen einladen (${offen})`} texte={ALLE_EINGELADEN}>
+          {aktion}
+        </Formular>
+      )}
+
+      {a.zustand !== "beendet" && (
+        <>
+          <h2>Vereine hinzufügen</h2>
+          {a.verfuegbar.length === 0 ? (
+            <p>Alle bekannten Vereine sind schon in dieser Aktion.</p>
+          ) : (
+            <Formular aktion={vereineHinzufuegenAktion} knopf="Hinzufügen" texte={HINZUGEFUEGT}>
+              {aktion}
+              {a.verfuegbar.map((v) => (
+                <p key={v.id}>
+                  <label>
+                    <input type="checkbox" name={FELD.verein} value={v.id} /> {v.name}
+                  </label>
+                </p>
+              ))}
+            </Formular>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
+  // Zuerst auf die Anfrage warten, damit nichts davor schon beim Bauen feststeht.
+  const speicher = await cookies();
+  const { id } = await params;
+  if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
+  let seite: AktionSeite | null | "aus";
+  try {
+    const d = betriebsAbhaengigkeiten();
+    if (!d) {
+      seite = "aus";
+    } else {
+      const token = speicher.get(betriebsCookie(d.umgebung, "sitzung").name)?.value;
+      seite = await aktionLesen(d, token, id);
+    }
+  } catch (fehler) {
+    protokolliereFehler("betrieb_aktion", fehler);
+    return <p>{LOGIN_TEXT.fehler}</p>;
+  }
+  if (seite === "aus") return <p>{AUS_TEXT}</p>;
+  if (!seite) {
+    return (
+      <p>
+        Diese Aktion gibt es nicht, oder du bist nicht angemeldet. <Link href="/betrieb/aktionen">Zur Liste</Link>
+      </p>
+    );
+  }
+  return <Bereich a={seite} />;
+}
+
+export default function BetriebAktionSeite({ params }: { params: Promise<{ id: string }> }) {
+  return (
+    <main>
+      <Suspense fallback={<p>Einen Moment …</p>}>
+        <Inhalt params={params} />
+      </Suspense>
+    </main>
+  );
+}

@@ -35,6 +35,8 @@ export interface EinladungsDaten {
   token: string;
   gueltigStunden: number;
   datenschutzhinweis: { version: number; text: string };
+  /** Aktion, zu der eingeladen wird. Ohne sie lautet die Mail wie bisher. */
+  aktion?: { titel: string; sponsor: string };
 }
 
 export function baueEinladungsmail(d: EinladungsDaten): Mail {
@@ -45,6 +47,12 @@ export function baueEinladungsmail(d: EinladungsDaten): Mail {
     "Hallo,",
     "",
     `du bist als Ansprechperson von ${verein} bei Hometurf eingetragen.`,
+    ...(d.aktion
+      ? [
+          `${verein} ist zur Aktion „${einzeilig(d.aktion.titel)}“ von ${einzeilig(d.aktion.sponsor)} eingeladen.`,
+          "Ob ihr mitmacht, entscheidest du im Bereich deines Vereins.",
+        ]
+      : []),
     `Mit diesem Link meldest du dich an. Er gilt einmal und ${d.gueltigStunden} Stunden lang:`,
     vereinsLoginLink(d.basisUrl, d.token),
     "",
