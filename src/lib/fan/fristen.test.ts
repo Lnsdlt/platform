@@ -260,7 +260,9 @@ describe("Prüffrist", () => {
     expect(await gibtFan(bleibt.fan)).toBe(true);
   });
 
-  it("wartet die Prüffrist ab und mindestens bis Ende plus Nachfrist (Regel 15)", async () => {
+  // Dass die Prüffrist erst nach Ende plus Nachfrist endet, sichert seit Plan 4b die CHECK-Bedingung
+  // auf aktion [H1]; getrennt prüfen lässt sich der Fall Nachfrist nicht mehr.
+  it("wartet die Prüffrist ab (Regel 15)", async () => {
     const nochNicht = await fanMitTeilnahme(await aktionBeendetVor(13, { pruefFristTage: 14 }), { werbung: "aktiv" });
     // Kürzeste erlaubte Prüffrist bei 48 Stunden Nachfrist: 3 Tage (Prüffrist × 24 > Nachfrist + 1).
     const inNachfrist = await fanMitTeilnahme(

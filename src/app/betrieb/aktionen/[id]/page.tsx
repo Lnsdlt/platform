@@ -256,8 +256,13 @@ function Abrechnung({ a }: { a: AktionSeite }) {
           {zeitpunkt(new Date(a.pruef_ende))}.
         </p>
       )}
-      {/* Bleibt nach dem Einfrieren stehen, damit die Meldung sichtbar bleibt. */}
-      <Formular aktion={einfrierenAktion} knopf="Abrechnung einfrieren" texte={EINGEFROREN} ohneKnopf={!!a.abrechnung}>
+      {/* Bleibt nach dem Einfrieren stehen, damit die Meldung sichtbar bleibt. Der Knopf erst ab einfrieren_ab. */}
+      <Formular
+        aktion={einfrierenAktion}
+        knopf="Abrechnung einfrieren"
+        texte={EINGEFROREN}
+        ohneKnopf={!!a.abrechnung || new Date() < new Date(a.einfrieren_ab)}
+      >
         <input type="hidden" name={FELD.aktion} value={a.id} />
       </Formular>
       {a.abrechnung &&

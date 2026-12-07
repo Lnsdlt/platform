@@ -142,6 +142,7 @@ describe("Einfrieren", () => {
     const ohneZusage = await verein(aktion, false);
     const imEntwurf = await verein(aktion);
     const klein = await verein(aktion);
+    const leer = await verein(aktion); // mit Zusage, ohne Teilnahme
 
     const jetzt = Date.now();
     const zaehlendA = [
@@ -167,16 +168,17 @@ describe("Einfrieren", () => {
     await rueckzug(imEntwurf.av, false, b.id);
     await teilnahme(klein.av, klein.v);
 
-    expect(await abrechnungEinfrieren(b.d, { ...b.g, aktionId: aktion })).toEqual({ art: "erledigt", vereine: 3 });
+    expect(await abrechnungEinfrieren(b.d, { ...b.g, aktionId: aktion })).toEqual({ art: "erledigt", vereine: 4 });
 
     const z = new Map((await zeilen(aktion)).map((r) => [r.av, r]));
-    expect([...z.keys()].sort()).toEqual([a.av, zurueck.av, klein.av].sort());
+    expect([...z.keys()].sort()).toEqual([a.av, zurueck.av, klein.av, leer.av].sort());
     expect(z.has(ohneZusage.av)).toBe(false);
     expect(z.has(imEntwurf.av)).toBe(false);
     // A: 7 zählende, 2 gestrichen, 5 gezählt, 5 × 3 € = 15 €, Obergrenze 10 €.
     expect(z.get(a.av)).toMatchObject({ gezaehlt: 5, gestrichen: 2, cent: 1000 });
     expect(z.get(zurueck.av)).toMatchObject({ gezaehlt: 2, gestrichen: 0, cent: 600 });
     expect(z.get(klein.av)).toMatchObject({ gezaehlt: 1, gestrichen: 0, cent: 300 });
+    expect(z.get(leer.av)).toMatchObject({ gezaehlt: 0, gestrichen: 0, cent: 0 });
 
     // Summe gezählt + gestrichen = alle zählenden Teilnahmen der Aktion.
     const [{ alle }] = await db.sql`
