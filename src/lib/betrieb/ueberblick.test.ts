@@ -14,7 +14,7 @@ import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schluessel";
 import { aktionLesen, type AktionSeite } from "./aktionen";
-import { aktionUeberblick, sortierungLesen, vereinsZeilen, type StartAktion } from "./ueberblick";
+import { aktionUeberblick, pruefWarnung, sortierungLesen, vereinsZeilen, type StartAktion } from "./ueberblick";
 import { betreiberSitzungPruefwert, betriebsStartseite, type BetriebsAbhaengigkeiten } from "./zugang";
 
 // Überblick während der Laufzeit (Plan 4b, Abschnitt 3, Zeile A) gegen eine echte
@@ -184,6 +184,40 @@ describe("Startseite", () => {
         "pruef_frist_tage", "teilnahmen", "titel",
       ].sort(),
     );
+  });
+
+  it("zeigt Aktionen mit Abrechnung nicht mehr", async () => {
+    const b = await betreiber();
+    const sponsor = await legeSponsorAn(db.sql);
+    const aktion = await legeAktionAn(db.sql, {
+      sponsorId: sponsor, texte, beginn: new Date(Date.now() - 10 * TAG), ende: new Date(Date.now() - 3 * TAG), nachfristStunden: 24,
+    });
+    expect((await betriebsStartseite(b.d, b.token))!.aktionen.some((x) => x.id === aktion)).toBe(true);
+    await db.sql`select intern.abrechnung_einfrieren(${aktion}, 'automatisch', null)`;
+    expect((await betriebsStartseite(b.d, b.token))!.aktionen.some((x) => x.id === aktion)).toBe(false);
+  });
+});
+
+describe("Warnung zur Prüffrist", () => {
+  it("genau ab 7 Tagen vor dem Ende der Prüffrist, danach als gescheitert", () => {
+    const a = { ende: "2027-04-30T16:00:00Z", pruef_frist_tage: 14 };
+    const pruefEnde = Date.parse("2027-05-14T16:00:00Z");
+    expect(pruefWarnung(a, new Date(pruefEnde - 7 * TAG - 1))).toBeNull();
+    expect(pruefWarnung(a, new Date(pruefEnde - 7 * TAG))).toBe("bald");
+    expect(pruefWarnung(a, new Date(pruefEnde - 1))).toBe("bald");
+    expect(pruefWarnung(a, new Date(pruefEnde))).toBe("vorbei");
+  });
+
+  it("rechnet wie intern.pruef_ende in Tagen zu 24 Stunden, auch über die Zeitumstellung", async () => {
+    // Ende vor der Umstellung auf Winterzeit, Prüffrist darüber hinweg.
+    const sponsor = await legeSponsorAn(db.sql);
+    const ende = new Date("2027-10-20T16:00:00Z");
+    const aktion = await legeAktionAn(db.sql, {
+      sponsorId: sponsor, texte, beginn: new Date("2027-10-01T08:00:00Z"), ende, pruefFristTage: 14, freischalten: false,
+    });
+    const [{ pe }] = await db.sql`select intern.pruef_ende(${aktion}) as pe`;
+    expect(pruefWarnung({ ende: ende.toISOString(), pruef_frist_tage: 14 }, pe)).toBe("vorbei");
+    expect(pruefWarnung({ ende: ende.toISOString(), pruef_frist_tage: 14 }, new Date(pe.getTime() - 1))).toBe("bald");
   });
 });
 

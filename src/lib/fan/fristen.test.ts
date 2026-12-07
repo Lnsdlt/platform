@@ -277,6 +277,21 @@ describe("Prüffrist", () => {
   });
 });
 
+describe("Prüffrist ohne Abrechnung (Plan 4b, C1b)", () => {
+  it("löscht die Prüfmerkmale erst, wenn die Aktion eine Abrechnung hat", async () => {
+    const aktion = await aktionBeendetVor(15, { pruefFristTage: 14, loeschfristOhneWerbungTage: 30 });
+    const d = await fanMitTeilnahme(aktion, { werbung: "aktiv" });
+    const nurPruefung = () => imFristenzugang(db.appSql, (tx) => tx`select intern.fristen('pruefung')`);
+    await nurPruefung();
+    expect(await db.sql`select 1 from adress_pruefwert where teilnahme_id = ${d.teilnahme}`).toHaveLength(1);
+    expect((await teilnahme(d.teilnahme)).pruef_domain).toBe("beispiel.invalid");
+    await db.sql`select intern.abrechnung_einfrieren(${aktion}, 'automatisch', null)`;
+    await nurPruefung();
+    expect(await db.sql`select 1 from adress_pruefwert where teilnahme_id = ${d.teilnahme}`).toHaveLength(0);
+    expect((await teilnahme(d.teilnahme)).pruef_domain).toBeNull();
+  });
+});
+
 describe("Gleichzeitig mit Löschen", () => {
   it("verklemmt sich nicht mit einer Löschung über mehrere Vereine", async () => {
     // Zwei Fans derselben Adresse: einer fällig für die Löschfrist, einer mit abgelaufener

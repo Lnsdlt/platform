@@ -69,7 +69,7 @@ describe("Täglicher Lauf", () => {
     expect(r.abgleich).toBe(1);
     expect(Object.values(r).every((w) => typeof w === "number")).toBe(true);
     expect(Object.keys(r).sort()).toEqual(
-      ["abgleich", "betreiber", "fans", "pruefung", "sponsor", "unbestaetigteTeilnahmen", "verein", "zaehler"].sort(),
+      ["abgleich", "abrechnung", "betreiber", "fans", "pruefung", "sponsor", "unbestaetigteTeilnahmen", "verein", "zaehler"].sort(),
     );
     expect(await laeufe()).toBe(vorher + 1);
     const [l] = await db.sql`select bericht, abgleich from fristen_lauf order by zeitpunkt desc limit 1`;

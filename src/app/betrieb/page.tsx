@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { KnopfFormular } from "@/app/_teile/knopf-formular";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { benachrichtigungenLesen, type OffeneBenachrichtigung } from "@/lib/betrieb/benachrichtigungen";
-import { aktionUeberblick, type FristArt } from "@/lib/betrieb/ueberblick";
+import { aktionUeberblick, pruefEndeVon, pruefWarnung, type FristArt } from "@/lib/betrieb/ueberblick";
 import { betriebsCookie, betriebsStartseite, type BetriebsStartseite } from "@/lib/betrieb/zugang";
 import { fristenWarnung } from "@/lib/fristen/warnung";
 import { euro } from "@/lib/geld";
@@ -23,6 +23,29 @@ const FRIST_TEXT: Record<FristArt, string> = {
   nachfrist: "Ende der Nachfrist",
   pruefung: "Ende der Prüffrist",
 };
+
+/** Warnungen zur Prüffrist (Plan 4b, Abschnitt 1): 7 Tage vorher, und deutlich, wenn das Netz scheiterte. */
+function PruefWarnungen({ seite, jetzt }: { seite: BetriebsStartseite; jetzt: Date }) {
+  const liste = seite.aktionen.flatMap((a) => {
+    const w = pruefWarnung(a, jetzt);
+    return w ? [{ a, w }] : [];
+  });
+  if (liste.length === 0) return null;
+  return (
+    <ul role="alert">
+      {liste.map(({ a, w }) => (
+        <li key={a.id}>
+          <Link href={`/betrieb/aktionen/${a.id}`} prefetch={false}>
+            {a.titel}
+          </Link>
+          {w === "bald"
+            ? `: Die Prüffrist endet am ${zeitpunkt(pruefEndeVon(a))}. Danach friert der tägliche Lauf die Abrechnung ein.`
+            : ": Die Prüffrist ist vorbei, aber die Abrechnung ist nicht eingefroren; der tägliche Lauf ist damit gescheitert. Bitte die Ursache beheben und von Hand einfrieren. Bis dahin bleiben die Prüfmerkmale liegen."}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function LaufendeAktionen({ seite }: { seite: BetriebsStartseite }) {
   const jetzt = new Date();
@@ -103,7 +126,8 @@ async function Inhalt() {
       <p>
         <Link href="/betrieb/vereine">Vereine</Link>
       </p>
-      <h2>Freigeschaltete Aktionen</h2>
+      <h2>Freigeschaltete Aktionen ohne Abrechnung</h2>
+      <PruefWarnungen seite={seite} jetzt={new Date()} />
       <LaufendeAktionen seite={seite} />
       <h2>Fristen</h2>
       <p>

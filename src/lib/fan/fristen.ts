@@ -5,6 +5,11 @@ import { imFristenzugang } from "@/lib/db/vereinsvorgang";
 // heraus. Den Zeitplan, der sie regelmäßig aufruft, gibt es erst mit dem Hosting.
 
 export interface FristenBericht {
+  /**
+   * Eingefrorene Aktionen nach dem Ende der Prüffrist (Plan 4b, Abschnitt 1). Läuft als erster
+   * Teil, damit pruefung und fans nichts löschen, was die Abrechnung braucht.
+   */
+  abrechnung: number;
   /** Gelöschte unbestätigte Teilnahmen. */
   unbestaetigteTeilnahmen: number;
   /** Entfernte Fans ohne geltende Werbe-Einwilligung. */
@@ -31,6 +36,7 @@ export interface FristenBericht {
 }
 
 const TEILE = [
+  ["abrechnung", "abrechnung"],
   ["unbestaetigteTeilnahmen", "unbestaetigt"],
   ["fans", "fans"],
   ["pruefung", "pruefung"],
