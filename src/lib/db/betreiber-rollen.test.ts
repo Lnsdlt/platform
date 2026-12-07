@@ -78,7 +78,7 @@ const FUNKTIONEN: Record<string, string[]> = {
     "intern.betreiber_vorsitzung_schluessel",
   ],
   [SPONSORROLLE]: ["intern.sponsor_freigeben", "intern.sponsor_rate_zaehlen", "intern.sponsor_vorschau"],
-  [FRISTENROLLE]: ["intern.betreiber_abgleichen", "intern.fristen"],
+  [FRISTENROLLE]: ["intern.betreiber_abgleichen", "intern.fristen", "intern.fristen_lauf_eintragen"],
 };
 
 let db: Testdatenbank;

@@ -1,6 +1,8 @@
 // Texte und Feldnamen des Betreiberbereichs (Plan 4a, Abschnitt 10). Schlichtes HTML ohne eigene
 // Gestaltung. Fehlermeldungen nennen nie Personendaten.
 
+import { FRISTEN_WARNUNG_STUNDEN } from "@/lib/fristen/warnung";
+
 export type LoginAntwort =
   | { art: "angenommen" }
   | { art: "eingabe_fehler" }
@@ -93,4 +95,10 @@ export const HANDLUNG_TEXT: Record<string, string> = {
   freigabe_widerrufen: "Freigabe-Anfrage widerrufen",
   freigabe_name_entfernt: "Name in einer Freigabe entfernt",
   aktion_freigeschaltet: "Aktion freigeschaltet",
+};
+
+/** Startseite: letzter Lauf der Fristen (Plan 4a, Abschnitte 8 und 9). */
+export const FRISTEN_TEXT = {
+  keinLauf: "Es gab noch keinen Lauf der Fristen.",
+  warnung: `Der tägliche Lauf der Fristen fehlt seit mehr als ${FRISTEN_WARNUNG_STUNDEN} Stunden. Bitte die Zeitpläne in Vercel und die Logs von /api/fristen prüfen.`,
 };
