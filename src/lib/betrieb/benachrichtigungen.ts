@@ -1,7 +1,7 @@
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { imBetreiberzugang } from "@/lib/db/vereinsvorgang";
 import { benachrichtigungsMail, type Benachrichtigungsart, type ZuVersenden } from "@/lib/mail/benachrichtigungsmail";
-import type { Mail } from "@/lib/mail/versand";
+import { istStoerung, type Mail } from "@/lib/mail/versand";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { istTokenForm } from "@/lib/sicherheit/pruefwerte";
 import { huelle, vorpruefung, type Ergebnis, type Grundlage } from "./vereine";
@@ -66,6 +66,12 @@ export async function benachrichtigungenVersenden(
     } catch (fehler) {
       protokolliereFehler("betrieb_benachrichtigung_mail", fehler);
       gescheitert++;
+      // Bei einer Störung von Brevo nicht jede weitere Mail bis zum Zeitlimit versuchen: Die
+      // übrigen bleiben offen, der nächste Klick versucht sie erneut.
+      if (istStoerung(fehler)) {
+        gescheitert += offen.wert.length - versendet - gescheitert;
+        break;
+      }
       continue;
     }
     const r = await huelle(d, async (tx) => {

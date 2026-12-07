@@ -57,6 +57,11 @@ export class VersandFehler extends Error {
   }
 }
 
+/** Netzfehler, 429 oder 5xx nach allen Versuchen: Brevo ist gestört, weitere Mails jetzt zwecklos. */
+export function istStoerung(fehler: unknown): boolean {
+  return fehler instanceof VersandFehler && (fehler.status === "netz" || fehler.status === 429 || fehler.status >= 500);
+}
+
 export interface BrevoEinstellung {
   schluessel: string;
   absender: string;
@@ -117,28 +122,28 @@ export class BrevoVersand implements MailVersand {
       textContent: mail.text,
       ...(mail.antwortErwuenscht ? { replyTo: { email: this.e.antwortAn } } : {}),
     });
-    let letzter: VersandFehler = new VersandFehler("netz");
+    let letzter: VersandFehler | undefined;
     for (let versuch = 0; versuch < VERSUCHE; versuch++) {
       if (versuch > 0) await this.warten(PAUSE_MS[versuch - 1]);
       let status: number | "netz";
       try {
         const antwort = await this.abruf(BREVO_URL, {
           method: "POST",
-          headers: { "api-key": this.e.schluessel, "content-type": "application/json", accept: "application/json" },
+          headers: { "api-key": this.e.schluessel, "content-type": "application/json" },
           body: koerper,
           signal: AbortSignal.timeout(ZEITLIMIT_MS),
         });
-        // Den Körper nicht lesen: Er kann die Adresse enthalten und gehört nicht ins Protokoll.
-        await antwort.body?.cancel();
-        if (antwort.ok) return;
         status = antwort.status;
+        // Den Körper nicht lesen: Er kann die Adresse enthalten und gehört nicht ins Protokoll.
+        await antwort.body?.cancel().catch(() => {});
+        if (antwort.ok) return;
       } catch {
         status = "netz";
       }
       letzter = new VersandFehler(status);
-      if (status !== "netz" && status !== 429 && status < 500) break;
+      if (!istStoerung(letzter)) break;
     }
-    throw letzter;
+    throw letzter!;
   }
 }
 

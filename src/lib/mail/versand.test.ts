@@ -7,6 +7,7 @@ import { protokolliereFehler } from "@/lib/server/fehler";
 import {
   BrevoVersand,
   DateiVersand,
+  istStoerung,
   leseBrevoEinstellung,
   mailVersandFuer,
   SpeicherVersand,
@@ -186,6 +187,14 @@ describe("Versand über Brevo (Plan Bauschritt 5, 5-D)", () => {
     expect(c.aufrufe).toHaveLength(3);
   });
 
+  it("erkennt eine Störung nur an Netzfehler, 429 und 5xx", () => {
+    expect(istStoerung(new VersandFehler("netz"))).toBe(true);
+    expect(istStoerung(new VersandFehler(429))).toBe(true);
+    expect(istStoerung(new VersandFehler(503))).toBe(true);
+    expect(istStoerung(new VersandFehler(400))).toBe(false);
+    expect(istStoerung(new Error("anders"))).toBe(false);
+  });
+
   it("wiederholt bei anderen Fehlern nicht, denn die Mail würde nie angenommen", async () => {
     for (const status of [400, 401, 403]) {
       const b = brevo([status, 201]);
@@ -232,10 +241,8 @@ describe("Versand über Brevo (Plan Bauschritt 5, 5-D)", () => {
     expect(() => mailVersandFuer({ ...EINSTELLUNG, MAIL_ABSENDER: "keine adresse" }, "test")).toThrow("MAIL_ABSENDER");
     expect(() => mailVersandFuer({ ...EINSTELLUNG, BREVO_API_KEY: "kurz" }, "test")).toThrow("BREVO_API_KEY");
     // Die Meldung nennt nie den Wert.
-    try {
-      mailVersandFuer({ ...EINSTELLUNG, MAIL_ABSENDER: "geheim-falsch" }, "test");
-    } catch (f) {
-      expect(String(f)).not.toContain("geheim-falsch");
-    }
+    expect(() => mailVersandFuer({ ...EINSTELLUNG, MAIL_ABSENDER: "geheim-falsch" }, "test")).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining("geheim-falsch") }),
+    );
   });
 });
