@@ -15,6 +15,8 @@ import { ABMELDE_TEXT, AUS_TEXT, LOGIN_TEXT } from "./texte";
 // und wird bei jedem Aufruf neu erzeugt. Kein "use cache". Aktionen und Vereine folgen in 4a C1.
 
 async function Inhalt() {
+  // Zuerst auf die Anfrage warten, damit nichts davor schon beim Bauen feststeht.
+  const speicher = await cookies();
   if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
   let seite: BetriebsStartseite | null | "aus";
   try {
@@ -22,7 +24,7 @@ async function Inhalt() {
     if (!d) {
       seite = "aus";
     } else {
-      const token = (await cookies()).get(betriebsCookie(d.umgebung, "sitzung").name)?.value;
+      const token = speicher.get(betriebsCookie(d.umgebung, "sitzung").name)?.value;
       seite = await betriebsStartseite(d, token);
     }
   } catch (fehler) {

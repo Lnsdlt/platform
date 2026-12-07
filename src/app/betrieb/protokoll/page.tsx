@@ -12,6 +12,8 @@ import { AUS_TEXT, LOGIN_TEXT } from "../texte";
 // Betriebsprotokoll zum Lesen (Plan 4a, Abschnitt 1). Nur mit Sitzung, kein "use cache".
 
 async function Inhalt() {
+  // Zuerst auf die Anfrage warten, damit nichts davor schon beim Bauen feststeht.
+  const speicher = await cookies();
   if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
   let eintraege: ProtokollEintrag[] | null | "aus";
   try {
@@ -19,7 +21,7 @@ async function Inhalt() {
     if (!d) {
       eintraege = "aus";
     } else {
-      const token = (await cookies()).get(betriebsCookie(d.umgebung, "sitzung").name)?.value;
+      const token = speicher.get(betriebsCookie(d.umgebung, "sitzung").name)?.value;
       eintraege = await protokollLesen(d, token);
     }
   } catch (fehler) {

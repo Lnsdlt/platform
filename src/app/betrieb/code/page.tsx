@@ -20,6 +20,8 @@ import { Weiter } from "./weiter";
 const KONTO = "Betrieb";
 
 async function Inhalt() {
+  // Zuerst auf die Anfrage warten, damit nichts davor schon beim Bauen feststeht.
+  const speicher = await cookies();
   if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
   let seite: CodeSeite | null | "aus";
   let mitSitzung = false;
@@ -28,7 +30,6 @@ async function Inhalt() {
     if (!d) {
       seite = "aus";
     } else {
-      const speicher = await cookies();
       const token = speicher.get(betriebsCookie(d.umgebung, "vorsitzung").name)?.value;
       seite = await codeSeite(d, token, KONTO);
       mitSitzung = speicher.has(betriebsCookie(d.umgebung, "sitzung").name);
