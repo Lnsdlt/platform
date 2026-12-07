@@ -9,7 +9,8 @@ import { FELD } from "./texte";
 
 const FEHLER = "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.";
 
-export function AuskunftKnopf({ id }: { id: string }) {
+/** `feld` und `art` unterscheiden Ansprechperson und Freigabe-Anfrage (Abschnitte 3 und 5). */
+export function AuskunftKnopf({ id, feld = FELD.ansprechperson, art = "ansprechperson" }: { id: string; feld?: string; art?: string }) {
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
 
@@ -18,7 +19,7 @@ export function AuskunftKnopf({ id }: { id: string }) {
     setFehler(null);
     try {
       const body = new FormData();
-      body.set(FELD.ansprechperson, id);
+      body.set(feld, id);
       const antwort = await fetch("/betrieb/auskunft", { method: "POST", body, cache: "no-store" });
       if (!antwort.ok) {
         // Nur die eigenen Texte der Route zeigen, nie eine Fehlerseite als Text.
@@ -29,7 +30,7 @@ export function AuskunftKnopf({ id }: { id: string }) {
       const url = URL.createObjectURL(await antwort.blob());
       const a = document.createElement("a");
       a.href = url;
-      a.download = `auskunft-ansprechperson-${id}.json`;
+      a.download = `auskunft-${art}-${id}.json`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {

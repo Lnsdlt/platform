@@ -55,6 +55,11 @@ const FUNKTIONEN: Record<string, string[]> = {
     "intern.betreiber_einladen",
     "intern.betreiber_einrichten",
     "intern.betreiber_formular_zeiten",
+    "intern.betreiber_freigabe_anfragen",
+    "intern.betreiber_freigabe_auskunft",
+    "intern.betreiber_freigabe_name_entfernen",
+    "intern.betreiber_freigabe_widerrufen",
+    "intern.betreiber_freigaben",
     "intern.betreiber_kennung_aendern",
     "intern.betreiber_link_einloesen",
     "intern.betreiber_login_anfordern",
@@ -71,7 +76,7 @@ const FUNKTIONEN: Record<string, string[]> = {
     "intern.betreiber_vereine",
     "intern.betreiber_vorsitzung_schluessel",
   ],
-  [SPONSORROLLE]: ["intern.sponsor_rate_zaehlen"],
+  [SPONSORROLLE]: ["intern.sponsor_freigeben", "intern.sponsor_rate_zaehlen"],
   [FRISTENROLLE]: ["intern.betreiber_abgleichen", "intern.fristen"],
 };
 

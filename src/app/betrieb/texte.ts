@@ -89,4 +89,7 @@ export const HANDLUNG_TEXT: Record<string, string> = {
   verein_entfernt: "Verein aus der Aktion entfernt",
   kennung_geaendert: "Kennung geändert",
   benachrichtigt: "Benachrichtigung verschickt",
+  freigabe_angefragt: "Freigabe beim Sponsor angefragt",
+  freigabe_widerrufen: "Freigabe-Anfrage widerrufen",
+  freigabe_name_entfernt: "Name in einer Freigabe entfernt",
 };
