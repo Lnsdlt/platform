@@ -66,10 +66,15 @@ export const WARNUNG_TAGE = 7;
 
 export type PruefWarnung = "bald" | "faellig" | "vorbei";
 
+/** Abstand nach dem Ende der Prüffrist, ab dem ein Lauf sicher nach dem Ende begonnen hat. */
+const LAUF_ABSTAND = 60 * 60 * 1000;
+
 /**
  * Warnung zur Prüffrist einer Aktion ohne Abrechnung (die Startseite zeigt nur solche): "bald" ab
- * 7 Tagen vor dem Ende der Prüffrist; danach "faellig", bis ein Lauf der Fristen nach dem Ende der
- * Prüffrist lief, und erst dann "vorbei", weil das Einfrieren im Lauf gescheitert ist. Sonst null.
+ * 7 Tagen vor dem Ende der Prüffrist; danach "faellig", bis ein Lauf der Fristen mindestens eine
+ * Stunde nach dem Ende der Prüffrist eingetragen wurde, und erst dann "vorbei", weil das Einfrieren
+ * im Lauf gescheitert ist. Der Abstand deckt die Dauer des Laufs: Eingetragen wird er am Ende,
+ * eingefroren am Anfang. Sonst null.
  */
 export function pruefWarnung(
   a: Pick<StartAktion, "ende" | "pruef_frist_tage">,
@@ -78,7 +83,7 @@ export function pruefWarnung(
 ): PruefWarnung | null {
   const pruefEnde = pruefEndeVon(a).getTime();
   if (jetzt.getTime() >= pruefEnde) {
-    return letzterFristenlauf && letzterFristenlauf.getTime() >= pruefEnde ? "vorbei" : "faellig";
+    return letzterFristenlauf && letzterFristenlauf.getTime() >= pruefEnde + LAUF_ABSTAND ? "vorbei" : "faellig";
   }
   if (jetzt.getTime() >= pruefEnde - WARNUNG_TAGE * TAG) return "bald";
   return null;

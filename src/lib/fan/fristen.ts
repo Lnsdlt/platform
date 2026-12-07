@@ -7,7 +7,8 @@ import { imFristenzugang } from "@/lib/db/vereinsvorgang";
 export interface FristenBericht {
   /**
    * Eingefrorene Aktionen nach dem Ende der Prüffrist (Plan 4b, Abschnitt 1). Läuft als erster
-   * Teil, damit pruefung und fans nichts löschen, was die Abrechnung braucht.
+   * Teil, damit pruefung im selben Lauf die Merkmale der gerade eingefrorenen Aktionen löscht
+   * (pruefung trifft nur Aktionen mit Abrechnung).
    */
   abrechnung: number;
   /** Gelöschte unbestätigte Teilnahmen. */

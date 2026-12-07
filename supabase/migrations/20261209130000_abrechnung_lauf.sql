@@ -242,3 +242,14 @@ begin
   );
 end
 $$;
+
+-- Ende der Prüffrist in Tagen zu 24 Stunden, unabhängig von der Zeitzone der Sitzung: Ein
+-- make_interval(days => n) auf timestamptz hätte unter Europe/Berlin über die Zeitumstellung
+-- 23 oder 25 Stunden. So rechnen Warnung, Lauf und Startseite gleich. Rechte bleiben.
+create or replace function intern.pruef_ende(p_aktion uuid)
+returns timestamptz
+language sql stable
+set search_path = ''
+as $$
+  select a.ende + make_interval(hours => 24 * a.pruef_frist_tage) from public.aktion a where a.id = p_aktion
+$$;

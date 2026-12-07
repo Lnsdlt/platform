@@ -3,7 +3,6 @@
 
 import type { PruefWarnung } from "@/lib/betrieb/ueberblick";
 import { FRISTEN_WARNUNG_STUNDEN } from "@/lib/fristen/warnung";
-import { zeitpunkt } from "./protokoll-tabelle";
 
 export type LoginAntwort =
   | { art: "angenommen" }
@@ -108,6 +107,11 @@ export const FRISTEN_TEXT = {
   keinLauf: "Es gab noch keinen Lauf der Fristen.",
   warnung: `Der tägliche Lauf der Fristen fehlt seit mehr als ${FRISTEN_WARNUNG_STUNDEN} Stunden. Bitte die Zeitpläne in Vercel und die Logs von /api/fristen prüfen.`,
 };
+
+/** Zeitpunkt für Anzeigen im Betreiberbereich, immer nach Europe/Berlin. */
+export function zeitpunkt(datum: Date): string {
+  return datum.toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "medium" });
+}
 
 /** Text der Warnung zur Prüffrist auf der Startseite (Plan 4b, Abschnitt 1), Zeitpunkt nach Europe/Berlin. */
 export function pruefWarnungText(w: PruefWarnung, pruefEnde: Date): string {

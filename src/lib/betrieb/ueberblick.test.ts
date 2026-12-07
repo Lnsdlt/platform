@@ -27,6 +27,7 @@ const S: Schluessel = {
 };
 const BS = leseBetreiberSchluessel({ BETREIBER_SCHLUESSEL: "test-betreiber-schluessel-nur-fuer-tests-00005" }, "test", []);
 const TAG = 24 * 3600 * 1000;
+const STUNDE = 3600 * 1000;
 
 let db: Testdatenbank;
 let texte: Texte;
@@ -209,8 +210,10 @@ describe("Warnung zur Prüffrist", () => {
     // Nach dem Ende, aber noch kein Lauf danach: kein Fehler, nur fällig.
     expect(pruefWarnung(a, new Date(pruefEnde), laufVorher)).toBe("faellig");
     expect(pruefWarnung(a, new Date(pruefEnde + TAG), null)).toBe("faellig");
-    // Ein Lauf ab dem Ende der Prüffrist hätte einfrieren müssen.
-    expect(pruefWarnung(a, new Date(pruefEnde + TAG), new Date(pruefEnde))).toBe("vorbei");
+    // Ein Lauf, eingetragen kurz nach dem Ende, kann vor dem Ende begonnen haben: noch fällig.
+    expect(pruefWarnung(a, new Date(pruefEnde + TAG), new Date(pruefEnde + STUNDE - 1))).toBe("faellig");
+    // Ab einer Stunde danach hätte er einfrieren müssen.
+    expect(pruefWarnung(a, new Date(pruefEnde + TAG), new Date(pruefEnde + STUNDE))).toBe("vorbei");
   });
 
   it("rechnet wie intern.pruef_ende in Tagen zu 24 Stunden, auch über die Zeitumstellung", async () => {
@@ -221,7 +224,16 @@ describe("Warnung zur Prüffrist", () => {
       sponsorId: sponsor, texte, beginn: new Date("2027-10-01T08:00:00Z"), ende, pruefFristTage: 14, freischalten: false,
     });
     const [{ pe }] = await db.sql`select intern.pruef_ende(${aktion}) as pe`;
-    expect(pruefWarnung({ ende: ende.toISOString(), pruef_frist_tage: 14 }, pe, pe)).toBe("vorbei");
+    // Gleiches Ergebnis in jeder Zeitzone der Sitzung.
+    for (const zone of ["Europe/Berlin", "America/New_York"]) {
+      const [{ z }] = await db.sql.begin(async (tx) => {
+        await tx`select set_config('timezone', ${zone}, true)`;
+        return tx`select intern.pruef_ende(${aktion}) as z`;
+      });
+      expect(z.getTime()).toBe(pe.getTime());
+    }
+    expect(pe.getTime()).toBe(ende.getTime() + 14 * TAG);
+    expect(pruefWarnung({ ende: ende.toISOString(), pruef_frist_tage: 14 }, pe, null)).toBe("faellig");
     expect(pruefWarnung({ ende: ende.toISOString(), pruef_frist_tage: 14 }, new Date(pe.getTime() - 1), null)).toBe("bald");
   });
 });
