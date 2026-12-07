@@ -247,7 +247,7 @@ Bestehende Tests und Testhelfer ändern sich nur in diesen Fällen, und jeder Pu
 | B9 | Überblick | Zusätzliche Spalten je Verein, sortierbar, Startseite mit Summen und nächster Frist, keine Diagramme, keine Erinnerungsmails |
 | B10 | Mail an Vereine | Feste Mail am Stichtag über die Benachrichtigungen aus 4a, keine Mail bei Korrekturen |
 
-Zur Bestätigung durch den Inhaber:
+Vom Inhaber am 7. Dezember 2026 mit „Go“ bestätigt, so wie sie hier stehen (ohne die beiden angebotenen Vereinfachungen zu H2 und H9):
 
 | Nr. | Frage | Vorschlag |
 |---|---|---|
