@@ -7,6 +7,7 @@ import { benachrichtigungenLesen, type OffeneBenachrichtigung } from "@/lib/betr
 import { aktionUeberblick, pruefEndeVon, pruefWarnung, type FristArt } from "@/lib/betrieb/ueberblick";
 import { betriebsCookie, betriebsStartseite, type BetriebsStartseite } from "@/lib/betrieb/zugang";
 import { fristenWarnung } from "@/lib/fristen/warnung";
+import { auslosenWarnung } from "@/lib/betrieb/verlosung";
 import { euro } from "@/lib/geld";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
@@ -16,7 +17,7 @@ import { benachrichtigungenVersendenAktion } from "./benachrichtigungen/handlung
 import { ART_TEXT, VERSAND_TEXT } from "./benachrichtigungen/texte";
 import { ProtokollTabelle } from "./protokoll-tabelle";
 import { Formular } from "./vereine/formular";
-import { ABMELDE_TEXT, AUS_TEXT, FRISTEN_TEXT, LOGIN_TEXT, pruefWarnungText, zeitpunkt } from "./texte";
+import { ABMELDE_TEXT, AUS_TEXT, FRISTEN_TEXT, LOGIN_TEXT, VERLOSUNG_WARNUNG, pruefWarnungText, zeitpunkt } from "./texte";
 
 const FRIST_TEXT: Record<FristArt, string> = {
   ende: "Ende",
@@ -140,6 +141,27 @@ async function Inhalt() {
               : {a.vereine === 1 ? "1 Verein" : `${a.vereine} Vereine`} mit offenem Betrag
             </li>
           ))}
+        </ul>
+      )}
+      <h2>Offene Verlosungen</h2>
+      {seite.verlosungen.length === 0 ? (
+        <p>Keine.</p>
+      ) : (
+        <ul>
+          {seite.verlosungen.map((v) => {
+            const warnung = auslosenWarnung(v, new Date());
+            return (
+              <li key={v.id}>
+                <Link href={`/betrieb/aktionen/${v.id}/verlosung`} prefetch={false}>
+                  {v.titel}
+                </Link>
+                {v.ausgelost
+                  ? `: ${v.offene_plaetze === 1 ? "1 Gewinner" : `${v.offene_plaetze} Gewinner`} ohne Übergabe, Frist für Gewinner bis ${zeitpunkt(new Date(v.frist_bis!))}`
+                  : `: noch nicht ausgelost, Auslosen bis ${zeitpunkt(new Date(v.auslosen_bis))}`}
+                {warnung && <span role="alert">{` ${VERLOSUNG_WARNUNG[warnung]}`}</span>}
+              </li>
+            );
+          })}
         </ul>
       )}
       <h2>Fristen</h2>

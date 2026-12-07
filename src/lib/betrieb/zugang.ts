@@ -298,6 +298,18 @@ export interface BetriebsStartseite {
   aktionen: StartAktion[];
   /** Abgerechnete Aktionen mit der Zahl der Vereine, deren offener Betrag nicht 0 ist (Abschnitt 8). */
   offeneAuszahlungen: { id: string; titel: string; vereine: number }[];
+  /** Abgerechnete Aktionen mit Verlosung, nicht ausgelost oder mit aktivem Los (Abschnitt 9). */
+  verlosungen: OffeneVerlosung[];
+}
+
+export interface OffeneVerlosung {
+  id: string;
+  titel: string;
+  ausgelost: boolean;
+  auslosen_bis: string;
+  frist_bis: string | null;
+  /** Zahl der aktiven Lose: Gewinner, deren Preis noch nicht übergeben ist. */
+  offene_plaetze: number;
 }
 
 type ProtokollZeile = { zeitpunkt: string; handlung: string; betreiber_id: string | null; objekte: string[] };
@@ -324,6 +336,7 @@ export async function betriebsStartseite(
       letzter_fristenlauf: string | null;
       aktionen: StartAktion[];
       offene_auszahlungen: { id: string; titel: string; vereine: number }[];
+      verlosungen: OffeneVerlosung[];
     } | null;
   });
   if (!daten) return null;
@@ -335,6 +348,7 @@ export async function betriebsStartseite(
     letzterFristenlauf: daten.letzter_fristenlauf ? new Date(daten.letzter_fristenlauf) : null,
     aktionen: daten.aktionen,
     offeneAuszahlungen: daten.offene_auszahlungen,
+    verlosungen: daten.verlosungen,
   };
 }
 

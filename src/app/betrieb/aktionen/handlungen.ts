@@ -15,6 +15,7 @@ import { abrechnungEinfrieren } from "@/lib/betrieb/abrechnung";
 import { auszahlungVermerken, korrekturEintragen } from "@/lib/betrieb/auszahlung";
 import { aktionFreischalten } from "@/lib/betrieb/freischalten";
 import { streichen, streichungAufheben } from "@/lib/betrieb/streichen";
+import { auslosen, gewinnerBenachrichtigen, losVerfallen, preisUebergeben } from "@/lib/betrieb/verlosung";
 import { einladen, vorpruefung } from "@/lib/betrieb/vereine";
 import { handlung } from "../handlung";
 import { AKTIONSFELDER, FELD, type AktionsAntwort } from "./texte";
@@ -159,4 +160,25 @@ export async function vermerkAktion(_v: AktionsAntwort | null, f: FormData): Ant
       datum: f.get(FELD.datum),
     }),
   );
+}
+
+// ---- Verlosung (Plan 4b, Abschnitt 9) ----
+
+export async function auslosenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_auslosen", (d, g) => auslosen(d, { ...g, aktionId: f.get(FELD.aktion) }));
+}
+
+/** Die Mail geht in der Bibliothek hinaus: Der Eintrag "benachrichtigt" entsteht erst danach. */
+export async function gewinnerBenachrichtigenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_gewinner", (d, g) =>
+    gewinnerBenachrichtigen(d, { ...g, losId: f.get(FELD.los) }, (m) => d.versand.senden(m)),
+  );
+}
+
+export async function losVerfallenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_los_verfallen", (d, g) => losVerfallen(d, { ...g, losId: f.get(FELD.los) }));
+}
+
+export async function preisUebergebenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_preis_uebergeben", (d, g) => preisUebergeben(d, { ...g, losId: f.get(FELD.los) }));
 }

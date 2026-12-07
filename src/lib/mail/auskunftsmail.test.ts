@@ -25,6 +25,7 @@ describe("Auskunftsmail mit Streichungen", () => {
               { art: "gestrichen", grund: "wegwerf", zeitpunkt: "2027-04-02T08:00:00Z" },
               { art: "aufgehoben", grund: null, zeitpunkt: "2027-04-03T08:00:00Z" },
             ],
+            los: { rang: 4, zustand: "wartend" },
           },
         ],
         einwilligungen: [],
@@ -38,5 +39,10 @@ describe("Auskunftsmail mit Streichungen", () => {
     const m = baueAuskunftsmail("erika@beispiel.invalid", daten, "http://localhost:3000", { abmelden: [], loeschen: "x" });
     expect(m.text).toContain("Gestrichen am 02.04.2027, 10:00 Uhr, Grund: Wegwerf-Adresse");
     expect(m.text).toContain("Streichung aufgehoben am 03.04.2027, 10:00 Uhr");
+  });
+
+  it("nennt das gezogene Los mit Rang und Stand (Plan 4b, Abschnitt 9)", () => {
+    const m = baueAuskunftsmail("erika@beispiel.invalid", daten, "http://localhost:3000", { abmelden: [], loeschen: "x" });
+    expect(m.text).toContain("Bei der Verlosung gezogen, Rang 4: Ersatzgewinner");
   });
 });

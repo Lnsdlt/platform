@@ -271,6 +271,13 @@ function Abrechnung({ a }: { a: AktionSeite }) {
           {zeitpunkt(new Date(a.pruef_ende))}.
         </p>
       )}
+      {a.verlosung && (
+        <p>
+          <Link href={`/betrieb/aktionen/${a.id}/verlosung`} prefetch={false}>
+            Verlosung
+          </Link>
+        </p>
+      )}
       {/* Bleibt nach dem Einfrieren stehen, damit die Meldung sichtbar bleibt. Der Knopf erst ab einfrieren_ab. */}
       <Formular
         aktion={einfrierenAktion}

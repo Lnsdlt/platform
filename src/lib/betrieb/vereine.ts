@@ -83,7 +83,17 @@ export type Ablehnung =
   | "schon_eingefroren"
   | "einfrieren_zu_frueh"
   | "summe_negativ"
-  | "datum_fehler";
+  | "datum_fehler"
+  | "keine_verlosung"
+  | "nicht_eingefroren"
+  | "schon_ausgelost"
+  | "auslosen_vorbei"
+  | "los_nicht_aktiv"
+  | "frist_gewinner_vorbei"
+  | "daten_geloescht"
+  | "antwortfrist_laeuft"
+  | "mail_fehler"
+  | "schon_benachrichtigt";
 
 export type Ergebnis<T = unknown> = ({ art: "erledigt" } & T) | { art: Ablehnung };
 
