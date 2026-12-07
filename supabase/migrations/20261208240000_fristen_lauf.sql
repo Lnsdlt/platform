@@ -21,6 +21,7 @@ begin
   raise exception 'Die Läufe der Fristen werden nur angefügt.' using errcode = 'restrict_violation';
 end
 $$;
+revoke all on function intern.sperre_fristen_lauf() from public, anon, authenticated, service_role;
 
 create trigger fristen_lauf_nur_anfuegen
   before update or delete on public.fristen_lauf

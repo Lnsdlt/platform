@@ -8,8 +8,6 @@ import { protokolliereFehler } from "@/lib/server/fehler";
 import { leseCronSecret } from "@/lib/sicherheit/schluessel";
 import { wirksameUmgebung } from "@/lib/umgebung";
 
-export { FRISTEN_WARNUNG_STUNDEN, fristenWarnung } from "./warnung";
-
 // Täglicher Lauf der Fristen (Plan 4a, Abschnitt 9). Vercel ruft /api/fristen nach dem
 // Zeitplan in vercel.json auf und schickt dabei CRON_SECRET im Kopf. Der Lauf nutzt nur die
 // Rolle fristen_zugang und hängt weder von MAIL_VERSAND noch von einem Schlüssel ab. Er läuft

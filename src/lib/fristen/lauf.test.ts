@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { legeBetriebseinstellungAn } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
-import { FRISTEN_WARNUNG_STUNDEN, fristenAnfrage, fristenWarnung, taeglicherLauf } from "./lauf";
+import { fristenAnfrage, taeglicherLauf } from "./lauf";
+import { FRISTEN_WARNUNG_STUNDEN, fristenWarnung } from "./warnung";
 
 // Täglicher Lauf der Fristen (Plan 4a, Abschnitt 9, Zeile F) gegen eine echte Testdatenbank:
 // Kopf mit CRON_SECRET, Eintrag in fristen_lauf, nur Zahlen, Abgleich nur mit gültiger Liste,
