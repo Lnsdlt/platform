@@ -202,6 +202,9 @@ describe("mailsNachholen", () => {
     const r = await mailsNachholen(b.d, b.g, senden);
     expect(senden).toHaveBeenCalledTimes(1);
     expect(r).toEqual({ art: "erledigt", nachgeholt: 0, entfallen: 0, gescheitert: 3 });
+    // Der versuchte Eintrag wartet wieder 10 Minuten, die übrigen zwei bleiben sichtbar.
+    expect(await mailsOffenLesen(b.d, b.token)).toBe(2);
+    await altern();
     expect(await mailsOffenLesen(b.d, b.token)).toBe(3);
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/@beispiel\.invalid/);
     log.mockRestore();
@@ -220,5 +223,33 @@ describe("mailsNachholen", () => {
     expect((await mailsNachholen(babh(b.d.adressen, "produktion"), b.g, s.senden)).art).not.toBe("erledigt");
     expect(s.mails).toHaveLength(0);
     expect(await mailsOffenLesen(b.d, b.token)).toBe(1);
+  });
+});
+
+describe("mailsNachholen bei Doppelklick und vielen Einträgen", () => {
+  it("schickt bei einem zweiten Klick direkt danach keine weitere Mail, auch wenn das Erledigen fehlte", async () => {
+    await aufraeumen();
+    const b = await betreiber();
+    const a = await angemeldet();
+    await altern();
+    const s = sammler();
+    await mailsNachholen(b.d, b.g, s.senden);
+    // Erledigen nachträglich rückgängig machen, als wäre es gescheitert.
+    await db.sql`update mail_offen set erledigt_am = null, erledigt = null where erledigt = 'nachgeholt'`;
+    await mailsNachholen(b.d, b.g, s.senden);
+    expect(s.mails).toHaveLength(1);
+    expect((await bestaetige(fanAbh(db), tokenAus(s.mails[0].text, "bestaetigen"))).ergebnis).toBe("bestaetigt");
+    expect((await eintraege(a.ort.av)).map((z) => z.erledigt)).toEqual([null]);
+  });
+
+  it("holt höchstens 50 je Klick nach, der Rest bleibt offen", async () => {
+    await aufraeumen();
+    const b = await betreiber();
+    const ort = await seite(db, basis);
+    for (let i = 0; i < 52; i++) await angemeldet({}, ort);
+    await altern();
+    const s = sammler();
+    expect(await mailsNachholen(b.d, b.g, s.senden)).toEqual(expect.objectContaining({ nachgeholt: 50 }));
+    expect(await mailsOffenLesen(b.d, b.token)).toBe(2);
   });
 });

@@ -143,6 +143,11 @@ begin
   if not found then
     return jsonb_build_object('art', 'erledigt');
   end if;
+  -- Gerade erst erneuert (zweiter Klick, oder Versand klappte und das Erledigen scheiterte):
+  -- überspringen, damit die eben verschickten Links nicht gleich wieder verfallen.
+  if v_m.erstellt_am > now() - interval '10 minutes' then
+    return jsonb_build_object('art', 'spaeter');
+  end if;
   select l.* into v_l from public.link_token l where l.id = v_m.link_bestaetigen_id for update;
   if v_l.verbraucht_am is not null or v_l.ablauf <= now() or exists (
     select 1 from public.teilnahme t where t.id = v_l.teilnahme_id and t.bestaetigt_am is not null
@@ -150,6 +155,8 @@ begin
     update public.mail_offen m set erledigt_am = now(), erledigt = 'ueberholt' where m.id = p_id;
     return jsonb_build_object('art', 'erledigt');
   end if;
+  -- Neue Wartezeit von 10 Minuten ab jetzt (siehe oben).
+  update public.mail_offen m set erstellt_am = now() where m.id = p_id;
   update public.link_token l set pruefwert = p_bestaetigen where l.id = v_m.link_bestaetigen_id;
   update public.link_token l set pruefwert = p_abmelden where l.id = v_m.link_abmelden_id;
   update public.link_token l set pruefwert = p_loeschen where l.id = v_m.link_loeschen_id;

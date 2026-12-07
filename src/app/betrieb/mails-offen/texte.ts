@@ -8,7 +8,7 @@ export type NachholAntwort = HandlungsAntwort | "teilweise";
 
 export const NACHHOL_TEXT: Record<NachholAntwort, string> = {
   ...ABLEHNUNG_TEXT,
-  erledigt: "Nachgeholt. Die Anzahl zeigt, was noch offen ist.",
+  erledigt: "Nachgeholt, höchstens 50 je Klick. Die Anzahl zeigt, was noch offen ist.",
   teilweise: "Nicht alle Mails gingen hinaus. Sie bleiben offen. Bitte versuch es später noch einmal.",
 };
 

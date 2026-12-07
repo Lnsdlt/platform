@@ -13,6 +13,9 @@ import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugan
 // hinaus, danach ist der Eintrag erledigt. Ist die Teilnahme inzwischen bestätigt oder der Link
 // abgelaufen, entfällt der Eintrag ohne Mail. Adressen stehen nie im Log (Regel 2).
 
+/** Höchstens so viele Mails je Klick, damit der Klick unter der Höchstdauer einer Funktion bleibt. */
+export const NACHHOLEN_JE_KLICK = 50;
+
 type Daten = {
   art: "mail";
   an: string;
@@ -51,7 +54,8 @@ export async function mailsNachholen(
   let nachgeholt = 0;
   let entfallen = 0;
   let gescheitert = 0;
-  for (const [i, id] of offen.wert.entries()) {
+  const stapel = offen.wert.slice(0, NACHHOLEN_JE_KLICK);
+  for (const [i, id] of stapel.entries()) {
     const links = { bestaetigen: neuesToken(), abmelden: neuesToken(), loeschen: neuesToken() };
     const r = await huelle(d, async (tx) => {
       const [{ x }] = await tx`
@@ -59,10 +63,11 @@ export async function mailsNachholen(
           ${tokenPruefwert(d.schluessel, links.bestaetigen)},
           ${tokenPruefwert(d.schluessel, links.abmelden)},
           ${tokenPruefwert(d.schluessel, links.loeschen)}) as x`;
-      return x as Daten | { art: "erledigt" } | null;
+      return x as Daten | { art: "erledigt" | "spaeter" } | null;
     });
     if ("ablehnung" in r) return { art: r.ablehnung! };
     if (!r.wert) return { art: "ungueltig" };
+    if (r.wert.art === "spaeter") continue;
     if (r.wert.art !== "mail") {
       entfallen++;
       continue;
@@ -86,7 +91,7 @@ export async function mailsNachholen(
       gescheitert++;
       // Bei einer Störung von Brevo die übrigen nicht bis zum Zeitlimit versuchen (wie 5-D1).
       if (istStoerung(fehler)) {
-        gescheitert += offen.wert.length - i - 1;
+        gescheitert += stapel.length - i - 1;
         break;
       }
       continue;
