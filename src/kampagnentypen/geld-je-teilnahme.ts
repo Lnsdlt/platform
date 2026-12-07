@@ -67,4 +67,17 @@ export const geldJeTeilnahme: Kampagnentyp<GeldJeTeilnahmeEinstellungen, GeldJeT
   platzhalter({ betragCent, obergrenzeCent }) {
     return { betrag: euro(betragCent), obergrenze: euro(obergrenzeCent) };
   },
+
+  eckdaten({ betragCent, obergrenzeCent }, hoechstzahlVereine) {
+    if (!Number.isSafeInteger(hoechstzahlVereine) || hoechstzahlVereine < 1) {
+      throw new RangeError("Die Höchstzahl der Vereine muss eine positive ganze Zahl sein.");
+    }
+    return [
+      { name: "Betrag je bestätigter Teilnahme", wert: euro(betragCent) },
+      { name: "Obergrenze je Verein", wert: euro(obergrenzeCent) },
+      { name: "Höchstzahl der Vereine", wert: String(hoechstzahlVereine) },
+      // Ganze Cent: höchstens 2^31 · 1000, also sicher unter 2^53 (Regel 14).
+      { name: "Höchstsumme über alle Vereine", wert: euro(obergrenzeCent * hoechstzahlVereine) },
+    ];
+  },
 };

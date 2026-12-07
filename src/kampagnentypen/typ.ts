@@ -15,4 +15,10 @@ export interface Kampagnentyp<Einstellungen, Stand> {
   readonly platzhalterNamen: readonly string[];
   /** Werte dieser Platzhalter, fertig für die Anzeige. Beträge erst hier von Cent in Euro (Regel 14). */
   platzhalter(einstellungen: Einstellungen): Record<string, string>;
+  /**
+   * Eckdaten für die Freigabe durch den Sponsor (Plan 4a, Abschnitt 5): die Werte des Typs, die
+   * zum Stand gehören, und die Höchstsumme über alle Vereine, fertig für die Anzeige. Die
+   * Datenbank berechnet dieselben Werte für den Prüfwert in intern.stand_<typ>.
+   */
+  eckdaten(einstellungen: Einstellungen, hoechstzahlVereine: number): { name: string; wert: string }[];
 }
