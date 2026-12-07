@@ -15,13 +15,13 @@ export type AktionsAntwort =
 const ABLEHNUNG: Record<Exclude<AktionsAntwort, "erledigt">, string> = {
   ...ABLEHNUNG_TEXT,
   eingabe_fehler:
-    "Bitte prüfe die Eingaben: alle Pflichtfelder ausfüllen, Beträge mit höchstens zwei Nachkommastellen, Ende nach dem Beginn, Mindestalter nur mit Altersabfrage, Verlosungstext und Kopplung nur mit Verlosung.",
+    "Bitte prüfe die Eingaben: alle Pflichtfelder ausfüllen, Beträge mit höchstens zwei Nachkommastellen, Ende nach dem Beginn, Mindestalter nur mit Altersabfrage, Verlosungstext, Kopplung, Preis, Gewinnerzahl (1 bis 10) und Fristen der Verlosung genau mit Verlosung.",
   schriftzeichen: "Der Name enthält Zeichen, die im Material nicht darstellbar sind.",
   zeit_gibt_es_nicht: "Diese Uhrzeit gibt es wegen der Umstellung auf Sommerzeit nicht. Bitte wähle eine andere.",
   zeit_doppelt: "Diese Uhrzeit gibt es wegen der Umstellung auf Winterzeit zweimal. Bitte wähle eine andere.",
   betrag_fehler: "Die Obergrenze darf nicht unter dem Betrag je Teilnahme liegen.",
   fristen_fehler:
-    "Die Prüffrist muss länger sein als Nachfrist plus eine Stunde, und die Löschfrist ohne Werbe-Einwilligung mindestens so lang wie die Prüffrist.",
+    "Die Prüffrist muss länger sein als Nachfrist plus eine Stunde, und die Löschfrist ohne Werbe-Einwilligung mindestens so lang wie die Prüffrist, mit Verlosung mindestens Prüffrist plus 14 Tage.",
   unvollstaendig:
     "Nur ein Teil ist eingeladen, dann brach es ab. Die Mails der Eingeladenen sind verschickt. Bitte lade die Seite neu und versuch es noch einmal.",
   nicht_versandt:
@@ -88,6 +88,10 @@ export const AKTIONSFELDER = [
   "textDatenschutz",
   "textWerbung",
   "textVerlosung",
+  "verlosungPreis",
+  "verlosungGewinner",
+  "verlosungAntwortTage",
+  "fristGewinnerTage",
   "betrag",
   "obergrenze",
 ] as const satisfies readonly (keyof AktionsFelder)[];

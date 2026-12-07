@@ -54,6 +54,8 @@ export interface AktionsEinstellungen {
   ende?: Date;
   verlosung?: boolean;
   verlosungGekoppelt?: boolean;
+  /** Nur mit Verlosung; Testwert 1 (Plan 4b, Abschnitt 2). */
+  verlosungGewinner?: number;
   werbeEinwilligung?: "pflicht" | "kuer";
   mindestalter?: number | null;
   betragCent?: number;
@@ -78,7 +80,8 @@ export async function legeAktionAn(sql: Sql, e: AktionsEinstellungen): Promise<s
       sponsor_id, titel, region, hoechstzahl_vereine, frist_freigabe_name_tage, kampagnentyp, beginn, ende, nachfrist_stunden,
       frist_unbestaetigt_tage, pruef_frist_tage, loeschfrist_ohne_werbung_tage,
       werbe_einwilligung, altersabfrage, mindestalter, verlosung, verlosung_an_werbung_gekoppelt,
-      text_datenschutz_id, text_werbung_id, text_verlosung_id
+      text_datenschutz_id, text_werbung_id, text_verlosung_id,
+      verlosung_preis, verlosung_gewinner, verlosung_antwort_tage, frist_gewinner_tage
     ) values (
       ${e.sponsorId}, ${"Beispielaktion " + zufall()}, 'Beispielregion', ${e.hoechstzahlVereine ?? 30}, 1095, 'geld_je_teilnahme',
       ${e.beginn ?? new Date(jetzt - 24 * 3600 * 1000)},
@@ -86,7 +89,9 @@ export async function legeAktionAn(sql: Sql, e: AktionsEinstellungen): Promise<s
       ${e.nachfristStunden ?? 48}, ${e.fristUnbestaetigtTage ?? 7}, ${e.pruefFristTage ?? 14},
       ${e.loeschfristOhneWerbungTage ?? 30},
       ${e.werbeEinwilligung ?? "kuer"}, ${e.mindestalter != null}, ${e.mindestalter ?? null}, ${verlosung}, ${e.verlosungGekoppelt ?? false},
-      ${e.texte.datenschutz}, ${e.texte.werbung}, ${verlosung ? e.texte.verlosung : null}
+      ${e.texte.datenschutz}, ${e.texte.werbung}, ${verlosung ? e.texte.verlosung : null},
+      ${verlosung ? "Zwei Karten für ein Heimspiel" : null}, ${verlosung ? (e.verlosungGewinner ?? 1) : null},
+      ${verlosung ? 14 : null}, ${verlosung ? 90 : null}
     )
     returning id`;
   await sql`

@@ -82,10 +82,11 @@ async function huelleAls(b: Betreiber, name: string, ...rest: unknown[]) {
   });
 }
 
-async function entwurf(e: { ende?: Date } = {}): Promise<string> {
+async function entwurf(e: { ende?: Date; verlosung?: boolean } = {}): Promise<string> {
   return legeAktionAn(db.sql, {
     sponsorId: await legeSponsorAn(db.sql, `Beispiel Sponsor ${++nummer}`),
     texte,
+    verlosung: e.verlosung,
     beginn: new Date(Date.now() + 7 * TAG),
     ende: e.ende ?? new Date(Date.now() + 35 * TAG),
     freischalten: false,
@@ -572,10 +573,14 @@ describe("Prüfwert des Stands", () => {
     "werbe_einwilligung", "altersabfrage", "mindestalter", "verlosung", "verlosung_an_werbung_gekoppelt",
     "text_datenschutz_id", "text_datenschutz_art", "text_werbung_id", "text_werbung_art", "text_verlosung_id",
     "text_verlosung_art", "hoechstzahl_vereine",
+    // Plan 4b, H2: stehen in den Teilnahmebedingungen.
+    "verlosung_preis", "verlosung_gewinner", "verlosung_antwort_tage",
   ];
   const AUSNAHMEN = [
     "id", "erstellt_am", "status", "region", "sponsor_freigabe_id",
     "pruef_frist_tage", "loeschfrist_ohne_werbung_tage", "frist_freigabe_name_tage",
+    // Plan 4b, H2: Löschfrist für gezogene Lose, außerhalb des Stands.
+    "frist_gewinner_tage",
   ];
   const GELD_BESTANDTEILE = ["betrag_cent", "obergrenze_cent"];
   const GELD_AUSNAHMEN = ["aktion_id"];
@@ -615,6 +620,19 @@ describe("Prüfwert des Stands", () => {
     expect(await aendern(() => db.sql`
       insert into werbekennzeichnung (kanal, version, text)
       select kanal, version + 1, text || ' neu' from werbekennzeichnung where kanal = 'aushang' order by version desc limit 1`)).toBe(false);
+  });
+
+  it("ändert sich mit Preis, Gewinnerzahl und Antwortfrist der Verlosung, nicht mit der Frist für Gewinner", async () => {
+    const aktion = await entwurf({ verlosung: true });
+    const aendern = async (satz: () => Promise<unknown>) => {
+      const vorher = await stand(aktion);
+      await satz();
+      return (await stand(aktion)) !== vorher;
+    };
+    expect(await aendern(() => db.sql`update aktion set verlosung_preis = verlosung_preis || 'x' where id = ${aktion}`)).toBe(true);
+    expect(await aendern(() => db.sql`update aktion set verlosung_gewinner = 2 where id = ${aktion}`)).toBe(true);
+    expect(await aendern(() => db.sql`update aktion set verlosung_antwort_tage = 21 where id = ${aktion}`)).toBe(true);
+    expect(await aendern(() => db.sql`update aktion set frist_gewinner_tage = 120 where id = ${aktion}`)).toBe(false);
   });
 
   it("hängt von beiden Fassungen ab, nicht aber von der Zeitzone der Sitzung", async () => {

@@ -1,4 +1,5 @@
 import type { Sql } from "postgres";
+import { verlosungstextFuellen } from "./verlosungstext";
 import { geldJeTeilnahme, type GeldJeTeilnahmeStand } from "@/kampagnentypen/geld-je-teilnahme";
 import { kampagnentyp } from "@/kampagnentypen";
 import { istKennung } from "@/lib/anmeldung/kennung";
@@ -27,7 +28,10 @@ export interface Formular {
   mindestalter: number | null;
   /** Nur bei einer Aktion mit Verlosung. */
   verlosung: { anWerbungGekoppelt: boolean } | null;
-  /** Geltende Fassungen der Einwilligungstexte, unverändert aus der Datenbank (Regel 6). */
+  /**
+   * Geltende Fassungen der Einwilligungstexte aus der Datenbank (Regel 6). In den Bedingungen der
+   * Verlosung sind die Platzhalter mit den gesperrten Werten der Aktion gefüllt (Plan 4b, Abschnitt 12).
+   */
   texte: { datenschutz: string; werbung: string; verlosung: string | null };
   /** An die Kennung gebundene Formularmarke [P3]. */
   marke: string;
@@ -65,6 +69,9 @@ interface Zeile {
   mindestalter: number | null;
   verlosung: boolean;
   verlosung_an_werbung_gekoppelt: boolean;
+  verlosung_preis: string | null;
+  verlosung_gewinner: number | null;
+  verlosung_antwort_tage: number | null;
   sponsor: string;
   verein: string;
   betrag_cent: number | null;
@@ -102,6 +109,7 @@ export async function ladeAktionsseite(d: AktionsseitenAbhaengigkeiten, kennung:
         a.ende + make_interval(hours => a.nachfrist_stunden) as zaehlt_bis,
         now() as jetzt, av.zugesagt_am,
         a.werbe_einwilligung, a.mindestalter, a.verlosung, a.verlosung_an_werbung_gekoppelt,
+        a.verlosung_preis, a.verlosung_gewinner, a.verlosung_antwort_tage,
         s.name as sponsor, v.name as verein,
         g.betrag_cent, g.obergrenze_cent,
         td.text as text_datenschutz, tw.text as text_werbung, tv.text as text_verlosung,
@@ -155,7 +163,22 @@ export async function ladeAktionsseite(d: AktionsseitenAbhaengigkeiten, kennung:
       werbungPflicht: z.werbe_einwilligung === "pflicht",
       mindestalter: z.mindestalter,
       verlosung: z.verlosung ? { anWerbungGekoppelt: z.verlosung_an_werbung_gekoppelt } : null,
-      texte: { datenschutz: z.text_datenschutz, werbung: z.text_werbung, verlosung: z.text_verlosung },
+      texte: {
+        datenschutz: z.text_datenschutz,
+        werbung: z.text_werbung,
+        verlosung:
+          z.verlosung && z.text_verlosung !== null
+            ? verlosungstextFuellen(z.text_verlosung, {
+                sponsor: z.sponsor,
+                preis: z.verlosung_preis!,
+                gewinner: z.verlosung_gewinner!,
+                antwortTage: z.verlosung_antwort_tage!,
+                beginn: z.beginn,
+                ende: z.ende,
+                bestaetigtBis: z.zaehlt_bis,
+              })
+            : null,
+      },
       marke: formularMarke(d.schluessel, kennung, new Date()),
     },
   };

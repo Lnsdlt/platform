@@ -94,6 +94,15 @@ async function eintraege(betreiberId: string, handlung: string) {
   ).map((z) => z.objekte as string[]);
 }
 
+/** Werte der Verlosung mit den Testwerten aus Plan 4b, Abschnitt 2. */
+const MIT_VERLOSUNG = {
+  verlosung: "ja",
+  verlosungPreis: "Zwei Karten für ein Heimspiel",
+  verlosungGewinner: "1",
+  verlosungAntwortTage: "14",
+  fristGewinnerTage: "90",
+};
+
 /** Formularwerte einer gültigen Aktion, wie aus dem Browser: alles Text. */
 function felder(sponsor: string, mehr: Partial<Record<keyof AktionsFelder, unknown>> = {}): AktionsFelder {
   return {
@@ -117,6 +126,10 @@ function felder(sponsor: string, mehr: Partial<Record<keyof AktionsFelder, unkno
     textDatenschutz: texte.datenschutz,
     textWerbung: texte.werbung,
     textVerlosung: "",
+    verlosungPreis: "",
+    verlosungGewinner: "",
+    verlosungAntwortTage: "",
+    fristGewinnerTage: "",
     betrag: "3",
     obergrenze: "500",
     ...mehr,
@@ -184,6 +197,8 @@ describe("aktionsWerte", () => {
   it("hat keinen Standardwert: Jedes fehlende Feld ist ein Eingabefehler", () => {
     for (const k of Object.keys(felder(sp)) as (keyof AktionsFelder)[]) {
       if (k === "mindestalter" || k === "textVerlosung") continue;
+      // Nur mit Verlosung Pflicht; eigener Test.
+      if (["verlosungPreis", "verlosungGewinner", "verlosungAntwortTage", "fristGewinnerTage"].includes(k)) continue;
       expect(aktionsWerte(felder(sp, { [k]: "" })), k).toEqual({ art: "eingabe_fehler" });
       expect(aktionsWerte(felder(sp, { [k]: null })), k).toEqual({ art: "eingabe_fehler" });
     }
@@ -198,6 +213,43 @@ describe("aktionsWerte", () => {
     expect(aktionsWerte(felder(sp, { verlosung: "ja", textVerlosung: "" }))).toEqual({ art: "eingabe_fehler" });
     expect(aktionsWerte(felder(sp, { verlosung: "nein", textVerlosung: sp }))).toEqual({ art: "eingabe_fehler" });
     expect(aktionsWerte(felder(sp, { verlosung: "nein", gekoppelt: "ja" }))).toEqual({ art: "eingabe_fehler" });
+  });
+
+  it("verlangt Preis, Gewinnerzahl, Antwortfrist und Frist für Gewinner genau mit der Verlosung (Plan 4b, H2)", () => {
+    const mit = { ...MIT_VERLOSUNG, textVerlosung: texte.verlosung };
+    expect(aktionsWerte(felder(sp, mit))).toMatchObject({
+      art: "ok",
+      werte: {
+        verlosung: true,
+        verlosung_preis: "Zwei Karten für ein Heimspiel",
+        verlosung_gewinner: 1,
+        verlosung_antwort_tage: 14,
+        frist_gewinner_tage: 90,
+      },
+    });
+    expect(aktionsWerte(felder(sp))).toMatchObject({
+      werte: { verlosung_preis: null, verlosung_gewinner: null, verlosung_antwort_tage: null, frist_gewinner_tage: null },
+    });
+    for (const k of ["verlosungPreis", "verlosungGewinner", "verlosungAntwortTage", "fristGewinnerTage"] as const) {
+      expect(aktionsWerte(felder(sp, { ...mit, [k]: "" })), k).toEqual({ art: "eingabe_fehler" });
+      expect(aktionsWerte(felder(sp, { [k]: MIT_VERLOSUNG[k] })), k).toEqual({ art: "eingabe_fehler" });
+    }
+    for (const g of ["0", "11", "1,5"]) {
+      expect(aktionsWerte(felder(sp, { ...mit, verlosungGewinner: g })), g).toEqual({ art: "eingabe_fehler" });
+    }
+    expect(aktionsWerte(felder(sp, { ...mit, verlosungGewinner: "10" }))).toMatchObject({ art: "ok" });
+    expect(aktionsWerte(felder(sp, { ...mit, verlosungPreis: "x".repeat(201) }))).toEqual({ art: "eingabe_fehler" });
+    expect(aktionsWerte(felder(sp, { ...mit, verlosungPreis: "Karte\u0000" }))).toEqual({ art: "eingabe_fehler" });
+  });
+
+  it("verlangt mit Verlosung eine Löschfrist von mindestens Prüffrist plus 14 Tagen (H1)", () => {
+    const mit = { ...MIT_VERLOSUNG, textVerlosung: texte.verlosung };
+    expect(aktionsWerte(felder(sp, { ...mit, pruefFrist: "14", loeschfristOhneWerbung: "27" }))).toEqual({
+      art: "fristen_fehler",
+    });
+    expect(aktionsWerte(felder(sp, { ...mit, pruefFrist: "14", loeschfristOhneWerbung: "28" }))).toMatchObject({ art: "ok" });
+    // Ohne Verlosung reicht die Prüffrist.
+    expect(aktionsWerte(felder(sp, { pruefFrist: "14", loeschfristOhneWerbung: "14" }))).toMatchObject({ art: "ok" });
   });
 
   it("weist falsche Beträge, eine Obergrenze unter dem Betrag und ein Ende vor dem Beginn ab", () => {
@@ -275,6 +327,34 @@ describe("Aktion anlegen und speichern", () => {
     expect(seite).toMatchObject({ id: r.aktionId, betrag_cent: 29, obergrenze_cent: 1000, vereine: [] });
   });
 
+  it("speichert die Werte der Verlosung über die Hüllen und zeigt sie auf der Seite der Aktion (H2)", async () => {
+    const b = await betreiber();
+    const sp = await sponsor(b);
+    const mit = { ...MIT_VERLOSUNG, textVerlosung: texte.verlosung };
+    const r = await aktionAnlegen(b.d, { ...b.g, ...felder(sp, mit) });
+    if (r.art !== "erledigt") throw new Error(r.art);
+    expect(await aktionLesen(b.d, b.token, r.aktionId)).toMatchObject({
+      verlosung: true,
+      verlosung_preis: "Zwei Karten für ein Heimspiel",
+      verlosung_gewinner: 1,
+      verlosung_antwort_tage: 14,
+      frist_gewinner_tage: 90,
+    });
+    expect(
+      await aktionSpeichern(b.d, { ...b.g, aktionId: r.aktionId, ...felder(sp, { ...mit, verlosungGewinner: "3", fristGewinnerTage: "60" }) }),
+    ).toMatchObject({ art: "erledigt" });
+    expect(await aktionLesen(b.d, b.token, r.aktionId)).toMatchObject({ verlosung_gewinner: 3, frist_gewinner_tage: 60 });
+    // Verlosung aus: alle vier Werte leer.
+    expect(await aktionSpeichern(b.d, { ...b.g, aktionId: r.aktionId, ...felder(sp) })).toMatchObject({ art: "erledigt" });
+    expect(await aktionLesen(b.d, b.token, r.aktionId)).toMatchObject({
+      verlosung: false,
+      verlosung_preis: null,
+      verlosung_gewinner: null,
+      verlosung_antwort_tage: null,
+      frist_gewinner_tage: null,
+    });
+  });
+
   it("wählt Einwilligungstexte nur aus vorhandenen Versionen der passenden Art", async () => {
     const b = await betreiber();
     const sp = await sponsor(b);
@@ -283,13 +363,13 @@ describe("Aktion anlegen und speichern", () => {
       { textDatenschutz: texte.werbung },
       { textWerbung: texte.datenschutz },
       { textDatenschutz: unbekannt },
-      { verlosung: "ja", textVerlosung: texte.datenschutz },
+      { ...MIT_VERLOSUNG, textVerlosung: texte.datenschutz },
     ]) {
       expect(await aktionAnlegen(b.d, { ...b.g, ...felder(sp, mehr) }), JSON.stringify(mehr)).toEqual({
         art: "eingabe_fehler",
       });
     }
-    expect(await aktionAnlegen(b.d, { ...b.g, ...felder(sp, { verlosung: "ja", textVerlosung: texte.verlosung, gekoppelt: "ja" }) })).toMatchObject({
+    expect(await aktionAnlegen(b.d, { ...b.g, ...felder(sp, { ...MIT_VERLOSUNG, textVerlosung: texte.verlosung, gekoppelt: "ja" }) })).toMatchObject({
       art: "erledigt",
     });
     expect(await aktionAnlegen(b.d, { ...b.g, ...felder(unbekannt) })).toEqual({ art: "nicht_gefunden" });
