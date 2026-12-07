@@ -16,7 +16,7 @@ import { benachrichtigungenVersendenAktion } from "./benachrichtigungen/handlung
 import { ART_TEXT, VERSAND_TEXT } from "./benachrichtigungen/texte";
 import { ProtokollTabelle, zeitpunkt } from "./protokoll-tabelle";
 import { Formular } from "./vereine/formular";
-import { ABMELDE_TEXT, AUS_TEXT, FRISTEN_TEXT, LOGIN_TEXT } from "./texte";
+import { ABMELDE_TEXT, AUS_TEXT, FRISTEN_TEXT, LOGIN_TEXT, pruefWarnungText } from "./texte";
 
 const FRIST_TEXT: Record<FristArt, string> = {
   ende: "Ende",
@@ -24,10 +24,10 @@ const FRIST_TEXT: Record<FristArt, string> = {
   pruefung: "Ende der Prüffrist",
 };
 
-/** Warnungen zur Prüffrist (Plan 4b, Abschnitt 1): 7 Tage vorher, und deutlich, wenn das Netz scheiterte. */
+/** Warnungen zur Prüffrist (Plan 4b, Abschnitt 1): 7 Tage vorher, fällig bis zum nächsten Lauf, und deutlich, wenn das Netz scheiterte. */
 function PruefWarnungen({ seite, jetzt }: { seite: BetriebsStartseite; jetzt: Date }) {
   const liste = seite.aktionen.flatMap((a) => {
-    const w = pruefWarnung(a, jetzt);
+    const w = pruefWarnung(a, jetzt, seite.letzterFristenlauf);
     return w ? [{ a, w }] : [];
   });
   if (liste.length === 0) return null;
@@ -38,9 +38,7 @@ function PruefWarnungen({ seite, jetzt }: { seite: BetriebsStartseite; jetzt: Da
           <Link href={`/betrieb/aktionen/${a.id}`} prefetch={false}>
             {a.titel}
           </Link>
-          {w === "bald"
-            ? `: Die Prüffrist endet am ${zeitpunkt(pruefEndeVon(a))}. Danach friert der tägliche Lauf die Abrechnung ein.`
-            : ": Die Prüffrist ist vorbei, aber die Abrechnung ist nicht eingefroren; der tägliche Lauf ist damit gescheitert. Bitte die Ursache beheben und von Hand einfrieren. Bis dahin bleiben die Prüfmerkmale liegen."}
+          {`: ${pruefWarnungText(w, pruefEndeVon(a))}`}
         </li>
       ))}
     </ul>

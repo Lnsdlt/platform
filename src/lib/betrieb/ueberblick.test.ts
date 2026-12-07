@@ -199,13 +199,18 @@ describe("Startseite", () => {
 });
 
 describe("Warnung zur Prüffrist", () => {
-  it("genau ab 7 Tagen vor dem Ende der Prüffrist, danach als gescheitert", () => {
+  it("genau ab 7 Tagen vor dem Ende der Prüffrist, danach fällig bis zum nächsten Lauf, dann gescheitert", () => {
     const a = { ende: "2027-04-30T16:00:00Z", pruef_frist_tage: 14 };
     const pruefEnde = Date.parse("2027-05-14T16:00:00Z");
-    expect(pruefWarnung(a, new Date(pruefEnde - 7 * TAG - 1))).toBeNull();
-    expect(pruefWarnung(a, new Date(pruefEnde - 7 * TAG))).toBe("bald");
-    expect(pruefWarnung(a, new Date(pruefEnde - 1))).toBe("bald");
-    expect(pruefWarnung(a, new Date(pruefEnde))).toBe("vorbei");
+    const laufVorher = new Date(pruefEnde - 1);
+    expect(pruefWarnung(a, new Date(pruefEnde - 7 * TAG - 1), laufVorher)).toBeNull();
+    expect(pruefWarnung(a, new Date(pruefEnde - 7 * TAG), laufVorher)).toBe("bald");
+    expect(pruefWarnung(a, new Date(pruefEnde - 1), laufVorher)).toBe("bald");
+    // Nach dem Ende, aber noch kein Lauf danach: kein Fehler, nur fällig.
+    expect(pruefWarnung(a, new Date(pruefEnde), laufVorher)).toBe("faellig");
+    expect(pruefWarnung(a, new Date(pruefEnde + TAG), null)).toBe("faellig");
+    // Ein Lauf ab dem Ende der Prüffrist hätte einfrieren müssen.
+    expect(pruefWarnung(a, new Date(pruefEnde + TAG), new Date(pruefEnde))).toBe("vorbei");
   });
 
   it("rechnet wie intern.pruef_ende in Tagen zu 24 Stunden, auch über die Zeitumstellung", async () => {
@@ -216,8 +221,8 @@ describe("Warnung zur Prüffrist", () => {
       sponsorId: sponsor, texte, beginn: new Date("2027-10-01T08:00:00Z"), ende, pruefFristTage: 14, freischalten: false,
     });
     const [{ pe }] = await db.sql`select intern.pruef_ende(${aktion}) as pe`;
-    expect(pruefWarnung({ ende: ende.toISOString(), pruef_frist_tage: 14 }, pe)).toBe("vorbei");
-    expect(pruefWarnung({ ende: ende.toISOString(), pruef_frist_tage: 14 }, new Date(pe.getTime() - 1))).toBe("bald");
+    expect(pruefWarnung({ ende: ende.toISOString(), pruef_frist_tage: 14 }, pe, pe)).toBe("vorbei");
+    expect(pruefWarnung({ ende: ende.toISOString(), pruef_frist_tage: 14 }, new Date(pe.getTime() - 1), null)).toBe("bald");
   });
 });
 

@@ -64,14 +64,22 @@ export function pruefEndeVon(a: Pick<StartAktion, "ende" | "pruef_frist_tage">):
 /** Tage vor dem Ende der Prüffrist, ab denen die Startseite warnt (Plan 4b, Abschnitt 1, B3). */
 export const WARNUNG_TAGE = 7;
 
+export type PruefWarnung = "bald" | "faellig" | "vorbei";
+
 /**
  * Warnung zur Prüffrist einer Aktion ohne Abrechnung (die Startseite zeigt nur solche): "bald" ab
- * 7 Tagen vor dem Ende der Prüffrist, "vorbei" danach, weil dann das Einfrieren im Lauf
- * gescheitert ist. Sonst null.
+ * 7 Tagen vor dem Ende der Prüffrist; danach "faellig", bis ein Lauf der Fristen nach dem Ende der
+ * Prüffrist lief, und erst dann "vorbei", weil das Einfrieren im Lauf gescheitert ist. Sonst null.
  */
-export function pruefWarnung(a: Pick<StartAktion, "ende" | "pruef_frist_tage">, jetzt: Date): "bald" | "vorbei" | null {
+export function pruefWarnung(
+  a: Pick<StartAktion, "ende" | "pruef_frist_tage">,
+  jetzt: Date,
+  letzterFristenlauf: Date | null,
+): PruefWarnung | null {
   const pruefEnde = pruefEndeVon(a).getTime();
-  if (jetzt.getTime() >= pruefEnde) return "vorbei";
+  if (jetzt.getTime() >= pruefEnde) {
+    return letzterFristenlauf && letzterFristenlauf.getTime() >= pruefEnde ? "vorbei" : "faellig";
+  }
   if (jetzt.getTime() >= pruefEnde - WARNUNG_TAGE * TAG) return "bald";
   return null;
 }

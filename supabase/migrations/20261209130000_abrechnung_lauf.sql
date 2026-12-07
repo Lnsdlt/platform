@@ -171,7 +171,8 @@ begin
         perform intern.abrechnung_einfrieren(v_aktion, 'automatisch', null);
         v_anzahl := v_anzahl + 1;
       exception when others then
-        null;
+        -- Nur Kennung und Fehlercode, keine Meldung, damit keine Daten ins Log geraten.
+        raise warning 'Einfrieren gescheitert: aktion %, sqlstate %', v_aktion, sqlstate;
       end;
     end loop;
     return v_anzahl;

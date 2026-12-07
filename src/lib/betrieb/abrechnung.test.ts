@@ -340,17 +340,33 @@ describe("Täglicher Lauf, Teil abrechnung (C1b)", () => {
   });
 
   it("eine scheiternde Aktion hält den Lauf nicht auf und bleibt ohne Abrechnung", async () => {
-    const kaputt = await faellig();
-    const gut = await faellig();
+    // Der Lauf geht nach Kennung vor: die kleinste und die größte scheitern, die mittlere nicht.
+    // So liegt die gute Aktion sicher hinter einer gescheiterten.
+    const [erste, gut, letzte] = (await Promise.all([faellig(), faellig(), faellig()])).sort();
+    const merkmal = async (aktion: string) => {
+      const a = await verein(aktion);
+      const t = await teilnahme(a.av, a.v, new Date(Date.now() - 4 * TAG));
+      // IP-Prüfwert statt Domain: Die Domain entfernt schon das Löschen des Fans nach der Löschfrist.
+      await db.sql`update teilnahme set pruef_ip_wert = 'erfunden' where id = ${t}`;
+      return t;
+    };
+    const tKaputt = await merkmal(erste);
+    const tGut = await merkmal(gut);
     // Nur in der Testdatenbank: Betrag und Obergrenze fehlen, das Einfrieren scheitert.
     await db.sql.begin(async (tx) => {
       await tx`set local session_replication_role = replica`;
-      await tx`delete from aktion_geld_je_teilnahme where aktion_id = ${kaputt}`;
+      await tx`delete from aktion_geld_je_teilnahme where aktion_id in (${erste}, ${letzte})`;
     });
-    const r = await imFristenzugang(db.appSql, (tx) => tx`select intern.fristen('abrechnung') as n`);
-    expect(r[0].n).toBeGreaterThanOrEqual(1);
-    expect(await abrechnungVon(kaputt)).toBeUndefined();
+    // Der ganze Lauf: Er endet ohne Fehler, und die Teile nach abrechnung laufen weiter.
+    const bericht = await fristenAbarbeiten({ sql: db.appSql });
+    expect(bericht.abrechnung).toBeGreaterThanOrEqual(1);
+    expect(await abrechnungVon(erste)).toBeUndefined();
+    expect(await abrechnungVon(letzte)).toBeUndefined();
     expect(await abrechnungVon(gut)).toMatchObject({ art: "automatisch" });
+    // Ohne Abrechnung bleiben die Prüfmerkmale; mit ihr löscht sie der Teil pruefung im selben Lauf.
+    const ip = async (t: string) => (await db.sql`select pruef_ip_wert from teilnahme where id = ${t}`)[0].pruef_ip_wert;
+    expect(await ip(tKaputt)).toBe("erfunden");
+    expect(await ip(tGut)).toBeNull();
   });
 
   it("lässt Entwürfe und schon eingefrorene Aktionen in Ruhe", async () => {
