@@ -18,6 +18,16 @@ export interface FristenBericht {
    * gelöschte abgelaufene Links und Sitzungen.
    */
   verein: number;
+  /**
+   * Betreiber (Plan 4a, Abschnitt 9): geleerte Mails entfernter Betreiber nach der Frist und
+   * gelöschte abgelaufene oder beendete Links und Sitzungen.
+   */
+  betreiber: number;
+  /**
+   * Sponsor (Plan 4a, Abschnitt 5): Name und Mail verbrauchter, widerrufener oder abgelaufener
+   * Freigabe-Anfragen und der eingetippte Name einer Freigabe nach ihrer Frist.
+   */
+  sponsor: number;
 }
 
 const TEILE = [
@@ -26,6 +36,8 @@ const TEILE = [
   ["pruefung", "pruefung"],
   ["zaehler", "zaehler"],
   ["verein", "verein"],
+  ["betreiber", "betreiber"],
+  ["sponsor", "sponsor"],
 ] as const;
 
 /**

@@ -1,0 +1,95 @@
+// Texte und Feldnamen des Betreiberbereichs (Plan 4a, Abschnitt 10). Schlichtes HTML ohne eigene
+// Gestaltung. Fehlermeldungen nennen nie Personendaten.
+
+export type LoginAntwort =
+  | { art: "angenommen" }
+  | { art: "eingabe_fehler" }
+  | { art: "abgelehnt" }
+  | { art: "gesperrt" }
+  | { art: "fehler" };
+
+export const LOGIN_TEXT: Record<LoginAntwort["art"], string> = {
+  angenommen: "Danke. Wenn diese Adresse als Betreiber eingetragen ist, kommt in den nächsten Minuten ein Link zum Anmelden.",
+  eingabe_fehler: "Bitte gib eine gültige E-Mail-Adresse ein.",
+  abgelehnt: "Die Anfrage kam nicht von dieser Seite. Bitte lade die Seite neu und versuch es noch einmal.",
+  gesperrt: "Das ist hier noch nicht möglich.",
+  fehler: "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.",
+};
+
+export const LOGIN_FELD = { email: "email", falle: "webseite", marke: "marke" } as const;
+
+export const AUS_TEXT = "Der Betreiberbereich ist hier nicht eingerichtet.";
+
+export type CodeAntwort = {
+  art:
+    | "angemeldet"
+    | "falsch"
+    | "eingabe_fehler"
+    | "vorsitzung_beendet"
+    | "gesperrt_fehlversuche"
+    | "nicht_entschluesselbar"
+    | "veraltet"
+    | "ungueltig"
+    | "abgelehnt"
+    | "gesperrt"
+    | "fehler";
+};
+
+export const CODE_TEXT: Record<CodeAntwort["art"], string> = {
+  angemeldet: "Angemeldet. Einen Moment …",
+  falsch: "Der Code stimmt nicht. Nimm den aktuellen Code aus deiner Authenticator-App.",
+  eingabe_fehler: "Bitte gib die sechs Ziffern aus deiner Authenticator-App ein.",
+  vorsitzung_beendet: "Zu viele falsche Codes. Fordere einen neuen Link an.",
+  gesperrt_fehlversuche:
+    "Zu viele falsche Codes. Der Zugang dieser Adresse ist gesperrt, bis Hometurf ihn zurücksetzt.",
+  nicht_entschluesselbar:
+    "Dein zweiter Faktor lässt sich nicht mehr prüfen. Hometurf muss den Zugang zurücksetzen.",
+  veraltet: "Der zweite Faktor hat sich inzwischen geändert. Bitte lade die Seite neu.",
+  ungueltig: "Diese Anmeldung gilt nicht mehr. Fordere einen neuen Link an.",
+  abgelehnt: LOGIN_TEXT.abgelehnt,
+  gesperrt: LOGIN_TEXT.gesperrt,
+  fehler: LOGIN_TEXT.fehler,
+};
+
+export const CODE_FELD = { code: "code" } as const;
+
+export type AbmeldeAntwort = "abgemeldet" | "abgelehnt" | "fehler";
+
+export const ABMELDE_TEXT: Record<AbmeldeAntwort, string> = {
+  abgemeldet: "Du bist abgemeldet.",
+  abgelehnt: LOGIN_TEXT.abgelehnt,
+  fehler: LOGIN_TEXT.fehler,
+};
+
+/** Lesbare Namen der Handlungen im Protokoll. */
+export const HANDLUNG_TEXT: Record<string, string> = {
+  link_eingeloest: "Link eingelöst",
+  totp_eingerichtet: "Zweiter Faktor eingerichtet",
+  angemeldet: "Angemeldet",
+  vorsitzung_beendet_fehlversuche: "Vorsitzung nach Fehlversuchen beendet",
+  gesperrt_fehlversuche: "Nach Fehlversuchen gesperrt",
+  entschluesseln_gescheitert: "Entschlüsseln gescheitert",
+  abgemeldet: "Abgemeldet",
+  entfernt: "Aus der Liste entfernt",
+  zurueckgesetzt: "Zurückgesetzt",
+  verein_angelegt: "Verein angelegt",
+  verein_geaendert: "Verein geändert",
+  eingeladen: "Eingeladen",
+  ansprechperson_eingesetzt: "Ansprechperson eingesetzt",
+  ansprechperson_ersetzt: "Ansprechperson ersetzt",
+  ansprechperson_geloescht: "Ansprechperson gelöscht",
+  auskunft: "Auskunft heruntergeladen",
+  angezeigt: "Personendaten angezeigt",
+  zusage_zurueckgezogen: "Zusage zurückgezogen",
+  sponsor_angelegt: "Sponsor angelegt",
+  sponsor_geaendert: "Sponsor umbenannt",
+  aktion_angelegt: "Aktion angelegt",
+  aktion_geaendert: "Aktion geändert",
+  verein_hinzugefuegt: "Verein zur Aktion hinzugefügt",
+  verein_entfernt: "Verein aus der Aktion entfernt",
+  kennung_geaendert: "Kennung geändert",
+  benachrichtigt: "Benachrichtigung verschickt",
+  freigabe_angefragt: "Freigabe beim Sponsor angefragt",
+  freigabe_widerrufen: "Freigabe-Anfrage widerrufen",
+  freigabe_name_entfernt: "Name in einer Freigabe entfernt",
+};

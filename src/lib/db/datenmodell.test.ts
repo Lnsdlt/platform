@@ -131,11 +131,12 @@ describe("Aktion und Einstellungen", () => {
   it("lässt eine Aktion ohne Betrag und Obergrenze nicht freischalten", async () => {
     const [{ id }] = await db.sql`
       insert into aktion (
-        sponsor_id, titel, kampagnentyp, beginn, ende, nachfrist_stunden, frist_unbestaetigt_tage,
+        sponsor_id, titel, region, hoechstzahl_vereine, frist_freigabe_name_tage, kampagnentyp, beginn, ende,
+        nachfrist_stunden, frist_unbestaetigt_tage,
         pruef_frist_tage, loeschfrist_ohne_werbung_tage, werbe_einwilligung, altersabfrage,
         verlosung, verlosung_an_werbung_gekoppelt, text_datenschutz_id, text_werbung_id
       ) values (
-        ${sponsor}, 'Ohne Geld', 'geld_je_teilnahme', now(), now() + interval '1 day', 48, 7, 14, 30,
+        ${sponsor}, 'Ohne Geld', 'Beispielregion', 30, 1095, 'geld_je_teilnahme', now(), now() + interval '1 day', 48, 7, 14, 30,
         'kuer', false, false, false, ${texte.datenschutz}, ${texte.werbung}
       ) returning id`;
     await expect(

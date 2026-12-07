@@ -1,0 +1,487 @@
+import { istGesperrt } from "@/lib/anmeldung/sperre";
+import { imBetreiberzugang } from "@/lib/db/vereinsvorgang";
+import { KonfigurationsFehler } from "@/lib/konfiguration";
+import type { Mail } from "@/lib/mail/versand";
+import { SchriftzeichenFehler, pruefeSchriftzeichen } from "@/lib/material/zeichen";
+import { protokolliereFehler } from "@/lib/server/fehler";
+import { istTokenForm, neuesToken, vereinLinkPruefwert } from "@/lib/sicherheit/pruefwerte";
+import { istKampagnentyp, kampagnentyp } from "@/kampagnentypen";
+import { berlinZeit, euroInCent, ganzzahl } from "./eingaben";
+import { KENNUNG_FORM, kennungBilden } from "./kennung";
+import {
+  einladungsmail,
+  huelle,
+  kennung as uuid,
+  vorpruefung,
+  type Ablehnung,
+  type Ergebnis,
+  type Grundlage,
+  type MailDaten,
+  type VereinsAbhaengigkeiten,
+} from "./vereine";
+import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugang";
+
+// Sponsor und Aktion anlegen und ändern, Vereine einer Aktion und Einladen je Aktion (Plan 4a,
+// Abschnitte 3 und 4). Prüfreihenfolge wie bei den Vereinen: Sperre und Herkunft hier, Sitzung,
+// zweiter Faktor und Protokolleintrag in der Hülle der Datenbank.
+
+/** Ablehnungen nur der Aktion: Zeiten, die es wegen der Zeitumstellung nicht oder doppelt gibt. */
+export type AktionsAblehnung = Ablehnung | "zeit_gibt_es_nicht" | "zeit_doppelt" | "betrag_fehler";
+
+/** Formularfelder der Aktion, so wie sie aus dem Browser kommen. Keines hat einen Standardwert. */
+export interface AktionsFelder {
+  sponsor: unknown;
+  titel: unknown;
+  region: unknown;
+  kampagnentyp: unknown;
+  hoechstzahl: unknown;
+  fristFreigabeName: unknown;
+  beginn: unknown;
+  ende: unknown;
+  nachfrist: unknown;
+  fristUnbestaetigt: unknown;
+  pruefFrist: unknown;
+  loeschfristOhneWerbung: unknown;
+  werbeEinwilligung: unknown;
+  altersabfrage: unknown;
+  mindestalter: unknown;
+  verlosung: unknown;
+  gekoppelt: unknown;
+  textDatenschutz: unknown;
+  textWerbung: unknown;
+  textVerlosung: unknown;
+  betrag: unknown;
+  obergrenze: unknown;
+}
+
+/** Werte wie im zusammengesetzten Typ intern.aktionswerte. */
+export interface AktionsWerte {
+  sponsor_id: string;
+  titel: string;
+  region: string;
+  kampagnentyp: string;
+  hoechstzahl_vereine: number;
+  frist_freigabe_name_tage: number;
+  beginn: string;
+  ende: string;
+  nachfrist_stunden: number;
+  frist_unbestaetigt_tage: number;
+  pruef_frist_tage: number;
+  loeschfrist_ohne_werbung_tage: number;
+  werbe_einwilligung: "pflicht" | "kuer";
+  altersabfrage: boolean;
+  mindestalter: number | null;
+  verlosung: boolean;
+  verlosung_an_werbung_gekoppelt: boolean;
+  text_datenschutz_id: string;
+  text_werbung_id: string;
+  text_verlosung_id: string | null;
+  betrag_cent: number;
+  obergrenze_cent: number;
+}
+
+export interface Textversion {
+  id: string;
+  version: number;
+}
+
+export interface Auswahl {
+  sponsoren: { id: string; name: string }[];
+  texte: { datenschutz: Textversion[]; werbung: Textversion[]; verlosung: Textversion[] };
+}
+
+export type Zustand = "entwurf" | "freigeschaltet" | "laeuft" | "beendet";
+
+export interface AktionInListe {
+  id: string;
+  titel: string;
+  region: string;
+  sponsor: string;
+  zustand: Zustand;
+  beginn: string;
+  ende: string;
+  vereine: number;
+}
+
+export interface VereinDerAktion {
+  aktion_je_verein_id: string;
+  verein_id: string;
+  name: string;
+  kennung: string;
+  zugesagt: boolean;
+  zurueckgezogen: boolean;
+  eingeladen: boolean;
+  ansprechperson: boolean;
+  teilnahmen: number;
+}
+
+export interface AktionSeite extends Auswahl {
+  id: string;
+  sponsor_id: string;
+  sponsor: string;
+  titel: string;
+  region: string;
+  kampagnentyp: string;
+  status: "entwurf" | "freigeschaltet";
+  zustand: Zustand;
+  hoechstzahl_vereine: number;
+  frist_freigabe_name_tage: number;
+  beginn: string;
+  ende: string;
+  nachfrist_stunden: number;
+  frist_unbestaetigt_tage: number;
+  pruef_frist_tage: number;
+  loeschfrist_ohne_werbung_tage: number;
+  werbe_einwilligung: "pflicht" | "kuer";
+  altersabfrage: boolean;
+  mindestalter: number | null;
+  verlosung: boolean;
+  verlosung_an_werbung_gekoppelt: boolean;
+  text_datenschutz_id: string;
+  text_werbung_id: string;
+  text_verlosung_id: string | null;
+  betrag_cent: number | null;
+  obergrenze_cent: number | null;
+  vereine_gezaehlt: number;
+  vereine: VereinDerAktion[];
+  verfuegbar: { id: string; name: string; kurzname: string }[];
+}
+
+// ---- Eingaben ----
+
+/** Größte Zahl für Fristen in Tagen oder Stunden. */
+const GROESSTE_FRIST = 100_000;
+
+function text(wert: unknown, max: number): string | null {
+  if (typeof wert !== "string") return null;
+  const t = wert.normalize("NFC").trim();
+  return t.length >= 1 && [...t].length <= max && !/[\p{Cc}\p{Cf}]/u.test(t) ? t : null;
+}
+
+/** Ja oder nein aus einem Radioknopf. Fehlt die Auswahl, ist das ein Eingabefehler. */
+function janein(wert: unknown): boolean | null {
+  return wert === "ja" ? true : wert === "nein" ? false : null;
+}
+
+/** Leeres Feld als null, sonst der Wert, den die Prüfung erwartet. */
+function leer(wert: unknown): boolean {
+  return wert === "" || wert === null || wert === undefined;
+}
+
+/**
+ * Prüft die Formularfelder und rechnet sie in die Werte der Datenbank um. Beträge in ganze Cent
+ * (Regel 14), Zeiten als Ortszeit in Berlin. Betrag und Obergrenze prüft der Kampagnentyp.
+ */
+export function aktionsWerte(
+  f: AktionsFelder,
+): { art: "ok"; werte: AktionsWerte } | { art: "eingabe_fehler" | "zeit_gibt_es_nicht" | "zeit_doppelt" | "betrag_fehler" } {
+  const fehler = { art: "eingabe_fehler" } as const;
+  const sponsor = uuid(f.sponsor);
+  const titel = text(f.titel, 200);
+  const region = text(f.region, 100);
+  const typ = istKampagnentyp(f.kampagnentyp) ? f.kampagnentyp : null;
+  const hoechstzahl = ganzzahl(f.hoechstzahl, 1, 1000);
+  const fristName = ganzzahl(f.fristFreigabeName, 0, GROESSTE_FRIST);
+  const nachfrist = ganzzahl(f.nachfrist, 0, GROESSTE_FRIST);
+  const fristUnbestaetigt = ganzzahl(f.fristUnbestaetigt, 1, GROESSTE_FRIST);
+  const pruefFrist = ganzzahl(f.pruefFrist, 0, GROESSTE_FRIST);
+  const loeschfrist = ganzzahl(f.loeschfristOhneWerbung, 0, GROESSTE_FRIST);
+  const werbung = f.werbeEinwilligung === "pflicht" || f.werbeEinwilligung === "kuer" ? f.werbeEinwilligung : null;
+  const altersabfrage = janein(f.altersabfrage);
+  const verlosung = janein(f.verlosung);
+  const gekoppelt = janein(f.gekoppelt);
+  const textDatenschutz = uuid(f.textDatenschutz);
+  const textWerbung = uuid(f.textWerbung);
+  const betrag = euroInCent(f.betrag);
+  const obergrenze = euroInCent(f.obergrenze);
+  if (
+    !sponsor || !titel || !region || !typ || hoechstzahl === null || fristName === null || nachfrist === null ||
+    fristUnbestaetigt === null || pruefFrist === null || loeschfrist === null || !werbung ||
+    altersabfrage === null || verlosung === null || gekoppelt === null || !textDatenschutz || !textWerbung ||
+    betrag === null || obergrenze === null
+  ) {
+    return fehler;
+  }
+  // Mindestalter genau mit der Altersabfrage, Verlosungstext und Kopplung nur mit der Verlosung.
+  const mindestalter = altersabfrage ? ganzzahl(f.mindestalter, 1, 99) : leer(f.mindestalter) ? null : undefined;
+  if (mindestalter === undefined || (altersabfrage && mindestalter === null)) return fehler;
+  const textVerlosung = verlosung ? uuid(f.textVerlosung) : leer(f.textVerlosung) ? null : undefined;
+  if (textVerlosung === undefined || (verlosung && textVerlosung === null)) return fehler;
+  if (!verlosung && gekoppelt) return fehler;
+
+  const beginn = berlinZeit(f.beginn);
+  const ende = berlinZeit(f.ende);
+  for (const z of [beginn, ende]) {
+    if (z.art === "gibt_es_nicht") return { art: "zeit_gibt_es_nicht" };
+    if (z.art === "doppelt") return { art: "zeit_doppelt" };
+  }
+  if (beginn.art !== "ok" || ende.art !== "ok" || ende.zeit <= beginn.zeit) return fehler;
+
+  try {
+    kampagnentyp(typ).einstellungenPruefen({ betragCent: betrag, obergrenzeCent: obergrenze });
+  } catch (f) {
+    if (f instanceof KonfigurationsFehler) return { art: "betrag_fehler" };
+    throw f;
+  }
+
+  return {
+    art: "ok",
+    werte: {
+      sponsor_id: sponsor,
+      titel,
+      region,
+      kampagnentyp: typ,
+      hoechstzahl_vereine: hoechstzahl,
+      frist_freigabe_name_tage: fristName,
+      beginn: beginn.zeit.toISOString(),
+      ende: ende.zeit.toISOString(),
+      nachfrist_stunden: nachfrist,
+      frist_unbestaetigt_tage: fristUnbestaetigt,
+      pruef_frist_tage: pruefFrist,
+      loeschfrist_ohne_werbung_tage: loeschfrist,
+      werbe_einwilligung: werbung,
+      altersabfrage,
+      mindestalter,
+      verlosung,
+      verlosung_an_werbung_gekoppelt: gekoppelt,
+      text_datenschutz_id: textDatenschutz,
+      text_werbung_id: textWerbung,
+      text_verlosung_id: textVerlosung,
+      betrag_cent: betrag,
+      obergrenze_cent: obergrenze,
+    },
+  };
+}
+
+/**
+ * Fehler, die nur bei den Hüllen der Aktion erwartet sind: Prüfregeln und Pflichtwerte der
+ * Aktion, unbekannte Einwilligungstexte, eine vergebene Kennung, der gesperrte Sponsorname.
+ */
+function aktionsFehler(code: string, constraint: string): Ablehnung | null {
+  if (code === "23505" && constraint === "aktion_je_verein_kennung_key") return "kennung_vergeben";
+  if (code === "23001") return "schon_freigeschaltet";
+  if (["23502", "23503"].includes(code) || code.startsWith("22")) return "eingabe_fehler";
+  return null;
+}
+
+// ---- Lesen ----
+
+/** Aktionen mit Zustand und die Auswahl für die Formulare, oder null ohne gültige Sitzung. */
+export async function aktionenLesen(
+  d: BetriebsAbhaengigkeiten,
+  token: string | undefined,
+): Promise<({ aktionen: AktionInListe[] } & Auswahl) | null> {
+  if (istGesperrt(d.umgebung) || !istTokenForm(token)) return null;
+  const pw = betreiberSitzungPruefwert(d.betreiberSchluessel, token);
+  return imBetreiberzugang(d.sql, async (tx) => {
+    const [{ liste }] = await tx`select intern.betreiber_aktionen(${pw}, ${d.adressen}) as liste`;
+    return (liste as ({ aktionen: AktionInListe[] } & Auswahl) | null) ?? null;
+  });
+}
+
+/** Seite einer Aktion ohne Personendaten, oder null ohne gültige Sitzung oder ohne diese Aktion. */
+export async function aktionLesen(
+  d: BetriebsAbhaengigkeiten,
+  token: string | undefined,
+  aktionId: unknown,
+): Promise<AktionSeite | null> {
+  const id = uuid(aktionId);
+  if (istGesperrt(d.umgebung) || !istTokenForm(token) || !id) return null;
+  const pw = betreiberSitzungPruefwert(d.betreiberSchluessel, token);
+  return imBetreiberzugang(d.sql, async (tx) => {
+    const [{ seite }] = await tx`select intern.betreiber_aktion(${pw}, ${d.adressen}, ${id}) as seite`;
+    return (seite as AktionSeite | null) ?? null;
+  });
+}
+
+// ---- Handlungen ----
+
+/** Sponsor anlegen (ohne sponsorId) oder umbenennen. Der Name erscheint im Material als Bild. */
+export async function sponsorSpeichern(
+  d: BetriebsAbhaengigkeiten,
+  e: Grundlage & { sponsorId: unknown; name: unknown },
+): Promise<Ergebnis<{ sponsorId: string }>> {
+  const pw = vorpruefung(d, e);
+  if (typeof pw !== "string") return pw;
+  const id = leer(e.sponsorId) ? null : uuid(e.sponsorId);
+  if (id === null && !leer(e.sponsorId)) return { art: "nicht_gefunden" };
+  const name = text(e.name, 200);
+  if (!name) return { art: "eingabe_fehler" };
+  try {
+    pruefeSchriftzeichen(name, "Der Name des Sponsors");
+  } catch (fehler) {
+    if (fehler instanceof SchriftzeichenFehler) return { art: "schriftzeichen" };
+    throw fehler;
+  }
+  const r = await huelle(d, async (tx) => {
+    const [{ x }] = await tx`select intern.betreiber_sponsor_speichern(${pw}, ${d.adressen}, ${id}, ${name}) as x`;
+    return x as { sponsor_id: string } | null;
+  }, aktionsFehler);
+  if ("ablehnung" in r) return { art: r.ablehnung! };
+  return r.wert ? { art: "erledigt", sponsorId: r.wert.sponsor_id } : { art: "ungueltig" };
+}
+
+export async function aktionAnlegen(
+  d: BetriebsAbhaengigkeiten,
+  e: Grundlage & AktionsFelder,
+): Promise<Ergebnis<{ aktionId: string }> | { art: AktionsAblehnung }> {
+  const pw = vorpruefung(d, e);
+  if (typeof pw !== "string") return pw;
+  const w = aktionsWerte(e);
+  if (w.art !== "ok") return w;
+  const r = await huelle(d, async (tx) => {
+    const [{ x }] = await tx`select intern.betreiber_aktion_anlegen(${pw}, ${d.adressen}, ${tx.json(w.werte as never)}) as x`;
+    return x as { aktion_id: string } | null;
+  }, aktionsFehler);
+  if ("ablehnung" in r) return { art: r.ablehnung! };
+  return r.wert ? { art: "erledigt", aktionId: r.wert.aktion_id } : { art: "ungueltig" };
+}
+
+/** Alle Felder im Entwurf speichern. Danach sind die Einstellungen gesperrt. */
+export async function aktionSpeichern(
+  d: BetriebsAbhaengigkeiten,
+  e: Grundlage & AktionsFelder & { aktionId: unknown },
+): Promise<Ergebnis | { art: AktionsAblehnung }> {
+  const pw = vorpruefung(d, e);
+  if (typeof pw !== "string") return pw;
+  const id = uuid(e.aktionId);
+  if (!id) return { art: "nicht_gefunden" };
+  const w = aktionsWerte(e);
+  if (w.art !== "ok") return w;
+  const r = await huelle(d, async (tx) => {
+    const [{ x }] = await tx`
+      select intern.betreiber_aktion_speichern(${pw}, ${d.adressen}, ${id}, ${tx.json(w.werte as never)}) as x`;
+    return x;
+  }, aktionsFehler);
+  if ("ablehnung" in r) return { art: r.ablehnung! };
+  return r.wert ? { art: "erledigt" } : { art: "ungueltig" };
+}
+
+/** Versuche bei einer Kollision der Kennung (Abschnitt 4). */
+const KENNUNG_VERSUCHE = 5;
+
+/**
+ * Verein hinzufügen, nach der Freischaltung mit Übernahme einer gültigen Zusage. Die Kennung
+ * entsteht aus dem Kurznamen. Bei einer Kollision wird neu gezogen, höchstens fünfmal.
+ */
+export async function vereinHinzufuegen(
+  d: BetriebsAbhaengigkeiten,
+  e: Grundlage & { aktionId: unknown; vereinId: unknown },
+  zufall?: (max: number) => number,
+): Promise<Ergebnis<{ uebernommen: boolean }>> {
+  const pw = vorpruefung(d, e);
+  if (typeof pw !== "string") return pw;
+  const aktion = uuid(e.aktionId);
+  const verein = uuid(e.vereinId);
+  if (!aktion || !verein) return { art: "nicht_gefunden" };
+  // Den Kurznamen liefert die Seite der Aktion. Fehlt der Verein dort, entscheidet die Hülle, ob
+  // er schon dabei ist oder es ihn nicht gibt; die Kennung ist dann gleichgültig.
+  const seite = await imBetreiberzugang(d.sql, async (tx) => {
+    const [{ seite }] = await tx`select intern.betreiber_aktion(${pw}, ${d.adressen}, ${aktion}) as seite`;
+    return seite as AktionSeite | null;
+  });
+  const kurzname = seite?.verfuegbar.find((v) => v.id === verein)?.kurzname ?? "";
+  for (let versuch = 0; versuch < KENNUNG_VERSUCHE; versuch++) {
+    const r = await huelle(d, async (tx) => {
+      const [{ x }] = await tx`
+        select intern.betreiber_verein_hinzufuegen(${pw}, ${d.adressen}, ${aktion}, ${verein},
+          ${kennungBilden(kurzname, zufall)}) as x`;
+      return x as { uebernommen: boolean } | null;
+    }, aktionsFehler);
+    if ("ablehnung" in r) {
+      if (r.ablehnung === "kennung_vergeben") continue;
+      return { art: r.ablehnung! };
+    }
+    return r.wert ? { art: "erledigt", uebernommen: r.wert.uebernommen } : { art: "ungueltig" };
+  }
+  throw new Error(`Keine freie Kennung nach ${KENNUNG_VERSUCHE} Versuchen.`);
+}
+
+/** Nur im Entwurf und nur ohne abhängige Zeilen. Sonst gilt der Rückzug. */
+export async function vereinEntfernen(
+  d: BetriebsAbhaengigkeiten,
+  e: Grundlage & { aktionJeVereinId: unknown },
+): Promise<Ergebnis> {
+  const pw = vorpruefung(d, e);
+  if (typeof pw !== "string") return pw;
+  const id = uuid(e.aktionJeVereinId);
+  if (!id) return { art: "nicht_gefunden" };
+  const r = await huelle(d, async (tx) => {
+    const [{ x }] = await tx`select intern.betreiber_verein_entfernen(${pw}, ${d.adressen}, ${id}) as x`;
+    return x;
+  }, aktionsFehler);
+  if ("ablehnung" in r) return { art: r.ablehnung! };
+  return r.wert ? { art: "erledigt" } : { art: "ungueltig" };
+}
+
+/** Kennung bis zur Freischaltung ändern, mit derselben Prüfung wie beim Bilden. */
+export async function kennungAendern(
+  d: BetriebsAbhaengigkeiten,
+  e: Grundlage & { aktionJeVereinId: unknown; kennung: unknown },
+): Promise<Ergebnis> {
+  const pw = vorpruefung(d, e);
+  if (typeof pw !== "string") return pw;
+  const id = uuid(e.aktionJeVereinId);
+  if (!id) return { art: "nicht_gefunden" };
+  const neu = typeof e.kennung === "string" ? e.kennung.trim() : "";
+  if (!KENNUNG_FORM.test(neu) || neu === "muster-vorschau") return { art: "eingabe_fehler" };
+  const r = await huelle(d, async (tx) => {
+    const [{ x }] = await tx`select intern.betreiber_kennung_aendern(${pw}, ${d.adressen}, ${id}, ${neu}) as x`;
+    return x;
+  }, aktionsFehler);
+  if ("ablehnung" in r) return { art: r.ablehnung! };
+  return r.wert ? { art: "erledigt" } : { art: "ungueltig" };
+}
+
+/**
+ * Lädt alle Vereine der Aktion ein, die noch keine Einladung im Rahmen dieser Aktion bekommen
+ * haben, eine aktive Ansprechperson haben und nicht zurückgezogen sind. Je Verein eine eigene
+ * Transaktion mit eigenem Protokolleintrag. Die Mails gehen erst danach hinaus.
+ */
+export async function alleEinladen(
+  d: VereinsAbhaengigkeiten,
+  e: Grundlage & { aktionId: unknown },
+): Promise<Ergebnis<{ mails: Mail[]; unvollstaendig: boolean }>> {
+  const pw = vorpruefung(d, e);
+  if (typeof pw !== "string") return pw;
+  const aktion = uuid(e.aktionId);
+  if (!aktion) return { art: "nicht_gefunden" };
+  const seite = await imBetreiberzugang(d.sql, async (tx) => {
+    const [{ seite }] = await tx`select intern.betreiber_aktion(${pw}, ${d.adressen}, ${aktion}) as seite`;
+    return seite as AktionSeite | null;
+  });
+  if (!seite) {
+    // Ohne gültige Sitzung null, ebenso ohne diese Aktion: Die Hülle des Einladens entscheidet nicht.
+    const gueltig = await aktionenLesen(d, e.token as string);
+    return { art: gueltig ? "nicht_gefunden" : "ungueltig" };
+  }
+  // Bricht ein späterer Verein ab, gehen die Mails der schon eingetragenen trotzdem hinaus:
+  // Sie haben einen Link und gelten als eingeladen (Abschnitt 3).
+  const mails: Mail[] = [];
+  for (const v of seite.vereine) {
+    if (v.eingeladen || v.zurueckgezogen || !v.ansprechperson) continue;
+    const linkToken = neuesToken();
+    let r: Awaited<ReturnType<typeof huelle<MailDaten | null>>>;
+    try {
+      r = await huelle(d, async (tx) => {
+        const [{ x }] = await tx`
+          select intern.betreiber_einladen(${pw}, ${d.adressen}, ${v.verein_id},
+            ${vereinLinkPruefwert(d.sitzungSchluessel, linkToken)}, ${v.aktion_je_verein_id}) as x`;
+        return x as MailDaten | null;
+      });
+    } catch (fehler) {
+      if (mails.length === 0) throw fehler;
+      // Die schon gebauten Mails gehen raus, der Fehler wird nur mit seinem SQLSTATE protokolliert.
+      protokolliereFehler("betrieb_alle_einladen", fehler);
+      return { art: "erledigt", mails, unvollstaendig: true };
+    }
+    if ("ablehnung" in r) {
+      // Ein Verein, der sich seit dem Lesen geändert hat, wird übersprungen.
+      if (["keine_person", "schon_zurueckgezogen", "nicht_gefunden"].includes(r.ablehnung!)) continue;
+      return mails.length ? { art: "erledigt", mails, unvollstaendig: true } : { art: r.ablehnung! };
+    }
+    if (!r.wert) return mails.length ? { art: "erledigt", mails, unvollstaendig: true } : { art: "ungueltig" };
+    mails.push(einladungsmail(d, r.wert, linkToken));
+  }
+  return { art: "erledigt", mails, unvollstaendig: false };
+}

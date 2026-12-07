@@ -44,6 +44,10 @@ describe("Anmeldeformular", () => {
     expect(feld(html, FELD.marke)).toContain('value="marke-beispiel"');
   });
 
+  it("lässt den Knopf mit einer Server Action frei (die Vorschau für den Sponsor sperrt ihn)", () => {
+    expect(/<button[^>]*type="submit"[^>]*>/.exec(formular())?.[0]).not.toContain("disabled");
+  });
+
   it("macht die Werbe-Einwilligung nur bei Pflicht zum Pflichtfeld", () => {
     expect(feld(formular({ werbungPflicht: true }), FELD.werbung)).toContain("required");
     expect(feld(formular({ werbungPflicht: false }), FELD.werbung)).not.toContain("required");
