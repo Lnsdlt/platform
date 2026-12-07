@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import nextConfig, { GESCHUETZTE_PFADE, SCHUTZ_HEADER } from "../../../next.config";
 
-// Plan 4a, Abschnitt 1: Betrieb nutzt nie "use cache" und wird mit Schutz-Headern ausgeliefert.
+// Plan 4a, Abschnitt 1: Betrieb und Sponsor nutzen nie "use cache" und wird mit Schutz-Headern ausgeliefert.
 
-const ORDNER = ["../../app/betrieb", "../../lib/betrieb", "../../lib/server"].map((o) =>
+const ORDNER = ["../../app/betrieb", "../../lib/betrieb", "../../lib/server", "../../app/sponsor", "../../lib/sponsor"].map((o) =>
   fileURLToPath(new URL(o, import.meta.url)),
 );
 

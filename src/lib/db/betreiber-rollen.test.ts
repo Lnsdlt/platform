@@ -56,6 +56,7 @@ const FUNKTIONEN: Record<string, string[]> = {
     "intern.betreiber_benachrichtigung_versendet",
     "intern.betreiber_benachrichtigungen",
     "intern.betreiber_benachrichtigungen_offen",
+    "intern.betreiber_bericht",
     "intern.betreiber_code_pruefen",
     "intern.betreiber_einladen",
     "intern.betreiber_einrichten",
@@ -77,6 +78,8 @@ const FUNKTIONEN: Record<string, string[]> = {
     "intern.betreiber_pruefansicht",
     "intern.betreiber_rate_zaehlen",
     "intern.betreiber_rueckzug",
+    "intern.betreiber_sponsor_link_erzeugen",
+    "intern.betreiber_sponsor_link_widerrufen",
     "intern.betreiber_sponsor_speichern",
     "intern.betreiber_startseite",
     "intern.betreiber_streichen",
@@ -90,7 +93,7 @@ const FUNKTIONEN: Record<string, string[]> = {
     "intern.betreiber_verlosung",
     "intern.betreiber_vorsitzung_schluessel",
   ],
-  [SPONSORROLLE]: ["intern.sponsor_freigeben", "intern.sponsor_rate_zaehlen", "intern.sponsor_vorschau"],
+  [SPONSORROLLE]: ["intern.sponsor_freigeben", "intern.sponsor_rate_zaehlen", "intern.sponsor_stand", "intern.sponsor_vorschau"],
   [FRISTENROLLE]: ["intern.betreiber_abgleichen", "intern.fristen", "intern.fristen_lauf_eintragen"],
 };
 

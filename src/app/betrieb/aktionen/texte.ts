@@ -146,3 +146,15 @@ export const AUSGELOST = texte("Ausgelost. Die Gewinner stehen unten, benachrich
 export const GEWINNER_BENACHRICHTIGT = texte("Die Gewinnermail ist verschickt. Die Antwortfrist läuft ab der ersten Mail.");
 export const LOS_VERFALLEN = texte("Das Los ist verfallen. Rückt ein Ersatzgewinner nach, steht er jetzt als aktiv da.");
 export const PREIS_UEBERGEBEN = texte("Die Übergabe ist vermerkt. Das bleibt so, auch wenn der Fan später seine Daten löscht.");
+
+// ---- Sponsor-Link und Bericht (Plan 4b, Abschnitt 10) ----
+
+export const SPONSOR_LINK_HINWEIS =
+  "Ein Link je Aktion für Zwischenstand und Abschlussbericht. Er wird nur einmal angezeigt, gespeichert ist nur ein Prüfwert. Schick ihn selbst an den Sponsor. Ein neuer Link macht den alten ungültig. Nach dem Stichtag gilt er noch 90 Tage.";
+export const SPONSOR_LINK_ERZEUGT = texte(
+  "Der Link ist erzeugt und steht unten. Kopier ihn jetzt, er wird nicht noch einmal angezeigt. Ein älterer Link gilt nicht mehr.",
+);
+export const SPONSOR_LINK_WIDERRUFEN = {
+  ...texte("Der Link ist widerrufen. Der Sponsor kann den Bericht damit nicht mehr abrufen."),
+  nicht_gefunden: "Es gibt keinen gültigen Link mehr zum Widerrufen.",
+};

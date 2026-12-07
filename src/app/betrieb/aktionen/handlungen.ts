@@ -12,6 +12,7 @@ import {
 } from "@/lib/betrieb/aktionen";
 import { freigabeAnfragen, freigabeNameEntfernen, freigabeWiderrufen } from "@/lib/betrieb/freigabe";
 import { abrechnungEinfrieren } from "@/lib/betrieb/abrechnung";
+import { sponsorLinkErzeugen, sponsorLinkWiderrufen } from "@/lib/betrieb/bericht";
 import { auszahlungVermerken, korrekturEintragen } from "@/lib/betrieb/auszahlung";
 import { aktionFreischalten } from "@/lib/betrieb/freischalten";
 import { streichen, streichungAufheben } from "@/lib/betrieb/streichen";
@@ -181,4 +182,24 @@ export async function losVerfallenAktion(_v: AktionsAntwort | null, f: FormData)
 
 export async function preisUebergebenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
   return handlung("betrieb_preis_uebergeben", (d, g) => preisUebergeben(d, { ...g, losId: f.get(FELD.los) }));
+}
+
+// ---- Sponsor-Link (Plan 4b, Abschnitt 10) ----
+
+/** Der Link steht nur in dieser Antwort, nie in einem Log; gespeichert ist nur sein Prüfwert. */
+export async function sponsorLinkErzeugenAktion(
+  _v: { art: AktionsAntwort; link?: string } | null,
+  f: FormData,
+): Promise<{ art: AktionsAntwort; link?: string }> {
+  let link: string | undefined;
+  const art = await handlung("betrieb_sponsor_link", async (d, g) => {
+    const r = await sponsorLinkErzeugen(d, { ...g, aktionId: f.get(FELD.aktion) });
+    if (r.art === "erledigt") link = r.link;
+    return r;
+  });
+  return art === "erledigt" ? { art, link } : { art };
+}
+
+export async function sponsorLinkWiderrufenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_sponsor_link_widerrufen", (d, g) => sponsorLinkWiderrufen(d, { ...g, aktionId: f.get(FELD.aktion) }));
 }

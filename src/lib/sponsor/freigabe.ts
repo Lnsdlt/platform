@@ -109,8 +109,15 @@ function datenUrl(png: Uint8Array): string {
   return `data:image/png;base64,${Buffer.from(png).toString("base64")}`;
 }
 
-/** Sperre, Herkunft und Ratenbegrenzung je IP. Jeder Aufruf zählt, auch mit falschem Token. */
-async function vorpruefen(d: SponsorAbhaengigkeiten, e: SponsorEingabe): Promise<SponsorAblehnung | string> {
+/**
+ * Sperre, Herkunft und Ratenbegrenzung je IP. Jeder Aufruf zählt, auch mit falschem Token.
+ * Ergebnis: Prüfwert des Tokens für den jeweiligen Zweck, sonst die Ablehnung.
+ */
+export async function vorpruefen(
+  d: SponsorAbhaengigkeiten,
+  e: SponsorEingabe,
+  pruefwert: (s: BetreiberSchluessel, token: string) => string,
+): Promise<SponsorAblehnung | string> {
   if (istGesperrt(d.umgebung)) return "gesperrt";
   if (!herkunftErlaubt(e.origin, d.basisUrl)) return "abgelehnt";
   const ip = ratenPruefwert(d.schluessel, "sponsor_ip", ratenIp(e.ip));
@@ -121,7 +128,7 @@ async function vorpruefen(d: SponsorAbhaengigkeiten, e: SponsorEingabe): Promise
   });
   if (!ok) return "zu_viele";
   if (!istTokenForm(e.token)) return "ungueltig";
-  return sponsorLinkPruefwert(d.betreiberSchluessel, e.token);
+  return pruefwert(d.betreiberSchluessel, e.token);
 }
 
 /** Baut die Vorschau aus den Rohdaten der Datenbank. */
@@ -273,7 +280,7 @@ export async function vorschauLaden(
   d: SponsorAbhaengigkeiten,
   e: SponsorEingabe,
 ): Promise<{ art: "vorschau"; vorschau: SponsorVorschau } | { art: SponsorAblehnung }> {
-  const pw = await vorpruefen(d, e);
+  const pw = await vorpruefen(d, e, sponsorLinkPruefwert);
   if (pw === "gesperrt" || pw === "abgelehnt" || pw === "zu_viele" || pw === "ungueltig") return { art: pw };
   const roh = await imZugang(d.sql, SPONSORROLLE, async (tx) => {
     const [{ x }] = await tx`
@@ -293,7 +300,7 @@ export async function standFreigeben(
   d: SponsorAbhaengigkeiten,
   e: SponsorEingabe & { name: unknown; stand: unknown },
 ): Promise<FreigabeAntwort> {
-  const pw = await vorpruefen(d, e);
+  const pw = await vorpruefen(d, e, sponsorLinkPruefwert);
   if (pw === "gesperrt" || pw === "abgelehnt" || pw === "zu_viele" || pw === "ungueltig") return pw;
   const name = personenname(e.name);
   if (!name || typeof e.stand !== "string" || !STAND_FORM.test(e.stand)) return "eingabe_fehler";

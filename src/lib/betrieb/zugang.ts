@@ -50,6 +50,11 @@ export function sponsorLinkPruefwert(s: BetreiberSchluessel, token: string): str
   return hmac(s.sponsor, "sponsor:freigabe", token);
 }
 
+/** Prüfwert eines Sponsor-Links für Zwischenstand und Bericht (Plan 4b, Abschnitt 10). Gespeichert wird nur er. */
+export function sponsorStandPruefwert(s: BetreiberSchluessel, token: string): string {
+  return hmac(s.sponsor, "sponsor:stand", token);
+}
+
 /** Prüfwert einer Vorsitzung oder Sitzung. Gespeichert wird nur er. */
 export function betreiberSitzungPruefwert(s: BetreiberSchluessel, token: string): string {
   return hmac(s.sitzung, "betreiber:sitzung", token);
