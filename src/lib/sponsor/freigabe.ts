@@ -179,6 +179,7 @@ async function vorschauAufbereiten(roh: VorschauRoh, basisUrl: string): Promise<
             antwortTage: a.verlosung_antwort_tage!,
             beginn,
             ende,
+            bestaetigtBis: new Date(ende.getTime() + a.nachfrist_stunden * 3_600_000),
           })
         : null,
   };

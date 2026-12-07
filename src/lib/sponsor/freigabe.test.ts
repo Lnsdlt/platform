@@ -125,7 +125,7 @@ describe("Vorschau laden", () => {
     expect(r.vorschau.eckdaten.map((e) => e.name).filter((n) => /Lösch/.test(n) && /Los|Gewinner/.test(n))).toEqual([]);
     const text = r.vorschau.seite.formular.texte.verlosung!;
     expect(text).toContain("Zu gewinnen: Ein signierter Ball.");
-    expect(text).not.toMatch(/\{[a-z]+\}/);
+    expect(text).not.toMatch(/\{[a-z_]+\}/);
   }, 30_000);
 
   it("Ansehen verbraucht den Link nicht", async () => {

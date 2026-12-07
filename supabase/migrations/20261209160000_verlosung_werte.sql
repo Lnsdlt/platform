@@ -380,7 +380,8 @@ $$;
 
 -- ---- Teilnahmebedingungen der Verlosung, neue Version mit Platzhaltern (Abschnitt 12) ----
 
--- Platzhalter: {sponsor}, {preis}, {gewinner}, {antwortfrist}, {beginn}, {ende}. Die Seite füllt
+-- Platzhalter: {sponsor}, {preis}, {gewinner}, {antwortfrist}, {beginn}, {ende},
+-- {bestaetigt_bis} (Ende plus Nachfrist). Die Seite füllt
 -- sie aus der Aktion; nach der Freischaltung sind diese Werte gesperrt.
 insert into public.einwilligungstext (art, version, text)
 select 'verlosung', coalesce(max(t.version), 0) + 1,
@@ -390,7 +391,7 @@ Teilnahmebedingungen der Verlosung
 
 Veranstalter der Verlosung ist Hometurf. Den Gewinn stellt {sponsor}.
 
-Teilnehmen kann, wer sich vom {beginn} bis zum {ende} für einen Verein anmeldet, die Anmeldung per Mail bestätigt und dieser Verlosung zustimmt. Je Person und Aktion gibt es ein Los. Teilnahmen, die Hometurf vor der Abrechnung als ungültig streicht, nehmen nicht teil.
+Teilnehmen kann, wer sich vom {beginn} bis zum {ende} für einen Verein anmeldet, die Anmeldung bis zum {bestaetigt_bis} per Mail bestätigt und dieser Verlosung zustimmt. Je Person und Aktion gibt es ein Los. Teilnahmen, die Hometurf vor der Abrechnung als ungültig streicht, nehmen nicht teil.
 
 Zu gewinnen: {preis}. Ausgelost werden {gewinner} Gewinner.
 

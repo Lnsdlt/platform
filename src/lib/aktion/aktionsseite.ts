@@ -175,6 +175,7 @@ export async function ladeAktionsseite(d: AktionsseitenAbhaengigkeiten, kennung:
                 antwortTage: z.verlosung_antwort_tage!,
                 beginn: z.beginn,
                 ende: z.ende,
+                bestaetigtBis: z.zaehlt_bis,
               })
             : null,
       },

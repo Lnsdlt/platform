@@ -10,9 +10,13 @@ export interface Verlosungswerte {
   antwortTage: number;
   beginn: Date;
   ende: Date;
+  /** Ende plus Nachfrist: Bis dahin muss die Anmeldung bestätigt sein, sonst fehlt das Los. */
+  bestaetigtBis: Date;
 }
 
-export const VERLOSUNG_PLATZHALTER = ["sponsor", "preis", "gewinner", "antwortfrist", "beginn", "ende"] as const;
+export const VERLOSUNG_PLATZHALTER = ["sponsor", "preis", "gewinner", "antwortfrist", "beginn", "ende", "bestaetigt_bis"] as const;
+
+const MUSTER = new RegExp(`\\{(${VERLOSUNG_PLATZHALTER.join("|")})\\}`, "g");
 
 const DATUM = new Intl.DateTimeFormat("de-DE", {
   timeZone: "Europe/Berlin",
@@ -32,6 +36,7 @@ export function verlosungstextFuellen(text: string, w: Verlosungswerte): string 
     antwortfrist: String(w.antwortTage),
     beginn: `${DATUM.format(w.beginn)} Uhr`,
     ende: `${DATUM.format(w.ende)} Uhr`,
+    bestaetigt_bis: `${DATUM.format(w.bestaetigtBis)} Uhr`,
   };
-  return text.replace(/\{(sponsor|preis|gewinner|antwortfrist|beginn|ende)\}/g, (_, n: keyof typeof werte) => werte[n]);
+  return text.replace(MUSTER, (_, n: keyof typeof werte) => werte[n]);
 }

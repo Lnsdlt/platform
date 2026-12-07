@@ -126,7 +126,8 @@ describe("Aktionsseite: welche Seite", () => {
     const s = await seite({ verlosung: true, verlosungGewinner: 3, texte: { ...texte, verlosung: mit.id } });
     const a = await laufend(s.kennung);
     const text = a.formular.texte.verlosung!;
-    expect(text).not.toMatch(/\{[a-z]+\}/);
+    expect(text).not.toMatch(/\{[a-z_]+\}/);
+    expect(text).toMatch(/die Anmeldung bis zum \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2} Uhr per Mail bestätigt/);
     expect(text).toContain("Zu gewinnen: Zwei Karten für ein Heimspiel.");
     expect(text).toContain("Ausgelost werden 3 Gewinner.");
     expect(text).toContain("innerhalb von 14 Tagen");

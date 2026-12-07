@@ -105,17 +105,19 @@ describe("Teilnahmebedingungen mit Platzhaltern (Abschnitt 12)", () => {
       antwortTage: 14,
       beginn: new Date("2027-03-01T09:00:00Z"),
       ende: new Date("2027-04-30T16:00:00Z"),
+      bestaetigtBis: new Date("2027-05-01T16:00:00Z"),
     });
-    expect(voll).not.toMatch(/\{(sponsor|gewinner|antwortfrist|beginn|ende)\}/);
+    expect(voll).not.toMatch(/\{(sponsor|gewinner|antwortfrist|beginn|ende|bestaetigt_bis)\}/);
     expect(voll).toContain("Den Gewinn stellt Beispiel {preis} GmbH.");
     expect(voll).toContain("vom 01.03.2027, 10:00 Uhr bis zum 30.04.2027, 18:00 Uhr");
     expect(voll).toContain("Ausgelost werden 2 Gewinner.");
+    expect(voll).toContain("die Anmeldung bis zum 01.05.2027, 18:00 Uhr per Mail bestätigt");
   });
 
   it("ältere Versionen ohne Platzhalter bleiben unverändert", () => {
     const alt = "ENTWURF: Beispieltext ohne Platzhalter.";
     expect(
-      verlosungstextFuellen(alt, { sponsor: "S", preis: "P", gewinner: 1, antwortTage: 14, beginn: new Date(), ende: new Date() }),
+      verlosungstextFuellen(alt, { sponsor: "S", preis: "P", gewinner: 1, antwortTage: 14, beginn: new Date(), ende: new Date(), bestaetigtBis: new Date() }),
     ).toBe(alt);
   });
 
