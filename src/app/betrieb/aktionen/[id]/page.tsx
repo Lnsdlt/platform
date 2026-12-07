@@ -118,6 +118,15 @@ function VereinZeile({ a, z }: { a: AktionSeite; z: VereinsZeile }) {
       <td>{z.tageSeitLetzter == null ? "–" : z.tageSeitLetzter}</td>
       <td>{janein(z.obergrenzeErreicht)}</td>
       <td>
+        {entwurf ? (
+          "–"
+        ) : (
+          <Link href={`/betrieb/aktionen/${a.id}/pruefung/${v.aktion_je_verein_id}`} prefetch={false}>
+            {v.auffaellig} prüfen
+          </Link>
+        )}
+      </td>
+      <td>
         {!v.zurueckgezogen && v.ansprechperson && (
           <Formular aktion={einladenAktion} knopf={v.eingeladen ? "Erneut einladen" : "Einladen"} texte={EINGELADEN}>
             <input type="hidden" name={FELD.verein} value={v.verein_id} />
@@ -307,6 +316,7 @@ function Bereich({ a, f, sortierung }: { a: AktionSeite; f: FreigabenDerAktion; 
                 Letzte Teilnahme vor Tagen
               </Sortierkopf>
               <th>Obergrenze erreicht</th>
+              <th>Auffälligkeiten</th>
               <th>Handlungen</th>
             </tr>
           </thead>

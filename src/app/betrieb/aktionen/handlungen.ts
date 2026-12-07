@@ -12,6 +12,7 @@ import {
 } from "@/lib/betrieb/aktionen";
 import { freigabeAnfragen, freigabeNameEntfernen, freigabeWiderrufen } from "@/lib/betrieb/freigabe";
 import { aktionFreischalten } from "@/lib/betrieb/freischalten";
+import { streichen, streichungAufheben } from "@/lib/betrieb/streichen";
 import { einladen, vorpruefung } from "@/lib/betrieb/vereine";
 import { handlung } from "../handlung";
 import { AKTIONSFELDER, FELD, type AktionsAntwort } from "./texte";
@@ -112,4 +113,20 @@ export async function freischaltenAktion(_v: AktionsAntwort | null, f: FormData)
     undefined,
     (r) => (r.gescheitert > 0 ? "teilweise" : undefined),
   );
+}
+
+/** Streichen je Teilnahme oder Gruppe: Das Formular schickt die gezeigten Kennungen (Plan 4b, Abschnitt 4). */
+export async function streichenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_streichen", (d, g) =>
+    streichen(d, {
+      ...g,
+      aktionJeVereinId: f.get(FELD.aktionJeVerein),
+      teilnahmen: f.getAll(FELD.teilnahme),
+      grund: f.get(FELD.grund),
+    }),
+  );
+}
+
+export async function streichungAufhebenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_streichung_aufheben", (d, g) => streichungAufheben(d, { ...g, teilnahme: f.get(FELD.teilnahme) }));
 }

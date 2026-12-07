@@ -116,6 +116,8 @@ export interface VereinDerAktion {
   teilnahmen: number;
   /** Zählende Teilnahmen, bestätigt in den letzten 7 Tagen. */
   teilnahmen_7_tage: number;
+  /** Auffällige und nicht gestrichene zählende Teilnahmen (Prüfansicht, Plan 4b Abschnitt 4). */
+  auffaellig: number;
   /** Zeitpunkt der letzten zählenden Teilnahme, oder null. */
   letzte_teilnahme: string | null;
 }

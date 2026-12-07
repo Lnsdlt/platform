@@ -643,7 +643,7 @@ describe("Liste erlaubter Felder", () => {
     );
     expect(Object.keys(seite!.vereine[0]).sort()).toEqual(
       [
-        "aktion_je_verein_id", "ansprechperson", "eingeladen", "kennung", "letzte_teilnahme", "name", "teilnahmen",
+        "aktion_je_verein_id", "ansprechperson", "auffaellig", "eingeladen", "kennung", "letzte_teilnahme", "name", "teilnahmen",
         "teilnahmen_7_tage", "verein_id", "zugesagt", "zurueckgezogen",
       ].sort(),
     );
