@@ -165,18 +165,20 @@ describe("Versand je Art", () => {
     expect(await zustand(id)).toBe("ohne_mail");
   });
 
-  it("start geht bei gesetzter Zusage hinaus, ohne Zusage nicht", async () => {
+  it("start geht bei gesetzter Zusage hinaus, start und uebernommen ohne Zusage nicht", async () => {
     const aktionId = await aktion();
     const mit = await vereinIn(aktionId);
     const ohne = await vereinIn(aktionId, false);
     const a = await offen(mit.av, "start");
     const c = await offen(ohne.av, "start");
+    const u = await offen(ohne.av, "uebernommen");
     const { s } = await versenden();
     expect(an(s, mit.email)).toHaveLength(1);
     expect(an(s, mit.email)[0].betreff).toContain("freigeschaltet");
     expect(an(s, ohne.email)).toEqual([]);
     expect(await zustand(a)).toBe("versendet");
     expect(await zustand(c)).toBe("ohne_mail");
+    expect(await zustand(u)).toBe("ohne_mail");
   });
 
   it("uebernommen nennt die endgültigen Werte aus der übernommenen Zusage", async () => {
@@ -258,6 +260,51 @@ describe("Gescheiterte Mail und fehlende Person", () => {
   });
 });
 
+describe("Liste erlaubter Felder und Markieren", () => {
+  it("die Hüllen geben genau diese Felder heraus, Mail-Daten nur im Versand", async () => {
+    const aktionId = await aktion();
+    const v = await vereinIn(aktionId);
+    const id = await offen(v.av, "start");
+    const b = await betreiber();
+    const pw = betreiberSitzungPruefwert(BS, b.token);
+    const { imBetreiberzugang } = await import("@/lib/db/vereinsvorgang");
+    const [liste, zuVersenden] = await imBetreiberzugang(db.appSql, async (tx) => {
+      const [{ l }] = await tx`select intern.betreiber_benachrichtigungen(${pw}, ${b.d.adressen}) as l`;
+      const [{ o }] = await tx`select intern.betreiber_benachrichtigungen_offen(${pw}, ${b.d.adressen}) as o`;
+      return [l as Record<string, unknown>[], o as Record<string, unknown>[]];
+    });
+    expect(Object.keys(liste.find((x) => x.id === id)!).sort()).toEqual(
+      ["aktion", "aktion_id", "art", "faellig_seit", "id", "verein", "wartet_auf_person"].sort(),
+    );
+    expect(Object.keys(zuVersenden.find((x) => x.id === id)!).sort()).toEqual(
+      ["aktion", "art", "beginn", "betrag_cent", "email", "ende", "id", "nachfrist_stunden", "obergrenze_cent", "quelle_aktion", "sponsor", "verein"].sort(),
+    );
+    const versendet = () =>
+      imBetreiberzugang(db.appSql, async (tx) => {
+        const [{ x }] = await tx`select intern.betreiber_benachrichtigung_versendet(${pw}, ${b.d.adressen}, ${id}) as x`;
+        return x;
+      });
+    expect(await versendet()).toEqual({ versendet: true });
+    // Schon erledigt: kein zweites Markieren, kein zweiter Eintrag.
+    expect(await versendet()).toEqual({ versendet: false });
+    const [{ n }] = await db.sql`
+      select count(*)::int as n from betreiber_protokoll where handlung = 'benachrichtigt' and ${id}::uuid = any(objekte)`;
+    expect(n).toBe(1);
+  });
+
+  it("eine zwischen Lesen und Markieren zurückgezogene Zeile bleibt ohne_mail", async () => {
+    const aktionId = await aktion();
+    const v = await vereinIn(aktionId);
+    const id = await offen(v.av, "start");
+    const b = await betreiber();
+    const r = await benachrichtigungenVersenden(b.d, b.g, async (m) => {
+      if (m.an === v.email) await rueckzugEintragen(b.d, { ...b.g, aktionJeVereinId: v.av, grund: "sonstiges" });
+    });
+    expect(r).toMatchObject({ art: "erledigt" });
+    expect(await zustand(id)).toBe("ohne_mail");
+  });
+});
+
 describe("Liste für die Startseite", () => {
   it("zeigt nur offene, noch passende Benachrichtigungen ohne Personendaten", async () => {
     const aktionId = await aktion();
@@ -296,6 +343,16 @@ describe("Schutz jeder Handlung", () => {
       art: "ungueltig",
     });
     expect(await benachrichtigungenVersenden(b.d, { ...b.g, token: "kaputt" }, s.senden)).toEqual({ art: "ungueltig" });
+    // Nur Vorsitzung (ohne zweiten Faktor) und eine Adresse, die nicht mehr in der Liste steht.
+    const vor = neuesToken();
+    await db.sql`
+      insert into betreiber_sitzung (pruefwert, betreiber_id, art, laeuft_ab)
+      values (${betreiberSitzungPruefwert(BS, vor)}, ${b.id}, 'vorsitzung', now() + interval '10 minutes')`;
+    expect(await benachrichtigungenVersenden(b.d, { ...b.g, token: vor }, s.senden)).toEqual({ art: "ungueltig" });
+    const c = await betreiber();
+    expect(await benachrichtigungenVersenden({ ...c.d, adressen: ["andere@beispiel.invalid"] }, c.g, s.senden)).toEqual({
+      art: "ungueltig",
+    });
     expect(
       await benachrichtigungenVersenden({ ...b.d, umgebung: "produktion" }, b.g, s.senden),
     ).toEqual({ art: "gesperrt" });

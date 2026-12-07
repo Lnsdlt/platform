@@ -280,7 +280,8 @@ describe("Versand gleichzeitig mit Speichern", () => {
       });
       await warte(30);
       const speichern = speichernMitNeuemBetrag(b, aktionId);
-      if (runde % 2 === 0) await warteAufSperren(1);
+      // Speichern wartet auf die vom Versand geschlossene Zeile.
+      await warteAufSperren(1);
       freigeben();
       const ergebnisse = await Promise.allSettled([versand, speichern]);
       for (const e of ergebnisse) expect(e.status, String((e as PromiseRejectedResult).reason)).toBe("fulfilled");

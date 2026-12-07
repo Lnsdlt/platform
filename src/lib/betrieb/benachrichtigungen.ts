@@ -64,6 +64,8 @@ export function benachrichtigungsMail(basisUrl: string, b: ZuVersenden): Mail {
     b.quelle_aktion === null || b.betrag_cent === null || b.obergrenze_cent === null ||
     b.beginn === null || b.ende === null || b.nachfrist_stunden === null
   ) {
+    // Nach heutiger Logik unerreichbar: "uebernommen" passt nur mit gesetzter Zusage, und nach
+    // der Freischaltung wird nichts zurückgesetzt. Sonst bliebe die Zeile offen.
     throw new Error("Zur Übernahme fehlen die Werte der Zusage.");
   }
   return baueUebernahmeMail({
