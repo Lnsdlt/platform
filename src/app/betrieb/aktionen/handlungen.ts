@@ -11,6 +11,7 @@ import {
   type AktionsFelder,
 } from "@/lib/betrieb/aktionen";
 import { freigabeAnfragen, freigabeNameEntfernen, freigabeWiderrufen } from "@/lib/betrieb/freigabe";
+import { aktionFreischalten } from "@/lib/betrieb/freischalten";
 import { einladen, vorpruefung } from "@/lib/betrieb/vereine";
 import { handlung } from "../handlung";
 import { AKTIONSFELDER, FELD, type AktionsAntwort } from "./texte";
@@ -100,5 +101,15 @@ export async function freigabeWiderrufenAktion(_v: AktionsAntwort | null, f: For
 export async function freigabeNameEntfernenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
   return handlung("betrieb_freigabe_name_entfernen", (d, g) =>
     freigabeNameEntfernen(d, { ...g, freigabeId: f.get(FELD.freigabe) }),
+  );
+}
+
+/** Freischalten und danach alle offenen Benachrichtigungen verschicken (Plan 4a, Abschnitt 6). */
+export async function freischaltenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung(
+    "betrieb_freischalten",
+    (d, g) => aktionFreischalten(d, { ...g, aktionId: f.get(FELD.aktion) }, (m) => d.versand.senden(m)),
+    undefined,
+    (r) => (r.gescheitert > 0 ? "teilweise" : undefined),
   );
 }

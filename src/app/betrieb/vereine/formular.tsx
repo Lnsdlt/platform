@@ -7,19 +7,23 @@ type Aktion<A extends string> = (vorher: A | null, formData: FormData) => Promis
 /**
  * Formular einer Handlung mit Ergebnistext. Schlichtes HTML ohne eigene Gestaltung. Mit
  * `behalten` bleiben die Eingaben bei einer Ablehnung stehen (React leert ein Formular nach
- * jeder Server Action) und werden nur nach Erfolg zurückgesetzt, für lange Formulare.
+ * jeder Server Action) und werden nur nach Erfolg zurückgesetzt, für lange Formulare. Mit
+ * `ohneKnopf` bleibt nur der Ergebnistext stehen: für eine Handlung, die nach Erfolg nicht mehr
+ * möglich ist, deren Meldung aber sichtbar bleiben soll.
  */
 export function Formular<A extends string>({
   aktion,
   knopf,
   texte,
   behalten = false,
+  ohneKnopf = false,
   children,
 }: {
   aktion: Aktion<A>;
   knopf: string;
   texte: Record<A, string>;
   behalten?: boolean;
+  ohneKnopf?: boolean;
   children?: ReactNode;
 }) {
   const [antwort, absenden, laeuft] = useActionState<A | null, FormData>(aktion, null);
@@ -43,11 +47,13 @@ export function Formular<A extends string>({
     >
       {children}
       {antwort && <p role={antwort === "erledigt" ? "status" : "alert"}>{texte[antwort]}</p>}
-      <p>
-        <button type="submit" disabled={laeuft}>
-          {knopf}
-        </button>
-      </p>
+      {!ohneKnopf && (
+        <p>
+          <button type="submit" disabled={laeuft}>
+            {knopf}
+          </button>
+        </p>
+      )}
     </form>
   );
 }

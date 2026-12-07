@@ -410,6 +410,7 @@ describe("Mandantentrennung", () => {
       "betreiber_abmelden",
       "betreiber_aktion",
       "betreiber_aktion_anlegen",
+      "betreiber_aktion_freischalten",
       "betreiber_aktion_speichern",
       "betreiber_aktionen",
       "betreiber_ansprechperson_auskunft",

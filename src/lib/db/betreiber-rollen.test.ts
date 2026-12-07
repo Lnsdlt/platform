@@ -42,6 +42,7 @@ const FUNKTIONEN: Record<string, string[]> = {
     "intern.betreiber_abmelden",
     "intern.betreiber_aktion",
     "intern.betreiber_aktion_anlegen",
+    "intern.betreiber_aktion_freischalten",
     "intern.betreiber_aktion_speichern",
     "intern.betreiber_aktionen",
     "intern.betreiber_ansprechperson_auskunft",

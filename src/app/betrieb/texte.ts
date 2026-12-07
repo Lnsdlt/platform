@@ -92,4 +92,5 @@ export const HANDLUNG_TEXT: Record<string, string> = {
   freigabe_angefragt: "Freigabe beim Sponsor angefragt",
   freigabe_widerrufen: "Freigabe-Anfrage widerrufen",
   freigabe_name_entfernt: "Name in einer Freigabe entfernt",
+  aktion_freigeschaltet: "Aktion freigeschaltet",
 };

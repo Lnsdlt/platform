@@ -74,7 +74,10 @@ export type Ablehnung =
   | "hoechstzahl"
   | "schon_dabei"
   | "abhaengig"
-  | "kennung_vergeben";
+  | "kennung_vergeben"
+  | "ohne_geld"
+  | "ohne_verein"
+  | "ohne_freigabe";
 
 export type Ergebnis<T = unknown> = ({ art: "erledigt" } & T) | { art: Ablehnung };
 
@@ -164,7 +167,7 @@ function ablehnungAus(fehler: unknown): Ablehnung | null {
 
 /**
  * Führt eine Hülle aus. Erwartete Fehler werden zur Ablehnung, alles andere wirft weiter.
- * `zusatz` ordnet Fehler zu, die nur bei bestimmten Hüllen erwartet sind.
+ * `zusatz` ordnet Fehler zu, die nur bei bestimmten Hüllen erwartet sind, und hat Vorrang.
  */
 export async function huelle<T>(
   d: BetriebsAbhaengigkeiten,
@@ -175,7 +178,8 @@ export async function huelle<T>(
     return { wert: await imBetreiberzugang(d.sql, arbeit) };
   } catch (fehler) {
     const f = fehler as { code?: unknown; constraint_name?: unknown };
-    const ablehnung = ablehnungAus(fehler) ?? zusatz?.(String(f?.code ?? ""), String(f?.constraint_name ?? ""));
+    // Der Zusatz einer Hülle geht vor: Er ordnet Codes ein, die dort anders gemeint sind.
+    const ablehnung = zusatz?.(String(f?.code ?? ""), String(f?.constraint_name ?? "")) ?? ablehnungAus(fehler);
     if (ablehnung) return { ablehnung };
     throw fehler;
   }
