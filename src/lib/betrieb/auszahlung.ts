@@ -1,6 +1,7 @@
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { imBetreiberzugang } from "@/lib/db/vereinsvorgang";
 import { istTokenForm } from "@/lib/sicherheit/pruefwerte";
+import { berlinTag, tagText } from "@/lib/tag";
 import { datum, euroMitVorzeichenInCent } from "./eingaben";
 import { KORREKTUR_GRUENDE, type KorrekturGrund } from "./korrekturgruende";
 import { huelle, kennung, vorpruefung, type Ablehnung, type Ergebnis, type Grundlage } from "./vereine";
@@ -47,17 +48,6 @@ export interface Auszahlungsliste {
   vereine: AuszahlungsZeile[] | null;
 }
 
-/** Summen kommen aus jsonb als bigint-Zahl. Größer als 2^53 werden sie nie (Spalten integer). */
-function zahlen(z: AuszahlungsZeile): AuszahlungsZeile {
-  return {
-    ...z,
-    korrekturen_cent: Number(z.korrekturen_cent),
-    summe_cent: Number(z.summe_cent),
-    vermerkt_cent: Number(z.vermerkt_cent),
-    offen_cent: Number(z.offen_cent),
-  };
-}
-
 /** Auszahlungsliste einer Aktion. Null ohne gültige Sitzung, für eine unbekannte Aktion oder bei Sperre. */
 export async function auszahlungslisteLesen(
   d: BetriebsAbhaengigkeiten,
@@ -71,8 +61,7 @@ export async function auszahlungslisteLesen(
     const [{ x }] = await tx`select intern.betreiber_auszahlungsliste(${pw}, ${d.adressen}, ${id}) as x`;
     return x as Auszahlungsliste | null;
   });
-  if (!liste) return null;
-  return { ...liste, vereine: liste.vereine?.map(zahlen) ?? null };
+  return liste;
 }
 
 /** Fehlercodes von Korrektur und Vermerk. */
@@ -139,13 +128,6 @@ export async function auszahlungVermerken(
 
 // ---- CSV (Abschnitt 8) ----
 
-const TAG_BERLIN = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Berlin",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
 /** Betrag für Tabellenprogramme: Komma, zwei Nachkommastellen, ohne Tausenderpunkt und ohne €. */
 export function csvBetrag(cent: number): string {
   if (!Number.isSafeInteger(cent)) throw new RangeError("Ein Geldbetrag muss eine ganze Zahl in Cent sein.");
@@ -163,12 +145,6 @@ export function csvText(wert: string): string {
   return /[;"\r\n]/.test(sicher) ? `"${sicher.replaceAll('"', '""')}"` : sicher;
 }
 
-/** "JJJJ-MM-TT" als "TT.MM.JJJJ". */
-function tag(iso: string): string {
-  const [j, m, t] = iso.split("-");
-  return `${t}.${m}.${j}`;
-}
-
 const KOPF = ["Verein", "Kennung", "Gezählt", "Gestrichen", "Grundbetrag", "Korrekturen", "Summe", "Letzter Vermerk", "Offen"];
 
 /** CSV der Auszahlungsliste: UTF-8 mit BOM, Semikolon, Zeilenende CRLF. Leer vor dem Einfrieren. */
@@ -184,7 +160,7 @@ export function auszahlungsCsv(liste: Auszahlungsliste): string {
         csvBetrag(z.grundbetrag_cent),
         csvBetrag(z.korrekturen_cent),
         csvBetrag(z.summe_cent),
-        z.letzter_vermerk ? tag(z.letzter_vermerk.datum) : "",
+        z.letzter_vermerk ? tagText(z.letzter_vermerk.datum) : "",
         csvBetrag(z.offen_cent),
       ].join(";"),
     );
@@ -194,6 +170,6 @@ export function auszahlungsCsv(liste: Auszahlungsliste): string {
 
 /** Dateiname mit Kennung der Aktion und dem Tag des Einfrierens in Berlin. */
 export function csvDateiname(liste: Auszahlungsliste): string {
-  const stichtag = liste.eingefroren_am ? TAG_BERLIN.format(new Date(liste.eingefroren_am)) : "offen";
+  const stichtag = liste.eingefroren_am ? berlinTag(new Date(liste.eingefroren_am)) : "offen";
   return `auszahlung-${liste.aktion_id}-${stichtag}.csv`;
 }

@@ -4,6 +4,7 @@ import { geldJeTeilnahme, type GeldJeTeilnahmeStand } from "@/kampagnentypen/gel
 import { euro } from "@/lib/geld";
 import { istTokenForm, sitzungPruefwert } from "@/lib/sicherheit/pruefwerte";
 import { herkunftErlaubt, type VereinsAbhaengigkeiten } from "@/lib/verein/zugang";
+import type { KorrekturGrund } from "@/lib/betrieb/korrekturgruende";
 
 // Zusage des Vereins (Plan 3, Abschnitt 3). Die Seite bekommt Rohwerte und Prüfwert aus
 // intern.verein_aktionen und schickt nur den Prüfwert zurück. Die Momentaufnahme schreibt
@@ -39,7 +40,7 @@ interface AktionRoh {
     gestrichen: number;
     grundbetrag_cent: number;
     gestrichen_nach_grund: Record<string, number>;
-    korrekturen: { betrag_cent: number; grund: string; zeitpunkt: string }[];
+    korrekturen: { betrag_cent: number; grund: KorrekturGrund; zeitpunkt: string }[];
     summe_cent: number;
     offen_cent: number;
     letzter_vermerk: { datum: string; betrag_cent: number } | null;
@@ -86,7 +87,7 @@ export interface AktionDesVereins {
     gestrichen: number;
     grundbetragCent: number;
     gestrichenNachGrund: Record<string, number>;
-    korrekturen: { betragCent: number; grund: string; zeitpunkt: Date }[];
+    korrekturen: { betragCent: number; grund: KorrekturGrund; zeitpunkt: Date }[];
     summeCent: number;
     offenCent: number;
     letzterVermerk: { datum: string; betragCent: number } | null;
@@ -198,9 +199,8 @@ function aufbereiten(r: AktionRoh): AktionDesVereins {
             grund: k.grund,
             zeitpunkt: new Date(k.zeitpunkt),
           })),
-          // Summen kommen aus jsonb als bigint-Zahl.
-          summeCent: Number(r.abrechnung.summe_cent),
-          offenCent: Number(r.abrechnung.offen_cent),
+          summeCent: r.abrechnung.summe_cent,
+          offenCent: r.abrechnung.offen_cent,
           letzterVermerk: r.abrechnung.letzter_vermerk
             ? { datum: r.abrechnung.letzter_vermerk.datum, betragCent: r.abrechnung.letzter_vermerk.betrag_cent }
             : null,

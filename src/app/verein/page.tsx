@@ -3,9 +3,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { KnopfFormular } from "@/app/_teile/knopf-formular";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
-import { KORREKTUR_GRUND_TEXT, type KorrekturGrund } from "@/lib/betrieb/korrekturgruende";
+import { KORREKTUR_GRUND_TEXT } from "@/lib/betrieb/korrekturgruende";
 import { euro } from "@/lib/geld";
 import { euroMitVorzeichen } from "@/lib/geld-vorzeichen";
+import { tagText } from "@/lib/tag";
 import { streichGruende } from "@/lib/mail/vereinsmail";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { kiAnbieter, vereinsAbhaengigkeiten } from "@/lib/server/verein-abhaengigkeiten";
@@ -370,12 +371,6 @@ function Material({ m, kiAn }: { m: Materialpaket; kiAn: boolean }) {
 }
 
 /** Zahlen der Abrechnung (Plan 4b, Abschnitt 6): Streichungen nur als Zahl je Grund. */
-/** "JJJJ-MM-TT" als "TT.MM.JJJJ". */
-function datumText(iso: string): string {
-  const [j, m, t] = iso.split("-");
-  return `${t}.${m}.${j}`;
-}
-
 function abrechnungText(r: NonNullable<AktionDesVereins["abrechnung"]>): string {
   const gruende = streichGruende(r.gestrichenNachGrund);
   return (
@@ -421,7 +416,7 @@ function Aktion({
               <ul>
                 {a.abrechnung.korrekturen.map((k, i) => (
                   <li key={i}>
-                    {euroMitVorzeichen(k.betragCent, true)}, {KORREKTUR_GRUND_TEXT[k.grund as KorrekturGrund]}
+                    {euroMitVorzeichen(k.betragCent, true)}, {KORREKTUR_GRUND_TEXT[k.grund]}
                   </li>
                 ))}
               </ul>
@@ -430,7 +425,7 @@ function Aktion({
           )}
           {a.abrechnung.letzterVermerk && (
             <p>
-              Letzter Vermerk zur Auszahlung am {datumText(a.abrechnung.letzterVermerk.datum)}:{" "}
+              Letzter Vermerk zur Auszahlung am {tagText(a.abrechnung.letzterVermerk.datum)}:{" "}
               {euroMitVorzeichen(a.abrechnung.letzterVermerk.betragCent)}.
             </p>
           )}

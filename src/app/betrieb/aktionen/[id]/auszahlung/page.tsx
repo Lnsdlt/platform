@@ -8,6 +8,7 @@ import { KORREKTUR_GRUENDE, KORREKTUR_GRUND_TEXT } from "@/lib/betrieb/korrektur
 import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { euro } from "@/lib/geld";
 import { euroMitVorzeichen } from "@/lib/geld-vorzeichen";
+import { berlinTag, tagText } from "@/lib/tag";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
@@ -20,12 +21,6 @@ import { AUSZAHLUNG_HINWEIS, FELD, KORREKTUR_EINGETRAGEN, KORREKTUR_HINWEIS, VER
 // Auszahlungsliste je Aktion nach dem Stichtag (Plan 4b, Abschnitte 7 und 8): eine Zeile je
 // Verein der Abrechnung, auch mit 0 €, Korrekturen und Vermerke zur Auszahlung. Nur Zahlen und
 // Namen der Vereine. Gerechnet hat Postgres. Kein "use cache".
-
-/** "JJJJ-MM-TT" als "TT.MM.JJJJ". */
-function tag(iso: string): string {
-  const [j, m, t] = iso.split("-");
-  return `${t}.${m}.${j}`;
-}
 
 function Tabelle({ zeilen }: { zeilen: AuszahlungsZeile[] }) {
   return (
@@ -55,7 +50,7 @@ function Tabelle({ zeilen }: { zeilen: AuszahlungsZeile[] }) {
             <td>{euro(z.grundbetrag_cent)}</td>
             <td>{euroMitVorzeichen(z.korrekturen_cent, true)}</td>
             <td>{euro(z.summe_cent)}</td>
-            <td>{z.letzter_vermerk ? tag(z.letzter_vermerk.datum) : "–"}</td>
+            <td>{z.letzter_vermerk ? tagText(z.letzter_vermerk.datum) : "–"}</td>
             <td>{euroMitVorzeichen(z.offen_cent)}</td>
           </tr>
         ))}
@@ -110,7 +105,7 @@ function Verein({ z, heute }: { z: AuszahlungsZeile; heute: string }) {
         <ul>
           {z.vermerke.map((v, i) => (
             <li key={i}>
-              {tag(v.datum)}: {euroMitVorzeichen(v.betrag_cent, true)}
+              {tagText(v.datum)}: {euroMitVorzeichen(v.betrag_cent, true)}
             </li>
           ))}
         </ul>
@@ -134,13 +129,6 @@ function Verein({ z, heute }: { z: AuszahlungsZeile; heute: string }) {
     </section>
   );
 }
-
-const TAG_BERLIN = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Berlin",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 
 function Bereich({ l }: { l: Auszahlungsliste }) {
   return (
@@ -170,7 +158,7 @@ function Bereich({ l }: { l: Auszahlungsliste }) {
               <h2>Je Verein</h2>
               <p>{KORREKTUR_HINWEIS}</p>
               {l.vereine.map((z) => (
-                <Verein key={z.abrechnung_verein_id} z={z} heute={TAG_BERLIN.format(new Date())} />
+                <Verein key={z.abrechnung_verein_id} z={z} heute={berlinTag(new Date())} />
               ))}
             </>
           )}

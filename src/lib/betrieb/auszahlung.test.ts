@@ -289,6 +289,9 @@ describe("Auszahlungsliste (Abschnitt 8)", () => {
     expect(await korrekturEintragen(s.b.d, { ...fremd, token: s.b.token, origin: "https://fremd.invalid" })).toEqual({
       art: "abgelehnt",
     });
+    expect(await auszahlungVermerken(s.b.d, { ...fremd, token: s.b.token, origin: "https://fremd.invalid" })).toEqual({
+      art: "abgelehnt",
+    });
     expect(await korrektur(s.b, crypto.randomUUID(), "1")).toEqual({ art: "nicht_gefunden" });
     expect(await vermerk(s.b, crypto.randomUUID(), "1")).toEqual({ art: "nicht_gefunden" });
     expect(await korrektur(s.b, "x", "1")).toEqual({ art: "nicht_gefunden" });
