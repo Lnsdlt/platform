@@ -12,7 +12,14 @@ import {
   type VereinMitDaten,
 } from "./testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
-import { imVereinsvorgang, VORGANGSROLLE, ZUGANGSROLLE } from "./vereinsvorgang";
+import {
+  BETREIBERROLLE,
+  FRISTENROLLE,
+  imVereinsvorgang,
+  SPONSORROLLE,
+  VORGANGSROLLE,
+  ZUGANGSROLLE,
+} from "./vereinsvorgang";
 
 // Regel 4: Jede Tabelle mit Personen- oder Mandantenbezug hat RLS, mit Test.
 // Hier gilt das für jede Tabelle in public. Kommt eine Tabelle dazu, schlägt der erste
@@ -24,14 +31,23 @@ const ALLE_TABELLEN = [
   "aktion_je_verein",
   "anfrage_zaehler",
   "ansprechperson",
+  "benachrichtigung",
+  "betreiber",
+  "betreiber_link",
+  "betreiber_protokoll",
+  "betreiber_sitzung",
   "betrieb_einstellung",
+  "datenschutzhinweis_sponsor",
   "datenschutzhinweis_verein",
   "einwilligung_ereignis",
   "einwilligungstext",
   "fan",
+  "freigabe_vorlage",
   "ki_aufruf",
   "link_token",
   "sponsor",
+  "sponsor_freigabe",
+  "sponsor_freigabe_anfrage",
   "teilnahme",
   "textfreigabe",
   "textvorschlag",
@@ -45,6 +61,7 @@ const ALLE_TABELLEN = [
   "werbekennzeichnung",
   "zusage",
   "zusage_geld_je_teilnahme",
+  "zusage_rueckzug",
   "zusagetext",
 ];
 
@@ -129,7 +146,7 @@ describe("Rechte und Rollen", () => {
     await db.migrationsSql`drop table spaetere_tabelle`;
   });
 
-  it("legt die Login-Rolle der Anwendung ohne eigene Rechte an: kein Superuser, kein BYPASSRLS, nur Mitglied von fan_vorgang und verein_zugang", async () => {
+  it("legt die Login-Rolle der Anwendung ohne eigene Rechte an: kein Superuser, kein BYPASSRLS, nur Mitglied der vorgesehenen Rollen", async () => {
     const [rolle] = await db.sql`
       select rolcanlogin, rolsuper, rolbypassrls, rolinherit, rolcreaterole, rolcreatedb
       from pg_roles where rolname = ${APP_ROLLE}`;
@@ -148,7 +165,10 @@ describe("Rechte und Rollen", () => {
       join pg_roles g on g.oid = m.roleid join pg_roles u on u.oid = m.member
       where u.rolname = ${APP_ROLLE}`;
     expect(mitglied.map((m) => ({ ...m })).sort((x, y) => x.rolname.localeCompare(y.rolname))).toEqual([
+      { rolname: BETREIBERROLLE, admin_option: false },
       { rolname: VORGANGSROLLE, admin_option: false },
+      { rolname: FRISTENROLLE, admin_option: false },
+      { rolname: SPONSORROLLE, admin_option: false },
       { rolname: ZUGANGSROLLE, admin_option: false },
     ]);
   });
@@ -363,7 +383,6 @@ describe("Mandantentrennung", () => {
       "bestaetigungslink_verein",
       "fan_link_verein",
       "formular_zeiten",
-      "fristen",
       "geldzaehler",
       "loeschen",
       "rate_zaehlen",
@@ -387,13 +406,56 @@ describe("Mandantentrennung", () => {
       "auskunft_anzahl",
       "bestaetigen",
       "bestaetigungslink_verein",
+      "betreiber_abgleichen",
+      "betreiber_abmelden",
+      "betreiber_aktion",
+      "betreiber_aktion_anlegen",
+      "betreiber_aktion_speichern",
+      "betreiber_aktionen",
+      "betreiber_ansprechperson_auskunft",
+      "betreiber_ansprechperson_einsetzen",
+      "betreiber_ansprechperson_ersetzen",
+      "betreiber_ansprechperson_loeschen",
+      "betreiber_benachrichtigung_versendet",
+      "betreiber_benachrichtigungen",
+      "betreiber_benachrichtigungen_offen",
+      "betreiber_code_pruefen",
+      "betreiber_einladen",
+      "betreiber_einrichten",
+      "betreiber_formular_zeiten",
+      "betreiber_freigabe_anfragen",
+      "betreiber_freigabe_auskunft",
+      "betreiber_freigabe_name_entfernen",
+      "betreiber_freigabe_widerrufen",
+      "betreiber_freigaben",
+      "betreiber_kennung_aendern",
+      "betreiber_link_einloesen",
+      "betreiber_login_anfordern",
+      "betreiber_protokoll_lesen",
+      "betreiber_rate_zaehlen",
+      "betreiber_rueckzug",
+      "betreiber_sponsor_speichern",
+      "betreiber_startseite",
+      "betreiber_verein",
+      "betreiber_verein_aendern",
+      "betreiber_verein_anlegen",
+      "betreiber_verein_entfernen",
+      "betreiber_verein_hinzufuegen",
+      "betreiber_vereine",
+      "betreiber_vorsitzung_schluessel",
+      "betreiber_zuruecksetzen",
       "fan_link_verein",
       "formular_zeiten",
       "fristen",
+      "fristen_bis_d1",
       "fristen_schritt2",
+      "fristen_schritt3",
       "geldzaehler",
       "loeschen",
       "rate_zaehlen",
+      "sponsor_freigeben",
+      "sponsor_rate_zaehlen",
+      "sponsor_vorschau",
       "verein_abmelden",
       "verein_aktionen",
       "verein_auskunft",

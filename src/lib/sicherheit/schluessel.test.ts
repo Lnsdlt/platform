@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leseSchluessel, leseSitzungsSchluessel } from "./schluessel";
+import { leseBetreiberSchluessel, leseSchluessel, leseSitzungsSchluessel } from "./schluessel";
 
 // SITZUNG_SCHLUESSEL (Plan 3, Abschnitt 12): dieselben Prüfungen wie die anderen Schlüssel.
 
@@ -35,6 +35,41 @@ describe("leseSitzungsSchluessel", () => {
     expect(leseSitzungsSchluessel({ SITZUNG_SCHLUESSEL: beispiel }, "lokal", andere)).toBe(beispiel);
     for (const art of ["test", "produktion"] as const) {
       expect(() => leseSitzungsSchluessel({ SITZUNG_SCHLUESSEL: beispiel }, art, andere)).toThrow(/Beispielwert/);
+    }
+  });
+});
+
+describe("leseBetreiberSchluessel", () => {
+  const WERT = "test-betreiber-schluessel-nur-fuer-tests-00005";
+  const sonstige = [...Object.values(andere), "test-sitzung-schluessel-nur-fuer-tests-0000004"];
+
+  it("leitet getrennte Teilschlüssel ab, die vom Ausgangsschlüssel abhängen", () => {
+    const s = leseBetreiberSchluessel({ BETREIBER_SCHLUESSEL: WERT }, "test", sonstige);
+    expect(s.totp).toHaveLength(32);
+    const teile = [s.totp.toString("hex"), s.link, s.sitzung, s.sponsor];
+    expect(new Set(teile).size).toBe(4);
+    for (const t of teile) expect(t).not.toContain(Buffer.from(WERT).toString("hex"));
+    const gleich = leseBetreiberSchluessel({ BETREIBER_SCHLUESSEL: WERT }, "test", sonstige);
+    expect(gleich.link).toBe(s.link);
+    const anders = leseBetreiberSchluessel({ BETREIBER_SCHLUESSEL: `${WERT}x` }, "test", sonstige);
+    expect(anders.link).not.toBe(s.link);
+  });
+
+  it("weist fehlende, kurze, doppelte und außerhalb von lokal die Beispielwerte ab, ohne den Wert zu nennen", () => {
+    expect(() => leseBetreiberSchluessel({}, "lokal", sonstige)).toThrow(/BETREIBER_SCHLUESSEL fehlt/);
+    expect(() => leseBetreiberSchluessel({ BETREIBER_SCHLUESSEL: "kurz" }, "lokal", sonstige)).toThrow(
+      /kürzer als 32/,
+    );
+    expect(() => leseBetreiberSchluessel({ BETREIBER_SCHLUESSEL: sonstige[0] }, "test", sonstige)).toThrow(
+      /verschieden/,
+    );
+    const beispiel = "nur-lokal-beispiel-betreiber-schluessel-0";
+    expect(() => leseBetreiberSchluessel({ BETREIBER_SCHLUESSEL: beispiel }, "test", sonstige)).toThrow(/Beispielwert/);
+    expect(leseBetreiberSchluessel({ BETREIBER_SCHLUESSEL: beispiel }, "lokal", sonstige).link).toMatch(/^[0-9a-f]{64}$/);
+    try {
+      leseBetreiberSchluessel({ BETREIBER_SCHLUESSEL: sonstige[0] }, "test", sonstige);
+    } catch (fehler) {
+      expect(String(fehler)).not.toContain(sonstige[0]);
     }
   });
 });

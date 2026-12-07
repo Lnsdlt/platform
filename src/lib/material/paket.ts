@@ -33,6 +33,8 @@ export interface MaterialRoh {
   jetzt: string;
   zugesagt: boolean;
   vorgemerkt: boolean;
+  /** Rückzug eingetragen: kein Material mehr, auch kein endgültiges (Plan 4a, Abschnitt 7). */
+  zurueckgezogen: boolean;
   einstellungen: unknown;
   wappen: { pruefsumme: string; breite: number; hoehe: number } | null;
   farbe: { farbe: string; schriftfarbe: "schwarz" | "weiss" } | null;
@@ -148,7 +150,7 @@ function kennzeichnungVon(roh: MaterialRoh, kanal: Kanal): Kennzeichnung {
 
 /** Bereitet die Rohdaten auf. Ohne gültige oder vorgemerkte Zusage gibt es kein Material. */
 export function materialAufbereiten(roh: MaterialRoh, basisUrl: string): Materialpaket | "keine_zusage" {
-  if ((!roh.zugesagt && !roh.vorgemerkt) || roh.einstellungen === null) return "keine_zusage";
+  if ((!roh.zugesagt && !roh.vorgemerkt) || roh.zurueckgezogen || roh.einstellungen === null) return "keine_zusage";
   const typ = kampagnentyp(roh.kampagnentyp);
   const link = aktionsLink(basisUrl, roh.kennung);
   const werte: Record<string, string> = {
@@ -268,6 +270,7 @@ export type FreigabeErgebnis =
   | "veraltet"
   | "keine_zusage"
   | "beendet"
+  | "zurueckgezogen"
   | "ungueltig"
   | "abgelehnt"
   | "gesperrt";
@@ -278,6 +281,7 @@ const DB_ERGEBNISSE: readonly FreigabeErgebnis[] = [
   "veraltet",
   "keine_zusage",
   "beendet",
+  "zurueckgezogen",
   "ungueltig",
 ];
 

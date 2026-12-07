@@ -29,6 +29,8 @@ interface AktionRoh {
   fruehere_zusage: boolean;
   /** Entwurf mit gültiger Zusage zu einer anderen Aktion: wird bei Freischaltung übernommen. */
   vorgemerkt: boolean;
+  /** Rückzug eingetragen (Plan 4a, Abschnitt 7). Zahlen und Zugang bleiben. */
+  zurueckgezogen: boolean;
   /** Zählende Teilnahmen, berechnet aus den Teilnahme-Datensätzen (Regel 10). */
   teilnahmen: number;
   zusagetext: { version: number; text: string; pruefsumme: string } | null;
@@ -44,6 +46,8 @@ export type Zustand =
   | "vor_beginn"
   | "laeuft"
   | "beendet"
+  /** Der Verein ist zurückgezogen und die Aktion läuft noch (Plan 4a, Abschnitt 7). */
+  | "zurueckgezogen"
   | "beendet_ohne_zusage";
 
 export interface AktionDesVereins {
@@ -77,8 +81,10 @@ export function zustand(a: {
   zugesagt: boolean;
   zusageMoeglich: boolean;
   vorgemerkt?: boolean;
+  zurueckgezogen?: boolean;
 }): Zustand {
   if (a.jetzt >= a.ende) return a.zugesagt ? "beendet" : "beendet_ohne_zusage";
+  if (a.zurueckgezogen) return "zurueckgezogen";
   if (!a.zugesagt && a.vorgemerkt && a.status === "entwurf") return "wartet_auf_freischaltung";
   if (!a.zugesagt) return a.zusageMoeglich ? "zusage_offen" : "einstellungen_fehlen";
   if (a.status === "entwurf") return "wartet_auf_freischaltung";
@@ -136,6 +142,7 @@ function aufbereiten(r: AktionRoh): AktionDesVereins {
     zugesagt: zugesagtAm !== null,
     zusageMoeglich: offen,
     vorgemerkt: r.vorgemerkt,
+    zurueckgezogen: r.zurueckgezogen,
   });
   const stand =
     r.status === "freigeschaltet" && zugesagtAm !== null && r.betrag_cent !== null && r.obergrenze_cent !== null
@@ -193,6 +200,7 @@ export type ZusageErgebnis =
   | "schon_zugesagt"
   | "geaendert"
   | "beendet"
+  | "zurueckgezogen"
   | "keine_einstellungen"
   | "ungueltig"
   | "abgelehnt"
@@ -203,6 +211,7 @@ const DB_ERGEBNISSE: readonly ZusageErgebnis[] = [
   "schon_zugesagt",
   "geaendert",
   "beendet",
+  "zurueckgezogen",
   "keine_einstellungen",
   "ungueltig",
 ];

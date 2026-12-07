@@ -62,6 +62,7 @@ export interface AktionsEinstellungen {
   fristUnbestaetigtTage?: number;
   pruefFristTage?: number;
   loeschfristOhneWerbungTage?: number;
+  hoechstzahlVereine?: number;
 }
 
 /**
@@ -73,12 +74,12 @@ export async function legeAktionAn(sql: Sql, e: AktionsEinstellungen): Promise<s
   const verlosung = e.verlosung ?? false;
   const [{ id }] = await sql`
     insert into aktion (
-      sponsor_id, titel, kampagnentyp, beginn, ende, nachfrist_stunden,
+      sponsor_id, titel, region, hoechstzahl_vereine, frist_freigabe_name_tage, kampagnentyp, beginn, ende, nachfrist_stunden,
       frist_unbestaetigt_tage, pruef_frist_tage, loeschfrist_ohne_werbung_tage,
       werbe_einwilligung, altersabfrage, mindestalter, verlosung, verlosung_an_werbung_gekoppelt,
       text_datenschutz_id, text_werbung_id, text_verlosung_id
     ) values (
-      ${e.sponsorId}, ${"Beispielaktion " + zufall()}, 'geld_je_teilnahme',
+      ${e.sponsorId}, ${"Beispielaktion " + zufall()}, 'Beispielregion', ${e.hoechstzahlVereine ?? 30}, 1095, 'geld_je_teilnahme',
       ${e.beginn ?? new Date(jetzt - 24 * 3600 * 1000)},
       ${e.ende ?? new Date(jetzt + 27 * 24 * 3600 * 1000)},
       ${e.nachfristStunden ?? 48}, ${e.fristUnbestaetigtTage ?? 7}, ${e.pruefFristTage ?? 14},
@@ -226,8 +227,11 @@ export async function legeBetriebseinstellungAn(sql: Sql): Promise<void> {
       raten_loeschfrist_stunden, mindestzeit_ausfuellen_sekunden, formular_hoechstalter_minuten,
       verein_einladung_gueltig_stunden, verein_login_gueltig_minuten, verein_sitzung_tage,
       raten_verein_login_je_adresse, raten_verein_login_je_ip, frist_ersetzte_ansprechperson_tage,
-      uploads_je_verein_tag, frist_alte_wappen_tage, ki_aufrufe_je_verein_aktion, ki_hoechstdauer_sekunden
-    ) values (3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20, 90, 10, 30, 10, 60)`;
+      uploads_je_verein_tag, frist_alte_wappen_tage, ki_aufrufe_je_verein_aktion, ki_hoechstdauer_sekunden,
+      betreiber_login_gueltig_minuten, betreiber_sitzung_stunden, betreiber_vorsitzung_minuten,
+      betreiber_totp_fehlversuche, raten_betreiber_login_je_adresse, raten_betreiber_login_je_ip,
+      raten_sponsor_je_ip, sponsor_freigabe_gueltig_tage, frist_entfernter_betreiber_tage
+    ) values (3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20, 90, 10, 30, 10, 60, 15, 8, 10, 10, 3, 20, 20, 14, 90)`;
 }
 
 /** Erfundene Ansprechperson eines Vereins (Regel 2), aktiv. */

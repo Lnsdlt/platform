@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fristenAbarbeiten } from "@/lib/fan/fristen";
 import { legeAnsprechpersonAn, legeBetriebseinstellungAn, legeVereinAn, testPruefwert } from "./testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
-import { imVereinsvorgang, imVereinszugang } from "./vereinsvorgang";
+import { imFristenzugang, imVereinsvorgang, imVereinszugang } from "./vereinsvorgang";
 
 // Bauschritt 3, A3: Ersetzen, Löschen auf Wunsch, Auskunft und Fristen der Ansprechperson
 // (docs/plan-bauschritt-3.md, Abschnitte 1 und 8). Nur erfundene Daten (Regel 2).
@@ -226,13 +226,13 @@ describe("Fristen für den Vereinszugang", () => {
 
   it("weist unbekannte Teile weiter ab und behält die Teile aus Schritt 2", async () => {
     await expect(
-      imVereinsvorgang(db.appSql, await legeVereinAn(db.sql, "SV Teil"), (tx) => tx`select intern.fristen('gibtsnicht')`),
+      imFristenzugang(db.appSql, (tx) => tx`select intern.fristen('gibtsnicht')`),
     ).rejects.toThrow(/Unbekannter Teil/);
     await expect(
-      imVereinsvorgang(db.appSql, await legeVereinAn(db.sql, "SV Teil leer"), (tx) => tx`select intern.fristen(null)`),
+      imFristenzugang(db.appSql, (tx) => tx`select intern.fristen(null)`),
     ).rejects.toThrow(/Unbekannter Teil/);
     const bericht = await fristenAbarbeiten({ sql: db.appSql });
-    expect(Object.keys(bericht).sort()).toEqual(["fans", "pruefung", "unbestaetigteTeilnahmen", "verein", "zaehler"]);
+    expect(Object.keys(bericht).sort()).toEqual(["betreiber", "fans", "pruefung", "sponsor", "unbestaetigteTeilnahmen", "verein", "zaehler"]);
   });
 });
 

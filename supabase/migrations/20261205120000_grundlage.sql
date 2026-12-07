@@ -15,7 +15,8 @@ $$;
 -- hometurf_server: Mit dieser Rolle meldet sich die Anwendung an. Sie hat selbst keine Rechte
 -- an Tabellen und darf nur in fan_vorgang wechseln, seit Bauschritt 3 auch in
 -- verein_zugang. Das Passwort wird außerhalb des
--- Repositorys gesetzt (Regel 1). Ohne Passwort ist keine Anmeldung möglich.
+-- Repositorys gesetzt (Regel 1). Ohne Passwort ist keine Anmeldung möglich. Seit Bauschritt 4a
+-- darf sie auch in betreiber_zugang, sponsor_zugang und fristen_zugang wechseln.
 do $$
 begin
   create role hometurf_server login noinherit;
@@ -52,11 +53,15 @@ begin
     select 1 from pg_auth_members m
     join pg_roles g on g.oid = m.roleid
     join pg_roles u on u.oid = m.member
-    -- verein_zugang kommt mit Bauschritt 3 (Migration vereinszugang). Rollen gelten für den
-    -- ganzen Server, deshalb muss diese Prüfung die spätere Mitgliedschaft schon erlauben,
-    -- sonst scheitert jede frische Testdatenbank. Geändert, bevor auf Supabase etwas lief.
+    -- verein_zugang kommt mit Bauschritt 3 (Migration vereinszugang), betreiber_zugang,
+    -- sponsor_zugang und fristen_zugang mit Bauschritt 4a (Migration betreiber_rollen). Rollen
+    -- gelten für den ganzen Server, deshalb muss diese Prüfung die späteren Mitgliedschaften
+    -- schon erlauben, sonst scheitert jede frische Testdatenbank. Geändert, bevor auf Supabase
+    -- etwas lief.
     where (u.rolname = 'hometurf_server'
-           and (g.rolname not in ('fan_vorgang', 'verein_zugang') or m.admin_option))
+           and (g.rolname not in ('fan_vorgang', 'verein_zugang', 'betreiber_zugang',
+                                  'sponsor_zugang', 'fristen_zugang')
+                or m.admin_option))
        or u.rolname = 'fan_vorgang'
   ) then
     raise exception 'Die Rollen fan_vorgang und hometurf_server haben unzulässige Mitgliedschaften.';

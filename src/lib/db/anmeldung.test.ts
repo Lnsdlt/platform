@@ -107,7 +107,13 @@ describe("Auflösen der Aktionsseite", () => {
     const f = await legeFassungAn({ werbeEinwilligung: "pflicht", mindestalter: 16 });
     const treffer = await imVorgang(db.appSql, (tx) => tx`select * from intern.aktionsseite(${f.kennung})`);
     expect(treffer.map((z) => ({ ...z }))).toEqual([
-      { aktion_je_verein_id: f.avId, verein_id: f.vereinId, werbung_pflicht: true, altersabfrage: true },
+      {
+        aktion_je_verein_id: f.avId,
+        verein_id: f.vereinId,
+        werbung_pflicht: true,
+        altersabfrage: true,
+        zurueckgezogen: false,
+      },
     ]);
     expect(
       await imVorgang(db.appSql, (tx) => tx`select * from intern.aktionsseite('gibt-es-nicht')`),

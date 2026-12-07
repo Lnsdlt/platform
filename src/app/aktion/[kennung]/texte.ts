@@ -23,6 +23,9 @@ export const ANTWORT_TEXT: Record<Exclude<FormularAntwort["art"], "eingabe_fehle
   fehler: "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.",
 };
 
+/** Aktionsseite eines zurückgezogenen Vereins während der Laufzeit, ohne Grund (Plan 4a, P4). */
+export const ZURUECKGEZOGEN_TEXT = "Hier sind keine Anmeldungen mehr möglich.";
+
 export interface StandZeilen {
   betrag: string;
   teilnahmen: string;
