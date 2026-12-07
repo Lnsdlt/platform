@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 // Seiten hinter den Links aus Mails an Fans (Plan Bauschritt 5, 5-B): bestätigen, abmelden,
 // löschen. Das Token steht im Fragment (#…), also in keinem Zugriffsprotokoll und in keinem
@@ -25,10 +25,23 @@ function lies(): string {
   return gemerkt.pfad === window.location.pathname ? gemerkt.token : "";
 }
 
-// Öffnet jemand im selben Tab einen weiteren Link, ändert sich nur das Fragment.
+// Entfernt das Fragment aus der Adresszeile. replaceState löst kein hashchange aus.
+function entferne(): void {
+  if (window.location.hash) {
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }
+}
+
+// Öffnet jemand im selben Tab einen weiteren Link, ändert sich nur das Fragment. Erst merken,
+// dann entfernen, auch wenn es derselbe Link ist und React deshalb nicht neu zeichnet.
 function abonniere(neu: () => void): () => void {
-  window.addEventListener("hashchange", neu);
-  return () => window.removeEventListener("hashchange", neu);
+  const wechsel = () => {
+    lies();
+    entferne();
+    neu();
+  };
+  window.addEventListener("hashchange", wechsel);
+  return () => window.removeEventListener("hashchange", wechsel);
 }
 
 export function FragmentLink({
@@ -49,13 +62,8 @@ export function FragmentLink({
   const [ergebnis, setErgebnis] = useState<{ token: string; stand: LinkStand } | null>(null);
   const stand = ergebnis && ergebnis.token === token ? ergebnis.stand : null;
 
-  useEffect(() => {
-    // Erst merken, dann aus der Adresszeile entfernen. replaceState löst kein hashchange aus.
-    lies();
-    if (window.location.hash) {
-      window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-    }
-  }, [token]);
+  // Beim ersten Laden hat getSnapshot das Token schon gemerkt.
+  useEffect(entferne, []);
 
   useEffect(() => {
     if (!token) return;
@@ -79,10 +87,10 @@ export function FragmentLink({
 
   function inhalt(): ReactNode {
     if (token === null) return <p role="status">{LINK_TEXT.laden}</p>;
-    if (token === "") return <p role="status">{LINK_TEXT.unvollstaendig}</p>;
+    if (token === "") return <p role="alert">{LINK_TEXT.unvollstaendig}</p>;
     if (stand === null) return <p role="status">{LINK_TEXT.laden}</p>;
-    // Neu aufbauen je Token, damit kein Formularzustand eines anderen Links stehen bleibt.
-    if (stand === "gueltig") return <Fragment key={token}>{children(token)}</Fragment>;
+    // Nach einem Wechsel ist stand erst null: Der Inhalt wird ausgehängt und neu aufgebaut.
+    if (stand === "gueltig") return children(token);
     if (stand === "ohne_datenbank") return <p role="status">{LINK_TEXT.ohne_datenbank}</p>;
     return <p role="alert">{texte[stand]}</p>;
   }
