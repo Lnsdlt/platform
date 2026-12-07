@@ -435,6 +435,44 @@ describe("Wirkung für den Verein", () => {
     expect(await zusagen(andere)).toBe("zugesagt");
   });
 
+  it("Änderung der Geldwerte gleichzeitig mit dem Rückzug: kein Deadlock, Rücksetzen überspringt den Verein", async () => {
+    // Beide Reihenfolgen: Rückzug hält seine Sperren und die Änderung wartet, oder umgekehrt.
+    for (const zuerst of ["rueckzug", "aenderung"] as const) {
+      const b = await betreiber();
+      const aktionId = await entwurf();
+      const zurueck = await teilnahmeAn(aktionId);
+      const andere = await teilnahmeAn(aktionId);
+      const aendern = () => db.sql`
+        update aktion_geld_je_teilnahme set betrag_cent = betrag_cent + 1 where aktion_id = ${aktionId}`;
+      let zweites: Promise<unknown> | undefined;
+      if (zuerst === "rueckzug") {
+        await db.appSql.begin(async (tx) => {
+          await tx.unsafe("set local role betreiber_zugang");
+          await tx`select intern.betreiber_rueckzug(${b.pw}, ${b.adressen}, ${zurueck.av}, 'sonstiges')`;
+          // postgres.js führt eine Abfrage erst aus, wenn sie erwartet wird.
+          zweites = (async () => aendern())();
+          await warteAufSperren(1);
+        });
+      } else {
+        await db.sql.begin(async (tx) => {
+          await tx`update aktion_geld_je_teilnahme set betrag_cent = betrag_cent + 1 where aktion_id = ${aktionId}`;
+          zweites = (async () => zurueckziehen(b, zurueck.av))();
+          await warteAufSperren(1);
+        });
+      }
+      await zweites;
+      const z = await db.sql`select id, zugesagt_am from aktion_je_verein where id in (${zurueck.av}, ${andere.av})`;
+      const nach = Object.fromEntries(z.map((x) => [x.id, x.zugesagt_am]));
+      // Erst die Änderung: Sie setzt beide zurück, der Rückzug trifft danach eine Zeile ohne Zusage.
+      if (zuerst === "rueckzug") expect(nach[zurueck.av], zuerst).not.toBeNull();
+      else expect(nach[zurueck.av], zuerst).toBeNull();
+      expect(nach[andere.av], zuerst).toBeNull();
+      const [{ n }] = await db.sql`select count(*)::int as n from zusage_rueckzug where aktion_je_verein_id = ${zurueck.av}`;
+      expect(n, zuerst).toBe(1);
+      expect(await zusagen(zurueck), zuerst).toBe("zurueckgezogen");
+    }
+  });
+
   it("Material nach dem Rückzug ist gekennzeichnet; Aktionen zeigen „zurückgezogen“ mit Zahlen", async () => {
     const b = await betreiber();
     const v = await teilnahmeAn(await aktion());

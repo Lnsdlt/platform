@@ -106,9 +106,10 @@ begin
   if now() >= v_aktion.ende + make_interval(hours => v_aktion.nachfrist_stunden) then
     raise exception 'Nach Ende und Nachfrist ist kein Rückzug mehr möglich.' using errcode = 'HTF13';
   end if;
-  -- Zeitpunkt erst unter den Sperren: Er liegt nach jeder Bestätigung, auf die der Rückzug wartete.
-  insert into public.zusage_rueckzug (aktion_je_verein_id, zeitpunkt, nach_freischaltung, grund, betreiber_id)
-    values (v_av.id, clock_timestamp(), v_aktion.status = 'freigeschaltet', p_grund, v_betreiber);
+  -- Zeitpunkt (Standard clock_timestamp) erst unter den Sperren: Er liegt nach jeder Bestätigung,
+  -- auf die der Rückzug wartete.
+  insert into public.zusage_rueckzug (aktion_je_verein_id, nach_freischaltung, grund, betreiber_id)
+    values (v_av.id, v_aktion.status = 'freigeschaltet', p_grund, v_betreiber);
   insert into public.betreiber_protokoll (betreiber_id, handlung, objekte)
     values (v_betreiber, 'zusage_zurueckgezogen', array[v_av.verein_id, v_av.id]);
   return jsonb_build_object('aktion_je_verein_id', v_av.id, 'verein_id', v_av.verein_id);

@@ -343,12 +343,22 @@ describe("Rückzug des Vereins (Plan 4a, P4)", () => {
     expect(await ladeAktionsseite(abh(), vorher.kennung)).toEqual({ art: "zurueckgezogen" });
   });
 
-  it("zeigt nach dem Ende die Abschlussseite mit den bis dahin gezählten Teilnahmen", async () => {
-    const s = await seite({ beginn: new Date(Date.now() - 10 * TAG), ende: new Date(Date.now() - STUNDE), nachfristStunden: 1 });
+  it("zeigt nach dem Ende die Abschlussseite mit den bis dahin gezählten Teilnahmen, ohne Hinweis auf die Nachfrist", async () => {
+    const s = await seite({ beginn: new Date(Date.now() - 10 * TAG), ende: new Date(Date.now() - STUNDE), nachfristStunden: 48 });
     await bestaetigte(s, 2, new Date(Date.now() - 5 * TAG));
     await zurueckziehen(s.av);
     const a = await ladeAktionsseite(abh(), s.kennung);
     expect(a.art).toBe("beendet");
-    if (a.art === "beendet") expect(a.stand.teilnahmen).toBe(2);
+    if (a.art === "beendet") expect({ teilnahmen: a.stand.teilnahmen, zaehltNochBis: a.zaehltNochBis }).toEqual({
+      teilnahmen: 2,
+      zaehltNochBis: null,
+    });
+  });
+
+  it("zeigt auch nach einem Rückzug ohne Zusage vor dem Ende den Text aus P4", async () => {
+    const s = await seite();
+    await db.sql`update aktion_je_verein set zugesagt_am = null where id = ${s.av}`;
+    await zurueckziehen(s.av);
+    expect(await ladeAktionsseite(abh(), s.kennung)).toEqual({ art: "zurueckgezogen" });
   });
 });

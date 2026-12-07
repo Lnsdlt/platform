@@ -115,10 +115,10 @@ export async function ladeAktionsseite(d: AktionsseitenAbhaengigkeiten, kennung:
     return zeile;
   });
   if (!z) return { art: "unbekannt" };
-  if (z.status !== "freigeschaltet" || z.zugesagt_am === null) return { art: "nicht_offen" };
-
-  // Nach dem Ende zeigt auch eine zurückgezogene Aktion die Abschlussseite mit dem Ergebnis (P4).
+  // Vor dem Ende zeigt eine zurückgezogene Aktion nur den Text aus P4, auch ohne Zusage (Rückzug im
+  // Entwurf). Danach die Abschlussseite mit dem Ergebnis, falls es eine Zusage gab.
   if (treffer.zurueckgezogen && z.jetzt < z.ende) return { art: "zurueckgezogen" };
+  if (z.status !== "freigeschaltet" || z.zugesagt_am === null) return { art: "nicht_offen" };
 
   const kopf: Kopf = { titel: z.titel, sponsor: z.sponsor, verein: z.verein };
   if (z.jetzt < z.beginn) return { art: "vor_beginn", kopf, beginn: z.beginn };
@@ -130,7 +130,9 @@ export async function ladeAktionsseite(d: AktionsseitenAbhaengigkeiten, kennung:
   const stand = typ.stand(einstellungen, anzahl(z.teilnahmen));
 
   if (z.jetzt >= z.ende) {
-    return { art: "beendet", kopf, stand, zaehltNochBis: z.jetzt < z.zaehlt_bis ? z.zaehlt_bis : null };
+    // Nach einem Rückzug zählt keine Bestätigung mehr, also kein Hinweis auf die Nachfrist.
+    const zaehltNochBis = z.jetzt < z.zaehlt_bis && !treffer.zurueckgezogen ? z.zaehlt_bis : null;
+    return { art: "beendet", kopf, stand, zaehltNochBis };
   }
 
   return {
