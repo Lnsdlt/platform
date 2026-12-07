@@ -1,5 +1,5 @@
 import type { Sql } from "postgres";
-import { imVorgang } from "@/lib/db/vereinsvorgang";
+import { imFristenzugang } from "@/lib/db/vereinsvorgang";
 
 // Fristen (Plan 4.9). Läuft auch in Produktion: Löschen nach Frist ist Pflicht und gibt nichts
 // heraus. Den Zeitplan, der sie regelmäßig aufruft, gibt es erst mit dem Hosting.
@@ -18,6 +18,16 @@ export interface FristenBericht {
    * gelöschte abgelaufene Links und Sitzungen.
    */
   verein: number;
+  /**
+   * Betreiber (Plan 4a, Abschnitt 9): geleerte Mails entfernter Betreiber nach der Frist und
+   * gelöschte abgelaufene oder beendete Links und Sitzungen.
+   */
+  betreiber: number;
+  /**
+   * Sponsor (Plan 4a, Abschnitt 5): Name und Mail verbrauchter, widerrufener oder abgelaufener
+   * Freigabe-Anfragen und der eingetippte Name einer Freigabe nach ihrer Frist.
+   */
+  sponsor: number;
 }
 
 const TEILE = [
@@ -26,6 +36,8 @@ const TEILE = [
   ["pruefung", "pruefung"],
   ["zaehler", "zaehler"],
   ["verein", "verein"],
+  ["betreiber", "betreiber"],
+  ["sponsor", "sponsor"],
 ] as const;
 
 /**
@@ -36,7 +48,7 @@ const TEILE = [
 export async function fristenAbarbeiten(d: { sql: Sql }): Promise<FristenBericht> {
   const bericht = {} as FristenBericht;
   for (const [feld, teil] of TEILE) {
-    const [{ anzahl }] = await imVorgang(d.sql, (tx) => tx`select intern.fristen(${teil}) as anzahl`);
+    const [{ anzahl }] = await imFristenzugang(d.sql, (tx) => tx`select intern.fristen(${teil}) as anzahl`);
     bericht[feld] = Number(anzahl);
   }
   return bericht;

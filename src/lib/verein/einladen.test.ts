@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { legeSponsorAn, legeTexteAn, legeAktionAn } from "@/lib/db/testdaten";
+import { legeAktionAn, legeSponsorAn, legeTexteAn, rufeFreischaltenAuf } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
 import { STANDARD_ADMIN_URL } from "@/lib/db/test-vorbereitung";
 import { vereinLinkPruefwert } from "@/lib/sicherheit/pruefwerte";
@@ -43,6 +43,16 @@ describe("ladeEin", () => {
     const [p] = await db.sql`select email, ersetzt_am from ansprechperson where id = ${e.zusammenfassung.ansprechpersonId}`;
     expect(p.email).toMatch(/@beispiel\.invalid$/);
     expect(e.mail.an).toBe(p.email);
+  });
+
+  it("legt zu einer neuen Aktion eine erfundene Freigabe an, mit der sie sich freischalten lässt (Plan 4a, D2)", async () => {
+    const e = await ladeEin(db.sql, { sitzungSchluessel: SITZUNG, basisUrl: BASIS });
+    const aktion = e.zusammenfassung.aktionId;
+    const [{ n }] = await db.sql`select count(*)::int as n from sponsor_freigabe where aktion_id = ${aktion}`;
+    expect(n).toBe(1);
+    await rufeFreischaltenAuf(db.sql, aktion);
+    const [a] = await db.sql`select status from aktion where id = ${aktion}`;
+    expect(a.status).toBe("freigeschaltet");
   });
 
   it("legt einen Einladungslink an, dessen Token nur in der Mail steht", async () => {

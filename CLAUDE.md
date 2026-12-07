@@ -30,6 +30,7 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 ## Arbeitsweise
 
 - Kleine Pull Requests, ein Thema je Pull Request, Beschreibung auf Deutsch.
+- Gebaut wird der Grundstein des Endprodukts, kein Wegwerf-Prototyp, aber auch kein goldener Wasserhahn: die einfachste Lösung, die die Regeln erfüllt und später erweiterbar bleibt. Aufwendige Absicherungen gegen seltene Fälle nur, wo es um Geld, Zählung oder Personendaten geht. Unabhängige Prüfungen melden auch Überaufwand und schlagen Vereinfachungen vor, nicht nur Ergänzungen.
 - Tests zuerst für Einwilligung, Double-Opt-in, Widerruf, Löschen, Auskunft an die betroffene Person, Zählung und Mandantentrennung.
 - Vor jedem Pull Request lokal: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 - Neue Abhängigkeiten nur mit Begründung im Pull Request. Fremde Pakete mit Skripten vor der Übernahme durchsehen.
@@ -42,7 +43,7 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 - Next.js mit App Router und TypeScript, Code unter `src/`, Importe über `@/`.
 - Tailwind CSS. Ein Designsystem gibt es noch nicht. Bis der Inhaber eines freigibt, keine eigenen Gestaltungsentscheidungen im Code.
 - Tests mit Vitest, Dateien `*.test.ts` neben dem Code.
-- Hosting auf Vercel, Region `fra1` in `vercel.json`. Nicht ändern.
+- Hosting auf Vercel, Region `fra1` in `vercel.json`, nicht ändern. Zeitpläne (`crons`) nur mit Freigabe des Inhabers.
 - Umgebungen: lokal, test, produktion. Siehe `docs/umgebungen.md`.
 - Geplant, noch nicht eingerichtet: Supabase (Frankfurt), Brevo, Satori, Claude über AWS Bedrock mit EU-Profil, Plausible.
 

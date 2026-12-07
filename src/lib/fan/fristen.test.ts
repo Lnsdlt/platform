@@ -318,7 +318,7 @@ describe("Bericht", () => {
   it("kennt nur die vorgesehenen Teile", async () => {
     await expect(
       db.appSql.begin(async (tx) => {
-        await tx.unsafe("set local role fan_vorgang");
+        await tx.unsafe("set local role fristen_zugang");
         return tx`select intern.fristen('alles')`;
       }),
     ).rejects.toThrow(/Unbekannter Teil/);

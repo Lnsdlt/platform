@@ -40,8 +40,8 @@ async function zeichnen(element: ReactElement, groesse: { width: number; height:
 }
 
 /**
- * Aushang in A4 (1240 × 1754 Pixel). Ohne tonlage zeigt er den freigegebenen Aushangtext, und nur
- * dann kann er endgültig sein. Mit tonlage ist er immer eine Vorschau dieser Vorlage.
+ * Aushang in A4 (1240 × 1754 Pixel). Ohne tonlage zeigt er den freigegebenen Aushangtext, solange
+ * die Freigabe gilt, und nur dann kann er endgültig sein. Mit tonlage ist er immer eine Vorschau dieser Vorlage.
  */
 export async function aushangErzeugen(
   p: Materialpaket,
@@ -51,7 +51,9 @@ export async function aushangErzeugen(
   const aushang = p.kanaele.find((k) => k.kanal === "aushang")!;
   const text = o.tonlage
     ? (aushang.vorschlaege.find((x) => x.tonlage === o.tonlage)?.inhalt ?? null)
-    : (aushang.freigabe?.inhalt ?? null);
+    : aushang.neuFreigeben
+      ? null
+      : (aushang.freigabe?.inhalt ?? null);
   const endgueltig = !o.tonlage && p.aushang.endgueltig;
   for (const [feld, wert] of [
     ["Vereinsname", p.verein],

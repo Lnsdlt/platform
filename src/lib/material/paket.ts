@@ -33,6 +33,8 @@ export interface MaterialRoh {
   jetzt: string;
   zugesagt: boolean;
   vorgemerkt: boolean;
+  /** Rückzug eingetragen: kein Material mehr, auch kein endgültiges (Plan 4a, Abschnitt 7). */
+  zurueckgezogen: boolean;
   einstellungen: unknown;
   wappen: { pruefsumme: string; breite: number; hoehe: number } | null;
   farbe: { farbe: string; schriftfarbe: "schwarz" | "weiss" } | null;
@@ -49,6 +51,8 @@ export interface MaterialRoh {
     vorlage_version: number | null;
     werbekennzeichnung_version: number;
     zeitpunkt: string;
+    /** Nach der Freischaltung gilt eine Freigabe aus einer Vorlage nur mit eingefrorener Vorlage. */
+    gilt: boolean;
   }[];
   ki_vorschlaege: {
     id: string;
@@ -111,7 +115,12 @@ export interface KanalMaterial {
   } | null;
   vorschlaege: Textvorschlag[];
   kiVorschlaege: KiTextvorschlag[];
-  /** Endgültige Fassung zum Kopieren: freigeschaltet, gültige Zusage und Freigabe. */
+  /**
+   * Die Freigabe gilt nicht mehr: Ihre Vorlage ist nicht die, die der Sponsor freigegeben hat
+   * (Plan 4a, Abschnitt 5, Eingefrorene Vorlagen). Der Verein gibt den Text neu frei.
+   */
+  neuFreigeben: boolean;
+  /** Endgültige Fassung zum Kopieren: freigeschaltet, gültige Zusage und geltende Freigabe. */
   endgueltig: boolean;
 }
 
@@ -146,9 +155,14 @@ function kennzeichnungVon(roh: MaterialRoh, kanal: Kanal): Kennzeichnung {
   return { version: k.version, text: k.text };
 }
 
+function aushangTextGilt(kanaele: KanalMaterial[]): boolean {
+  const k = kanaele.find((x) => x.kanal === "aushang")!;
+  return k.freigabe !== null && !k.neuFreigeben;
+}
+
 /** Bereitet die Rohdaten auf. Ohne gültige oder vorgemerkte Zusage gibt es kein Material. */
 export function materialAufbereiten(roh: MaterialRoh, basisUrl: string): Materialpaket | "keine_zusage" {
-  if ((!roh.zugesagt && !roh.vorgemerkt) || roh.einstellungen === null) return "keine_zusage";
+  if ((!roh.zugesagt && !roh.vorgemerkt) || roh.zurueckgezogen || roh.einstellungen === null) return "keine_zusage";
   const typ = kampagnentyp(roh.kampagnentyp);
   const link = aktionsLink(basisUrl, roh.kennung);
   const werte: Record<string, string> = {
@@ -214,14 +228,15 @@ export function materialAufbereiten(roh: MaterialRoh, basisUrl: string): Materia
       freigabe,
       vorschlaege,
       kiVorschlaege,
-      endgueltig: fassung === "endgueltig" && freigabe !== null,
+      neuFreigeben: f !== undefined && !f.gilt,
+      endgueltig: fassung === "endgueltig" && f !== undefined && f.gilt,
     };
   });
 
   const ohneBild: Fehlt[] = [...(roh.wappen ? [] : ["wappen" as const]), ...(roh.farbe ? [] : ["farbe" as const])];
   const aushangFehlt: Fehlt[] = [
     ...ohneBild,
-    ...(kanaele.find((k) => k.kanal === "aushang")!.freigabe ? [] : ["aushangtext" as const]),
+    ...(aushangTextGilt(kanaele) ? [] : ["aushangtext" as const]),
   ];
   return {
     aktionJeVereinId: roh.aktion_je_verein_id,
@@ -268,6 +283,7 @@ export type FreigabeErgebnis =
   | "veraltet"
   | "keine_zusage"
   | "beendet"
+  | "zurueckgezogen"
   | "ungueltig"
   | "abgelehnt"
   | "gesperrt";
@@ -278,6 +294,7 @@ const DB_ERGEBNISSE: readonly FreigabeErgebnis[] = [
   "veraltet",
   "keine_zusage",
   "beendet",
+  "zurueckgezogen",
   "ungueltig",
 ];
 

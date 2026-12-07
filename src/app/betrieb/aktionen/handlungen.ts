@@ -1,0 +1,115 @@
+"use server";
+
+import {
+  aktionAnlegen,
+  aktionSpeichern,
+  alleEinladen,
+  kennungAendern,
+  sponsorSpeichern,
+  vereinEntfernen,
+  vereinHinzufuegen,
+  type AktionsFelder,
+} from "@/lib/betrieb/aktionen";
+import { freigabeAnfragen, freigabeNameEntfernen, freigabeWiderrufen } from "@/lib/betrieb/freigabe";
+import { aktionFreischalten } from "@/lib/betrieb/freischalten";
+import { einladen, vorpruefung } from "@/lib/betrieb/vereine";
+import { handlung } from "../handlung";
+import { AKTIONSFELDER, FELD, type AktionsAntwort } from "./texte";
+
+// Server Actions der Aktionen (Plan 4a, Abschnitte 4 und 10). Den Ablauf mit Sperre, Herkunft,
+// Sitzung, Mail und refresh() beschreibt ../handlung.ts.
+
+type Antwort = Promise<AktionsAntwort>;
+
+function felder(f: FormData): AktionsFelder {
+  return Object.fromEntries(AKTIONSFELDER.map((k) => [k, f.get(k)])) as unknown as AktionsFelder;
+}
+
+export async function sponsorSpeichernAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_sponsor", (d, g) =>
+    sponsorSpeichern(d, { ...g, sponsorId: f.get(FELD.sponsorId) ?? "", name: f.get(FELD.name) }),
+  );
+}
+
+export async function aktionAnlegenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_aktion_anlegen", (d, g) => aktionAnlegen(d, { ...g, ...felder(f) }));
+}
+
+export async function aktionSpeichernAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_aktion_speichern", (d, g) =>
+    aktionSpeichern(d, { ...g, ...felder(f), aktionId: f.get(FELD.aktion) }),
+  );
+}
+
+/** Mehrere Vereine per Häkchen. Bricht beim ersten abgelehnten ab; die davor bleiben hinzugefügt. */
+export async function vereineHinzufuegenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  const vereine = f.getAll(FELD.verein);
+  return handlung("betrieb_verein_hinzufuegen", async (d, g) => {
+    // Erst Sperre und Herkunft wie bei jeder Handlung, dann die leere Auswahl.
+    const vor = vorpruefung(d, g);
+    if (typeof vor !== "string") return vor;
+    if (vereine.length === 0) return { art: "eingabe_fehler" as const };
+    for (const verein of vereine) {
+      const r = await vereinHinzufuegen(d, { ...g, aktionId: f.get(FELD.aktion), vereinId: verein });
+      if (r.art !== "erledigt") return r;
+    }
+    return { art: "erledigt" };
+  });
+}
+
+export async function vereinEntfernenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_verein_entfernen", (d, g) =>
+    vereinEntfernen(d, { ...g, aktionJeVereinId: f.get(FELD.aktionJeVerein) }),
+  );
+}
+
+export async function kennungAendernAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_kennung", (d, g) =>
+    kennungAendern(d, { ...g, aktionJeVereinId: f.get(FELD.aktionJeVerein), kennung: f.get(FELD.kennung) }),
+  );
+}
+
+export async function einladenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung(
+    "betrieb_einladen_aktion",
+    (d, g) => einladen(d, { ...g, vereinId: f.get(FELD.verein), aktionJeVereinId: f.get(FELD.aktionJeVerein) ?? "" }),
+    (r) => r.mail,
+  );
+}
+
+export async function alleEinladenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung(
+    "betrieb_alle_einladen",
+    (d, g) => alleEinladen(d, { ...g, aktionId: f.get(FELD.aktion) }),
+    (r) => r.mails,
+    (r) => (r.unvollstaendig ? "unvollstaendig" : undefined),
+  );
+}
+
+export async function freigabeAnfragenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung(
+    "betrieb_freigabe_anfragen",
+    (d, g) => freigabeAnfragen(d, { ...g, aktionId: f.get(FELD.aktion), name: f.get(FELD.name), email: f.get(FELD.email) }),
+    (r) => r.mail,
+  );
+}
+
+export async function freigabeWiderrufenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_freigabe_widerrufen", (d, g) => freigabeWiderrufen(d, { ...g, anfrageId: f.get(FELD.anfrage) }));
+}
+
+export async function freigabeNameEntfernenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_freigabe_name_entfernen", (d, g) =>
+    freigabeNameEntfernen(d, { ...g, freigabeId: f.get(FELD.freigabe) }),
+  );
+}
+
+/** Freischalten und danach alle offenen Benachrichtigungen verschicken (Plan 4a, Abschnitt 6). */
+export async function freischaltenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung(
+    "betrieb_freischalten",
+    (d, g) => aktionFreischalten(d, { ...g, aktionId: f.get(FELD.aktion) }, (m) => d.versand.senden(m)),
+    undefined,
+    (r) => (r.gescheitert > 0 ? "teilweise" : undefined),
+  );
+}

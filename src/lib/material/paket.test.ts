@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { geldJeTeilnahme } from "@/kampagnentypen/geld-je-teilnahme";
 import {
+  freischaltenFuerTests,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
   legeBetriebseinstellungAn,
+  legeFreigabeAn,
   legeSponsorAn,
   legeTexteAn,
   legeVereinAn,
@@ -86,7 +88,7 @@ async function aktion(
     ende: o.ende,
   });
   const av = await legeAktionJeVereinAn(db.sql, a, v.verein, o.zugesagt ?? true);
-  if (o.freischalten ?? true) await db.sql`select intern.aktion_freischalten(${a})`;
+  if (o.freischalten ?? true) await freischaltenFuerTests(db.sql, a);
   const [{ kennung }] = await db.sql`select kennung from aktion_je_verein where id = ${av}`;
   return { aktion: a, av, kennung, sponsor };
 }
@@ -111,6 +113,17 @@ async function freigeben(v: Verein, av: string, vorlage: string, version: unknow
     vorlageId: vorlage,
     kennzeichnungVersion: version,
   });
+}
+
+/** Legt für die ganze Testdatenbank eine neue Version einer Vorlage an und gibt sie zurück. */
+async function neueVorlage(kanal: string, tonlage: string): Promise<number> {
+  const [{ version }] = await db.sql`
+    insert into vorlage (kampagnentyp, kanal, tonlage, version, rahmentext)
+    select 'geld_je_teilnahme', ${kanal}, ${tonlage}, max(version) + 1,
+           '{verein} und {sponsor}: {betrag}, höchstens {obergrenze}. {link}'
+    from vorlage where kampagnentyp = 'geld_je_teilnahme' and kanal = ${kanal} and tonlage = ${tonlage}
+    returning version`;
+  return version;
 }
 
 async function wappenUndFarbe(v: Verein): Promise<void> {
@@ -521,23 +534,81 @@ describe("Neue Versionen von Kennzeichnung und Vorlage", () => {
     expect(g.v).toBe(2);
   });
 
-  it("bietet nur die geltende Vorlage an; eine frühere Freigabe bleibt gültig", async () => {
+  // Vor der Freischaltung gilt die höchste Version (Plan 4a, Abschnitt 5, Eingefrorene Vorlagen).
+  it("bietet vor der Freischaltung nur die höchste Vorlage an; eine frühere Freigabe bleibt bestehen", async () => {
     const v = await verein();
-    const a = await aktion(v);
+    const a = await aktion(v, { freischalten: false });
     const p = await paket(v, a.av);
     const alt = vorlageId(p, "instagram", "sachlich");
     expect(await freigeben(v, a.av, alt)).toBe("freigegeben");
-    await db.sql`
-      insert into vorlage (kampagnentyp, kanal, tonlage, version, rahmentext)
-      values ('geld_je_teilnahme', 'instagram', 'sachlich', 2, '{verein} und {sponsor}: {betrag}, höchstens {obergrenze}. {link}')`;
+    const version = await neueVorlage("instagram", "sachlich");
     const danach = await paket(v, a.av);
+    expect(danach.fassung).toBe("vorschau");
     const instagram = danach.kanaele.find((k) => k.kanal === "instagram")!;
     const neu = instagram.vorschlaege.find((x) => x.tonlage === "sachlich")!;
-    expect(neu.version).toBe(2);
+    expect(neu.version).toBe(version);
     expect(neu.freigegeben).toBe(false);
-    expect(instagram.freigabe).toMatchObject({ tonlage: "sachlich", vorlageVersion: 1 });
-    expect(instagram.endgueltig).toBe(true);
+    expect(instagram.freigabe).toMatchObject({ tonlage: "sachlich", vorlageVersion: version - 1 });
+    expect(instagram.neuFreigeben).toBe(false);
     expect(await freigeben(v, a.av, alt)).toBe("veraltet");
     expect(await freigeben(v, a.av, neu.vorlageId)).toBe("freigegeben");
+  });
+
+  it("ändert das Material nach der Freischaltung nicht durch eine neue Vorlage", async () => {
+    const v = await verein();
+    const a = await aktion(v);
+    const vorher = await paket(v, a.av);
+    const eingefroren = vorlageId(vorher, "instagram", "sachlich");
+    const aushang = vorlageId(vorher, "aushang", "sachlich");
+    // Eine Freigabe der eingefrorenen Vorlage vor der neuen Version bleibt endgültig.
+    expect(await freigeben(v, a.av, aushang)).toBe("freigegeben");
+    await neueVorlage("aushang", "sachlich");
+    const version = await neueVorlage("instagram", "sachlich");
+    const danach = await paket(v, a.av);
+    const vorlagen = (p: Materialpaket) => p.kanaele.flatMap((k) => k.vorschlaege.map((x) => [x.vorlageId, x.text]));
+    expect(vorlagen(danach)).toEqual(vorlagen(vorher));
+    expect(vorlageId(danach, "instagram", "sachlich")).toBe(eingefroren);
+    expect(danach.kanaele.find((k) => k.kanal === "aushang")).toMatchObject({ neuFreigeben: false, endgueltig: true });
+    expect(await freigeben(v, a.av, aushang)).toBe("unveraendert");
+    // Die neue Version weist die Freigabe für diese Aktion ab, die eingefrorene gilt auch danach.
+    const [{ id: neu }] = await db.sql`
+      select id from vorlage where kanal = 'instagram' and tonlage = 'sachlich' and version = ${version}`;
+    expect(await freigeben(v, a.av, neu)).toBe("veraltet");
+    expect(await freigeben(v, a.av, eingefroren)).toBe("freigegeben");
+    const instagram = (await paket(v, a.av)).kanaele.find((k) => k.kanal === "instagram")!;
+    expect(instagram.freigabe?.vorlageVersion).toBe(version - 1);
+    expect(instagram.endgueltig).toBe(true);
+    // Eine neue Aktion friert die neue Version ein.
+    const b = await aktion(v);
+    expect(vorlageId(await paket(v, b.av), "instagram", "sachlich")).toBe(neu);
+  });
+
+  it("macht eine ältere Freigabe als die eingefrorene Vorlage nicht endgültig", async () => {
+    const v = await verein();
+    await wappenUndFarbe(v);
+    const a = await aktion(v, { freischalten: false });
+    const alt = vorlageId(await paket(v, a.av), "aushang", "sachlich");
+    expect(await freigeben(v, a.av, alt)).toBe("freigegeben");
+    // Eine erste Freigabe des Sponsors mit der alten Version, dann eine neue Version und eine
+    // zweite Freigabe mit ihr. Freigeschaltet wird mit der zweiten, nur sie zählt im Material.
+    const erste = await legeFreigabeAn(db.sql, a.aktion);
+    const version = await neueVorlage("aushang", "sachlich");
+    await freischaltenFuerTests(db.sql, a.aktion);
+    const [{ f }] = await db.sql`select sponsor_freigabe_id as f from aktion where id = ${a.aktion}`;
+    expect(f).not.toBe(erste);
+    const p = await paket(v, a.av);
+    expect(p.fassung).toBe("endgueltig");
+    const aushang = p.kanaele.find((k) => k.kanal === "aushang")!;
+    expect(aushang.freigabe?.vorlageVersion).toBe(version - 1);
+    expect(aushang.neuFreigeben).toBe(true);
+    expect(aushang.endgueltig).toBe(false);
+    expect(p.aushang).toEqual({ endgueltig: false, fehlt: ["aushangtext"] });
+    expect(await freigeben(v, a.av, alt)).toBe("veraltet");
+    expect(await freigeben(v, a.av, vorlageId(p, "aushang", "sachlich"))).toBe("freigegeben");
+    const danach = await paket(v, a.av);
+    const neu = danach.kanaele.find((k) => k.kanal === "aushang")!;
+    expect(neu.neuFreigeben).toBe(false);
+    expect(neu.endgueltig).toBe(true);
+    expect(danach.aushang).toEqual({ endgueltig: true, fehlt: [] });
   });
 });

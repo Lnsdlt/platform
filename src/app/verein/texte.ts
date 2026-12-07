@@ -37,11 +37,16 @@ export const ABMELDE_TEXT: Record<AbmeldeAntwort, string> = {
   fehler: LOGIN_TEXT.fehler,
 };
 
+/** Rückzug einer Zusage (Plan 4a, Abschnitt 7). Der Verein behält Zugang und Zahlen. */
+export const ZURUECKGEZOGEN_TEXT =
+  "Euer Verein ist aus dieser Aktion zurückgezogen. Zusage, Freigaben, KI-Vorschläge und Material gibt es dafür nicht mehr.";
+
 export type ZusageAntwort =
   | "zugesagt"
   | "schon_zugesagt"
   | "geaendert"
   | "beendet"
+  | "zurueckgezogen"
   | "keine_einstellungen"
   | "ungueltig"
   | "abgelehnt"
@@ -53,6 +58,7 @@ export const ZUSAGE_TEXT: Record<ZusageAntwort, string> = {
   schon_zugesagt: "Für diese Aktion liegt schon eine Zusage vor.",
   geaendert: "Die Werte haben sich geändert, bitte neu lesen. Die Seite zeigt jetzt die aktuellen Werte.",
   beendet: "Die Aktion ist beendet. Eine Zusage ist nicht mehr möglich.",
+  zurueckgezogen: ZURUECKGEZOGEN_TEXT,
   keine_einstellungen: "Für diese Aktion fehlen noch Einstellungen. Eine Zusage ist noch nicht möglich.",
   ungueltig: "Du bist nicht mehr angemeldet, oder die Aktion gehört nicht zu deinem Verein.",
   abgelehnt: LOGIN_TEXT.abgelehnt,
@@ -69,6 +75,7 @@ export const ZUSTAND_TEXT = {
   vor_beginn: "Zugesagt und freigeschaltet. Die Aktion hat noch nicht begonnen.",
   laeuft: "Zugesagt. Die Aktion läuft.",
   beendet: "Die Aktion ist beendet.",
+  zurueckgezogen: "Euer Verein ist aus dieser Aktion zurückgezogen. Neue Teilnahmen sind nicht mehr möglich, bis dahin bestätigte bleiben gezählt.",
   beendet_ohne_zusage: "Die Aktion ist beendet. Dein Verein hat nicht zugesagt.",
 } as const;
 
@@ -136,6 +143,7 @@ export type FreigabeAntwort =
   | "veraltet"
   | "keine_zusage"
   | "beendet"
+  | "zurueckgezogen"
   | "ungueltig"
   | "abgelehnt"
   | "gesperrt"
@@ -148,6 +156,7 @@ export const FREIGABE_TEXT: Record<FreigabeAntwort, string> = {
     "Der Text oder die Kennzeichnung als Werbung hat sich geändert. Die Seite zeigt jetzt die aktuelle Fassung.",
   keine_zusage: "Texte kann euer Verein erst nach der Zusage freigeben.",
   beendet: "Die Aktion ist beendet. Eine Freigabe ist nicht mehr möglich.",
+  zurueckgezogen: ZURUECKGEZOGEN_TEXT,
   ungueltig: ZUSAGE_TEXT.ungueltig,
   abgelehnt: LOGIN_TEXT.abgelehnt,
   gesperrt: LOGIN_TEXT.gesperrt,
@@ -168,6 +177,7 @@ export type KiAntwort =
   | "nicht_verfuegbar"
   | "keine_zusage"
   | "beendet"
+  | "zurueckgezogen"
   | "ungueltig"
   | "abgelehnt"
   | "gesperrt"
@@ -181,6 +191,7 @@ export const KI_TEXT: Record<KiAntwort, string> = {
   nicht_verfuegbar: "KI-Vorschläge sind gerade ausgeschaltet. Es gelten die festen Vorlagen.",
   keine_zusage: "KI-Vorschläge gibt es erst nach der Zusage.",
   beendet: "Die Aktion ist beendet. Es gibt keine KI-Vorschläge mehr.",
+  zurueckgezogen: ZURUECKGEZOGEN_TEXT,
   ungueltig: ZUSAGE_TEXT.ungueltig,
   abgelehnt: LOGIN_TEXT.abgelehnt,
   gesperrt: LOGIN_TEXT.gesperrt,
@@ -204,4 +215,6 @@ export const MATERIAL_TEXT = {
     "Vorschau. Herunterladen und Kopieren gehen erst, wenn euer Verein zugesagt hat und Hometurf die Aktion freigeschaltet hat.",
   endgueltig: "Endgültige Fassung. Nur freigegebene Texte erscheinen hier.",
   keinText: "Noch kein Text freigegeben.",
+  neuFreigeben:
+    "Bitte Text neu freigeben. Eure bisherige Freigabe gehört zu einer anderen Vorlage als der, die der Sponsor freigegeben hat.",
 } as const;

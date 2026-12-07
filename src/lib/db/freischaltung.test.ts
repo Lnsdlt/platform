@@ -4,9 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { freischalteAktion } from "@/lib/aktion/freischalten";
+import { benachrichtigungenVersendenLokal, freischalteAktion } from "@/lib/aktion/freischalten";
+import { AKTIONSSEITE_FASSUNG, MATERIAL_FASSUNG } from "@/lib/freigabe/fassungen";
+import type { Mail } from "@/lib/mail/versand";
 import { STANDARD_ADMIN_URL } from "./test-vorbereitung";
 import {
+  bereiteFreischaltenVor,
+  freischaltenFuerTests,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
@@ -16,6 +20,7 @@ import {
   legeTeilnahmeAn,
   legeTexteAn,
   legeVereinAn,
+  rufeFreischaltenAuf,
   testPruefwert,
   type Texte,
 } from "./testdaten";
@@ -74,9 +79,18 @@ async function entwurf(sponsor?: string, betragCent = 250): Promise<string> {
   });
 }
 
-async function freischalten(aktion: string) {
-  const [{ e }] = await db.sql`select intern.aktion_freischalten(${aktion}) as e`;
-  return e as { uebernommen: { aktion_je_verein_id: string; zusage_id: string; ansprechperson_id: string }[] };
+/**
+ * Freischalten wie bisher. Seit Plan 4a, D2 legt die Vorbereitung vorher eine Freigabe des
+ * Sponsors an (und ohne Verein einen Hilfsverein). Gleichzeitigkeitstests bereiten vorher vor
+ * und rufen mit vorbereiten = false auf, damit sie dieselbe Sperrfolge prüfen.
+ */
+async function freischalten(aktion: string, vorbereiten = true) {
+  if (vorbereiten) await bereiteFreischaltenVor(db.sql, aktion);
+  const [{ e }] = await rufeFreischaltenAuf(db.sql, aktion);
+  return e as {
+    uebernommen: { aktion_je_verein_id: string; zusage_id: string; ansprechperson_id: string }[];
+    start: string[];
+  };
 }
 
 async function neueVersion(): Promise<void> {
@@ -113,6 +127,11 @@ async function vereinMitQuelle(): Promise<Verein & { quelleAktion: string; quell
   const quelleAv = await legeAktionJeVereinAn(db.sql, quelleAktion, v.verein, true);
   await freischalten(quelleAktion);
   return { ...v, quelleAktion, quelleAv };
+}
+
+/** Schließt offene Benachrichtigungen anderer Tests, damit ein Versand nur die eigenen sieht. */
+async function schliesseOffeneBenachrichtigungen(): Promise<void> {
+  await db.sql`update benachrichtigung set zustand = 'ohne_mail', erledigt_am = clock_timestamp() where zustand = 'offen'`;
 }
 
 async function zugesagtAm(av: string): Promise<Date | null> {
@@ -186,9 +205,10 @@ describe("Freischalten nur über intern.aktion_freischalten", () => {
   it("lässt die Erlaubnis nach dem Aufruf nicht in der Transaktion stehen, auch nicht nach einem Fehler", async () => {
     const a = await entwurf();
     const b = await entwurf();
+    await bereiteFreischaltenVor(db.sql, a);
     await expect(
       db.sql.begin(async (tx) => {
-        await tx`select intern.aktion_freischalten(${a})`;
+        await rufeFreischaltenAuf(tx as never, a);
         await tx`update aktion set status = 'freigeschaltet' where id = ${b}`;
       }),
     ).rejects.toThrow(/nur über intern.aktion_freischalten/);
@@ -198,7 +218,7 @@ describe("Freischalten nur über intern.aktion_freischalten", () => {
     await db.sql`delete from aktion_geld_je_teilnahme where aktion_id = ${ohneGeld}`;
     await expect(
       db.sql.begin(async (tx) => {
-        await tx.savepoint((sp) => sp`select intern.aktion_freischalten(${ohneGeld})`).catch(() => undefined);
+        await tx.savepoint((sp) => rufeFreischaltenAuf(sp as never, ohneGeld)).catch(() => undefined);
         expect((await tx`select current_setting('hometurf.freischaltung', true) as s`)[0].s ?? "").not.toBe("an");
         await tx`update aktion set status = 'freigeschaltet' where id = ${b}`;
       }),
@@ -207,20 +227,20 @@ describe("Freischalten nur über intern.aktion_freischalten", () => {
   });
 
   it("meldet unbekannte, schon freigeschaltete und unvollständige Aktionen mit eigenem Code", async () => {
-    await expect(freischalten("00000000-0000-4000-8000-000000000000")).rejects.toMatchObject({ code: "HTF01" });
+    await expect(freischalten("00000000-0000-4000-8000-000000000000", false)).rejects.toMatchObject({ code: "HTF01" });
     const a = await entwurf();
     await freischalten(a);
     await expect(freischalten(a)).rejects.toMatchObject({ code: "HTF02" });
     const ohneGeld = await entwurf();
     await db.sql`delete from aktion_geld_je_teilnahme where aktion_id = ${ohneGeld}`;
-    await expect(freischalten(ohneGeld)).rejects.toMatchObject({ code: "HTF03" });
+    await expect(freischalten(ohneGeld, false)).rejects.toMatchObject({ code: "HTF03" });
     expect(await status(ohneGeld)).toBe("entwurf");
   });
 
   it("ist für keine Rolle der Anwendung aufrufbar", async () => {
     for (const rolle of ["hometurf_server", "fan_vorgang", "verein_zugang", "anon", "authenticated", "service_role"]) {
       for (const f of [
-        "intern.aktion_freischalten(uuid)",
+        "intern.aktion_freischalten(uuid, integer, integer)",
         "intern.uebernahme_quelle(uuid)",
         "intern.zaehlende_teilnahmen(uuid)",
       ]) {
@@ -297,20 +317,6 @@ describe("Übernahme der Zusage", () => {
     expect(await zugesagtAm(av2)).toBeNull();
   });
 
-  it("übernimmt nicht bei einer schon beendeten Aktion", async () => {
-    const v = await vereinMitQuelle();
-    const ziel = await legeAktionAn(db.sql, {
-      sponsorId: await neuerSponsor(),
-      texte,
-      beginn: new Date(Date.now() - 35 * TAG),
-      ende: new Date(Date.now() - 7 * TAG),
-      freischalten: false,
-    });
-    const av = await legeAktionJeVereinAn(db.sql, ziel, v.verein, false);
-    expect((await freischalten(ziel)).uebernommen).toEqual([]);
-    expect(await zugesagtAm(av)).toBeNull();
-  });
-
   it("übernimmt nur bei derselben Version des Zusagetextes", async () => {
     const v = await vereinMitQuelle();
     await neueVersion();
@@ -351,34 +357,44 @@ describe("Übernahme der Zusage", () => {
     expect(await zusagen(sitzung, av, eigene.pruefwert!)).toBe("zugesagt");
   });
 
-  it("baut je Übernahme eine Mail an die aktive Person mit den endgültigen Werten", async () => {
+  it("legt je Übernahme eine Benachrichtigung uebernommen an, die Mail nennt die endgültigen Werte", async () => {
     const v = await vereinMitQuelle();
     const ziel = await entwurf(undefined, 375);
-    await legeAktionJeVereinAn(db.sql, ziel, v.verein, false);
+    const av = await legeAktionJeVereinAn(db.sql, ziel, v.verein, false);
     const [p] = await db.sql`select email from ansprechperson where id = ${v.person}`;
-    const f = await freischalteAktion(db.sql, { aktionId: ziel, basisUrl: BASIS });
-    expect(f.zusammenfassung.uebernommen).toHaveLength(1);
-    expect(f.mails).toHaveLength(1);
-    const [mail] = f.mails;
+    await schliesseOffeneBenachrichtigungen();
+    await bereiteFreischaltenVor(db.sql, ziel);
+    const f = await freischalteAktion(db.sql, ziel);
+    expect(f).toEqual({ aktionId: ziel, uebernommen: [av], start: [] });
+    const arten = await db.sql`select art from benachrichtigung where aktion_je_verein_id = ${av} and zustand = 'offen'`;
+    expect(arten.map((x) => x.art)).toEqual(["uebernommen"]);
+    const mails: Mail[] = [];
+    expect(await benachrichtigungenVersendenLokal(db.sql, BASIS, async (m) => void mails.push(m))).toEqual({
+      versendet: 1,
+      gescheitert: 0,
+    });
+    expect(mails).toHaveLength(1);
+    const [mail] = mails;
     expect(mail.an).toBe(p.email);
     expect(mail.text.startsWith("ENTWURF, nicht rechtsgeprüft.")).toBe(true);
     expect(mail.text).toContain("3,75 €");
     expect(mail.text).toContain("1.500,00 €");
     expect(mail.text).toMatch(/Mail an Hometurf/);
     expect(mail.text).toContain(`${BASIS}/verein/anmelden`);
-    expect(JSON.stringify(f.zusammenfassung)).not.toContain(p.email);
-    await expect(freischalteAktion(db.sql, { aktionId: "keine-uuid", basisUrl: BASIS })).rejects.toThrow(/UUID/);
+    expect(JSON.stringify(f)).not.toContain(p.email);
+    await expect(freischalteAktion(db.sql, "keine-uuid")).rejects.toThrow(/UUID/);
   });
 });
 
 describe("Freischaltung gleichzeitig mit anderen Abläufen", () => {
   /** Hält die Zeile der Aktion, startet zuerst die Freischaltung, dann den zweiten Ablauf. */
   async function mittenInDerFreischaltung(aktion: string, zweiter: () => Promise<unknown>) {
+    await bereiteFreischaltenVor(db.sql, aktion);
     let f: Promise<unknown> | undefined;
     let z: Promise<unknown> | undefined;
     await db.sql.begin(async (tx) => {
       await tx`select 1 from aktion where id = ${aktion} for update`;
-      f = Promise.resolve(freischalten(aktion));
+      f = Promise.resolve(freischalten(aktion, false));
       await warteAufSperren(1);
       let fertig = false;
       z = Promise.resolve(zweiter()).finally(() => {
@@ -424,13 +440,14 @@ describe("Freischaltung gleichzeitig mit anderen Abläufen", () => {
     const v = await vereinMitQuelle();
     const ziel = await entwurf();
     const av = await legeAktionJeVereinAn(db.sql, ziel, v.verein, false);
+    await bereiteFreischaltenVor(db.sql, ziel);
     let f: Promise<unknown> | undefined;
     await db.sql.begin(async (tx) => {
       await tx`
         insert into zusagetext (kampagnentyp, version, text)
         select 'geld_je_teilnahme', max(version) + 1, ${"ENTWURF, nicht rechtsgeprüft. Mitte " + ++nummer}
         from zusagetext where kampagnentyp = 'geld_je_teilnahme'`;
-      f = Promise.resolve(freischalten(ziel));
+      f = Promise.resolve(freischalten(ziel, false));
       await warteAufSperren(1);
     });
     await expect(f!).resolves.toMatchObject({ uebernommen: [] });
@@ -450,7 +467,8 @@ describe("Freischaltung gleichzeitig mit anderen Abläufen", () => {
         from zusagetext where kampagnentyp = 'geld_je_teilnahme'`;
       const ziel = await entwurf();
       av = await legeAktionJeVereinAn(db.sql, ziel, v.verein, false);
-      f = Promise.resolve(freischalten(ziel));
+      await bereiteFreischaltenVor(db.sql, ziel);
+      f = Promise.resolve(freischalten(ziel, false));
       await warteAufSperren(1);
     });
     await expect(f!).resolves.toMatchObject({ uebernommen: [] });
@@ -461,18 +479,203 @@ describe("Freischaltung gleichzeitig mit anderen Abläufen", () => {
     const v = await vereinMitQuelle();
     const ziel = await entwurf();
     await legeAktionJeVereinAn(db.sql, ziel, v.verein, false);
+    await bereiteFreischaltenVor(db.sql, ziel);
     let f: Promise<Awaited<ReturnType<typeof freischalten>>> | undefined;
     let neu = "";
     await db.sql.begin(async (tx) => {
       const [{ id }] = await tx`
         select intern.ansprechperson_ersetzen(${v.person}, 'Max', 'Beispiel', ${`neu-${++nummer}@beispiel.invalid`}, false) as id`;
       neu = id;
-      f = Promise.resolve(freischalten(ziel));
+      f = Promise.resolve(freischalten(ziel, false));
       await warteAufSperren(1);
     });
     const e = await f!;
     expect(e.uebernommen).toHaveLength(1);
     expect(e.uebernommen[0].ansprechperson_id).toBe(neu);
+  });
+});
+
+describe("Freischalten nur mit gültiger Freigabe (Plan 4a, Abschnitte 5 und 6)", () => {
+  async function code(p: Promise<unknown>): Promise<string> {
+    try {
+      await p;
+    } catch (fehler) {
+      return String((fehler as { code?: unknown }).code);
+    }
+    return "kein Fehler";
+  }
+
+  async function mitVerein(aktion: string, zugesagt = false): Promise<string> {
+    return legeAktionJeVereinAn(db.sql, aktion, await legeVereinAn(db.sql, `SV Bedingung ${++nummer}`), zugesagt);
+  }
+
+  async function beendet(): Promise<string> {
+    return legeAktionAn(db.sql, {
+      sponsorId: await neuerSponsor(),
+      texte,
+      beginn: new Date(Date.now() - 35 * TAG),
+      ende: new Date(Date.now() - 7 * TAG),
+      freischalten: false,
+    });
+  }
+
+  async function betreiberId(): Promise<string> {
+    const [{ id }] = await db.sql`
+      insert into betreiber (mail, totp_schluessel, eingerichtet_am)
+      values (${`betrieb-${++nummer}@beispiel.invalid`}, 'v1.erfunden', now()) returning id`;
+    return id;
+  }
+
+  it("lehnt nach dem Ende ab, auch mit Verein und Freigabe", async () => {
+    const a = await beendet();
+    await mitVerein(a);
+    await bereiteFreischaltenVor(db.sql, a);
+    expect(await code(freischalten(a, false))).toBe("HTF16");
+    expect(await status(a)).toBe("entwurf");
+  });
+
+  it("lehnt ohne Verein ab, auch wenn der einzige Verein im Entwurf zurückgezogen ist", async () => {
+    const a = await entwurf();
+    expect(await code(freischalten(a, false))).toBe("HTF24");
+    const av = await mitVerein(a);
+    await db.sql`
+      insert into zusage_rueckzug (aktion_je_verein_id, nach_freischaltung, grund, betreiber_id)
+      values (${av}, false, 'sonstiges', ${await betreiberId()})`;
+    expect(await code(freischalten(a, false))).toBe("HTF24");
+  });
+
+  it("lehnt mit mehr Vereinen als der Höchstzahl ab", async () => {
+    const a = await entwurf();
+    await db.sql`update aktion set hoechstzahl_vereine = 1 where id = ${a}`;
+    await mitVerein(a);
+    await mitVerein(a);
+    await bereiteFreischaltenVor(db.sql, a);
+    expect(await code(freischalten(a, false))).toBe("HTF17");
+  });
+
+  it("lehnt ohne, mit veralteter und mit Freigabe einer anderen Fassung ab", async () => {
+    const a = await entwurf();
+    await mitVerein(a);
+    expect(await code(freischalten(a, false))).toBe("HTF25");
+    // Veraltet: Der Titel ändert sich nach der Freigabe.
+    await bereiteFreischaltenVor(db.sql, a);
+    await db.sql`update aktion set titel = titel || ' neu' where id = ${a}`;
+    expect(await code(freischalten(a, false))).toBe("HTF25");
+    // Veraltet: eine neue Vorlage nach der Freigabe.
+    await bereiteFreischaltenVor(db.sql, a);
+    await db.sql`
+      insert into vorlage (kampagnentyp, kanal, tonlage, version, rahmentext)
+      select kampagnentyp, kanal, tonlage, version + 1, rahmentext from vorlage
+      where kanal = 'aushang' and tonlage = 'locker' order by version desc limit 1`;
+    expect(await code(freischalten(a, false))).toBe("HTF25");
+    // Andere Fassung: Die Freigabe passt nur zu den Fassungen, mit denen sie gegeben wurde.
+    await bereiteFreischaltenVor(db.sql, a);
+    expect(
+      await code(db.sql`select intern.aktion_freischalten(${a}, ${AKTIONSSEITE_FASSUNG + 1}, ${MATERIAL_FASSUNG})`),
+    ).toBe("HTF25");
+    expect(await status(a)).toBe("entwurf");
+    await freischalten(a, false);
+    expect(await status(a)).toBe("freigeschaltet");
+  });
+
+  it("prüft in der festen Reihenfolge: die erste nicht erfüllte Voraussetzung bestimmt den Code", async () => {
+    // Beendet und ohne Geld: Ende kommt vor Geld.
+    const a = await beendet();
+    await db.sql`delete from aktion_geld_je_teilnahme where aktion_id = ${a}`;
+    expect(await code(freischalten(a, false))).toBe("HTF16");
+    // Ohne Geld und ohne Verein: Geld kommt vor Verein.
+    const b = await entwurf();
+    await db.sql`delete from aktion_geld_je_teilnahme where aktion_id = ${b}`;
+    expect(await code(freischalten(b, false))).toBe("HTF03");
+    // Ohne Verein und ohne Freigabe: Verein kommt vor Freigabe.
+    expect(await code(freischalten(await entwurf(), false))).toBe("HTF24");
+    // Über der Höchstzahl und ohne Freigabe: Höchstzahl kommt vor Freigabe.
+    const c = await entwurf();
+    await db.sql`update aktion set hoechstzahl_vereine = 1 where id = ${c}`;
+    await mitVerein(c);
+    await mitVerein(c);
+    expect(await code(freischalten(c, false))).toBe("HTF17");
+    // Schon freigeschaltet und beendet: Entwurf kommt vor Ende.
+    const d = await beendet();
+    await freischaltenFuerTests(db.sql, d);
+    expect(await code(freischalten(d, false))).toBe("HTF02");
+  });
+
+  it("speichert die jüngste passende Freigabe und widerruft offene Anfragen", async () => {
+    const a = await entwurf();
+    await mitVerein(a);
+    const aeltere = await bereiteFreischaltenVor(db.sql, a);
+    const juengere = await bereiteFreischaltenVor(db.sql, a);
+    await db.sql`
+      insert into sponsor_freigabe_anfrage (aktion_id, name, mail, pruefwert, gueltig_bis, hinweis_version)
+      values (${a}, 'Erika Beispiel', 'erika@sponsor.invalid', ${testPruefwert()}, now() + interval '1 day', 1)`;
+    const e = await freischalten(a, false);
+    expect(e).not.toHaveProperty("mails");
+    const [x] = await db.sql`select sponsor_freigabe_id from aktion where id = ${a}`;
+    expect(x.sponsor_freigabe_id).toBe(juengere);
+    expect(x.sponsor_freigabe_id).not.toBe(aeltere);
+    const offen = await db.sql`
+      select name, mail, widerrufen_am from sponsor_freigabe_anfrage
+      where aktion_id = ${a} and verbraucht_am is null`;
+    expect(offen).toHaveLength(1);
+    expect(offen[0]).toMatchObject({ name: null, mail: null });
+    expect(offen[0].widerrufen_am).not.toBeNull();
+  });
+
+  it("legt Benachrichtigungen an: start je Verein mit Zusage, uebernommen je Übernahme, keine sonst", async () => {
+    const q = await vereinMitQuelle();
+    const a = await entwurf();
+    const mitZusage = await mitVerein(a, true);
+    const ohneZusage = await mitVerein(a);
+    const zurueck = await mitVerein(a, true);
+    await db.sql`
+      insert into zusage_rueckzug (aktion_je_verein_id, nach_freischaltung, grund, betreiber_id)
+      values (${zurueck}, false, 'sonstiges', ${await betreiberId()})`;
+    const uebernommen = await legeAktionJeVereinAn(db.sql, a, q.verein, false);
+    const e = await freischalten(a);
+    // Nur Kennungen, keine Mail-Daten.
+    expect(Object.keys(e).sort()).toEqual(["sponsor_freigabe_id", "start", "uebernommen"]);
+    expect(e.start).toEqual([mitZusage]);
+    expect(e.uebernommen.map((u) => u.aktion_je_verein_id)).toEqual([uebernommen]);
+    const zeilen = await db.sql`
+      select aktion_je_verein_id as av, art from benachrichtigung
+      where aktion_je_verein_id in (${mitZusage}, ${ohneZusage}, ${zurueck}, ${uebernommen})
+      order by art`;
+    expect(zeilen.map((z) => [z.av, z.art])).toEqual([
+      [mitZusage, "start"],
+      [uebernommen, "uebernommen"],
+    ]);
+  });
+
+  it("gleichzeitig mit einer neuen Vorlage: ohne Deadlock, die noch nicht gespeicherte zählt nicht", async () => {
+    const a = await entwurf();
+    await mitVerein(a);
+    await bereiteFreischaltenVor(db.sql, a);
+    await db.sql.begin(async (tx) => {
+      await tx`
+        insert into vorlage (kampagnentyp, kanal, tonlage, version, rahmentext)
+        select kampagnentyp, kanal, tonlage, version + 1, rahmentext || ' neu' from vorlage
+        where kanal = 'whatsapp' and tonlage = 'sachlich' order by version desc limit 1`;
+      await freischalten(a, false);
+    });
+    expect(await status(a)).toBe("freigeschaltet");
+  });
+
+  it("der Weg des Testhelfers für beendete Aktionen ist für keine Rolle der Anwendung gangbar", async () => {
+    const a = await beendet();
+    await mitVerein(a);
+    const freigabe = await bereiteFreischaltenVor(db.sql, a);
+    for (const rolle of ["hometurf_server", "fan_vorgang", "verein_zugang", "betreiber_zugang", "sponsor_zugang", "fristen_zugang"]) {
+      const c = await code(
+        db.sql.begin(async (tx) => {
+          await tx.unsafe(`set local role ${rolle}`);
+          await tx`select set_config('hometurf.freischaltung', 'an', true)`;
+          await tx`update aktion set status = 'freigeschaltet', sponsor_freigabe_id = ${freigabe} where id = ${a}`;
+        }),
+      );
+      expect(c, rolle).toBe("42501");
+    }
+    expect(await status(a)).toBe("entwurf");
   });
 });
 
@@ -508,6 +711,7 @@ describe("Stand in Zahlen im Bereich des Vereins", () => {
         "zugesagt_am",
         "fruehere_zusage",
         "vorgemerkt",
+        "zurueckgezogen",
         "teilnahmen",
         "zusagetext",
         "pruefwert",
@@ -554,6 +758,12 @@ describe("Skript aktion:freischalten", () => {
     const ziel = await entwurf();
     const av = await legeAktionJeVereinAn(db.sql, ziel, v.verein, false);
     const [p] = await db.sql`select email from ansprechperson where id = ${v.person}`;
+    // Ein weiterer Verein mit eigener Zusage bekommt eine Start-Mail.
+    const w = await verein();
+    const avStart = await legeAktionJeVereinAn(db.sql, ziel, w.verein, true);
+    const [q] = await db.sql`select email from ansprechperson where id = ${w.person}`;
+    await schliesseOffeneBenachrichtigungen();
+    await bereiteFreischaltenVor(db.sql, ziel);
     const ordner = mkdtempSync(join(tmpdir(), "aktion-freischalten-"));
     try {
       const lauf = starte(umgebung, ["--datenbank", db.name, "--aktion", ziel], ordner);
@@ -562,9 +772,15 @@ describe("Skript aktion:freischalten", () => {
       expect(lauf.stdout).toContain(ziel);
       expect(lauf.stdout).toContain(av);
       expect(lauf.stdout).not.toContain(p.email);
-      const mails = readdirSync(join(ordner, ".mails"));
-      expect(mails).toHaveLength(1);
-      expect(JSON.parse(readFileSync(join(ordner, ".mails", mails[0]), "utf8")).an).toBe(p.email);
+      expect(lauf.stdout).not.toContain(q.email);
+      // Je Übernahme genau eine Mail "uebernommen", je weiterer Zusage eine Mail "start".
+      const mails = readdirSync(join(ordner, ".mails")).map((d) => JSON.parse(readFileSync(join(ordner, ".mails", d), "utf8")));
+      expect(mails.map((m) => m.an).sort()).toEqual([p.email, q.email].sort());
+      expect(mails.find((m) => m.an === p.email).text).toMatch(/Mail an Hometurf/);
+      expect(mails.find((m) => m.an === q.email).text).not.toMatch(/Mail an Hometurf/);
+      const offen = await db.sql`
+        select count(*)::int as n from benachrichtigung where aktion_je_verein_id in (${av}, ${avStart}) and zustand = 'offen'`;
+      expect(offen[0].n).toBe(0);
       expect(await status(ziel)).toBe("freigeschaltet");
 
       const nochmal = starte(umgebung, ["--datenbank", db.name, "--aktion", ziel], ordner);

@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AKTIONSSEITE_FASSUNG, MATERIAL_FASSUNG } from "@/lib/freigabe/fassungen";
 import {
+  bereiteFreischaltenVor,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeFanAn,
@@ -131,15 +133,16 @@ describe("Aktion und Einstellungen", () => {
   it("lässt eine Aktion ohne Betrag und Obergrenze nicht freischalten", async () => {
     const [{ id }] = await db.sql`
       insert into aktion (
-        sponsor_id, titel, kampagnentyp, beginn, ende, nachfrist_stunden, frist_unbestaetigt_tage,
+        sponsor_id, titel, region, hoechstzahl_vereine, frist_freigabe_name_tage, kampagnentyp, beginn, ende,
+        nachfrist_stunden, frist_unbestaetigt_tage,
         pruef_frist_tage, loeschfrist_ohne_werbung_tage, werbe_einwilligung, altersabfrage,
         verlosung, verlosung_an_werbung_gekoppelt, text_datenschutz_id, text_werbung_id
       ) values (
-        ${sponsor}, 'Ohne Geld', 'geld_je_teilnahme', now(), now() + interval '1 day', 48, 7, 14, 30,
+        ${sponsor}, 'Ohne Geld', 'Beispielregion', 30, 1095, 'geld_je_teilnahme', now(), now() + interval '1 day', 48, 7, 14, 30,
         'kuer', false, false, false, ${texte.datenschutz}, ${texte.werbung}
       ) returning id`;
     await expect(
-      db.sql`select intern.aktion_freischalten(${id})`,
+      db.sql`select intern.aktion_freischalten(${id}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG})`,
     ).rejects.toThrow(/Betrag und Obergrenze/);
     // Auch der direkte Weg scheitert, schon am Freischaltweg.
     await expect(db.sql`update aktion set status = 'freigeschaltet' where id = ${id}`).rejects.toThrow(
@@ -149,11 +152,12 @@ describe("Aktion und Einstellungen", () => {
 
   it("ändert Betrag und Obergrenze nicht, während die Aktion gerade freigeschaltet wird", async () => {
     const id = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+    await bereiteFreischaltenVor(db.sql, id);
     const freischalten = await db.sql.reserve();
     const aendern = await db.sql.reserve();
     try {
       await freischalten`begin`;
-      await freischalten`select intern.aktion_freischalten(${id})`;
+      await freischalten`select intern.aktion_freischalten(${id}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG})`;
       // Die Änderung muss auf die Freischaltung warten, statt den alten Stand zu sehen.
       await aendern`begin`;
       await aendern`set local lock_timeout = '300ms'`;
@@ -176,6 +180,7 @@ describe("Aktion und Einstellungen", () => {
   it("schaltet nicht frei, wenn gleichzeitig Betrag und Obergrenze entfernt werden, auch unter REPEATABLE READ", async () => {
     for (const stufe of ["read committed", "repeatable read"]) {
       const id = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+      await bereiteFreischaltenVor(db.sql, id);
       const entfernen = await db.sql.reserve();
       const freischalten = await db.sql.reserve();
       try {
@@ -183,7 +188,7 @@ describe("Aktion und Einstellungen", () => {
         await freischalten`select 1`; // Schnappschuss festlegen
         await entfernen`begin`;
         await entfernen`delete from aktion_geld_je_teilnahme where aktion_id = ${id}`;
-        const versuch = freischalten`select intern.aktion_freischalten(${id})`;
+        const versuch = freischalten`select intern.aktion_freischalten(${id}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG})`;
         const erwartung = expect(versuch).rejects.toThrow(
           /Betrag und Obergrenze|could not serialize/,
         );
@@ -249,8 +254,11 @@ describe("Aktion und Einstellungen", () => {
         formular_hoechstalter_minuten, verein_einladung_gueltig_stunden,
         verein_login_gueltig_minuten, verein_sitzung_tage, raten_verein_login_je_adresse,
         raten_verein_login_je_ip, frist_ersetzte_ansprechperson_tage, uploads_je_verein_tag,
-        frist_alte_wappen_tage, ki_aufrufe_je_verein_aktion, ki_hoechstdauer_sekunden)
-      values (3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20, 90, 10, 30, 10, 60)`;
+        frist_alte_wappen_tage, ki_aufrufe_je_verein_aktion, ki_hoechstdauer_sekunden,
+        betreiber_login_gueltig_minuten, betreiber_sitzung_stunden, betreiber_vorsitzung_minuten,
+        betreiber_totp_fehlversuche, raten_betreiber_login_je_adresse, raten_betreiber_login_je_ip,
+        raten_sponsor_je_ip, sponsor_freigabe_gueltig_tage, frist_entfernter_betreiber_tage)
+      values (3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20, 90, 10, 30, 10, 60, 15, 8, 10, 10, 3, 20, 20, 14, 90)`;
     await expect(
       db.sql`
         insert into betrieb_einstellung (id, raten_mails_je_adresse, raten_anmeldungen_je_ip,
@@ -258,8 +266,11 @@ describe("Aktion und Einstellungen", () => {
           formular_hoechstalter_minuten, verein_einladung_gueltig_stunden,
           verein_login_gueltig_minuten, verein_sitzung_tage, raten_verein_login_je_adresse,
           raten_verein_login_je_ip, frist_ersetzte_ansprechperson_tage, uploads_je_verein_tag,
-          frist_alte_wappen_tage, ki_aufrufe_je_verein_aktion, ki_hoechstdauer_sekunden)
-        values (false, 3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20, 90, 10, 30, 10, 60)`,
+          frist_alte_wappen_tage, ki_aufrufe_je_verein_aktion, ki_hoechstdauer_sekunden,
+        betreiber_login_gueltig_minuten, betreiber_sitzung_stunden, betreiber_vorsitzung_minuten,
+        betreiber_totp_fehlversuche, raten_betreiber_login_je_adresse, raten_betreiber_login_je_ip,
+        raten_sponsor_je_ip, sponsor_freigabe_gueltig_tage, frist_entfernter_betreiber_tage)
+        values (false, 3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20, 90, 10, 30, 10, 60, 15, 8, 10, 10, 3, 20, 20, 14, 90)`,
     ).rejects.toThrow(/check constraint/);
   });
 });
