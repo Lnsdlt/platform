@@ -6,6 +6,7 @@ import {
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
   legeBetriebseinstellungAn,
+  legeFreigabeAn,
   legeSponsorAn,
   legeTexteAn,
   legeVereinAn,
@@ -558,11 +559,18 @@ describe("Neue Versionen von Kennzeichnung und Vorlage", () => {
     const a = await aktion(v);
     const vorher = await paket(v, a.av);
     const eingefroren = vorlageId(vorher, "instagram", "sachlich");
+    const aushang = vorlageId(vorher, "aushang", "sachlich");
+    // Eine Freigabe der eingefrorenen Vorlage vor der neuen Version bleibt endgültig.
+    expect(await freigeben(v, a.av, aushang)).toBe("freigegeben");
+    await neueVorlage("aushang", "sachlich");
     const version = await neueVorlage("instagram", "sachlich");
     const danach = await paket(v, a.av);
-    expect(danach.kanaele.map((k) => k.vorschlaege)).toEqual(vorher.kanaele.map((k) => k.vorschlaege));
+    const vorlagen = (p: Materialpaket) => p.kanaele.flatMap((k) => k.vorschlaege.map((x) => [x.vorlageId, x.text]));
+    expect(vorlagen(danach)).toEqual(vorlagen(vorher));
     expect(vorlageId(danach, "instagram", "sachlich")).toBe(eingefroren);
-    // Die neue Version weist die Freigabe für diese Aktion ab, die eingefrorene gilt.
+    expect(danach.kanaele.find((k) => k.kanal === "aushang")).toMatchObject({ neuFreigeben: false, endgueltig: true });
+    expect(await freigeben(v, a.av, aushang)).toBe("unveraendert");
+    // Die neue Version weist die Freigabe für diese Aktion ab, die eingefrorene gilt auch danach.
     const [{ id: neu }] = await db.sql`
       select id from vorlage where kanal = 'instagram' and tonlage = 'sachlich' and version = ${version}`;
     expect(await freigeben(v, a.av, neu)).toBe("veraltet");
@@ -581,9 +589,13 @@ describe("Neue Versionen von Kennzeichnung und Vorlage", () => {
     const a = await aktion(v, { freischalten: false });
     const alt = vorlageId(await paket(v, a.av), "aushang", "sachlich");
     expect(await freigeben(v, a.av, alt)).toBe("freigegeben");
+    // Eine erste Freigabe des Sponsors mit der alten Version, dann eine neue Version und eine
+    // zweite Freigabe mit ihr. Freigeschaltet wird mit der zweiten, nur sie zählt im Material.
+    const erste = await legeFreigabeAn(db.sql, a.aktion);
     const version = await neueVorlage("aushang", "sachlich");
-    // Der Sponsor gibt den Stand mit der neuen Version frei, sie wird eingefroren.
     await freischaltenFuerTests(db.sql, a.aktion);
+    const [{ f }] = await db.sql`select sponsor_freigabe_id as f from aktion where id = ${a.aktion}`;
+    expect(f).not.toBe(erste);
     const p = await paket(v, a.av);
     expect(p.fassung).toBe("endgueltig");
     const aushang = p.kanaele.find((k) => k.kanal === "aushang")!;
