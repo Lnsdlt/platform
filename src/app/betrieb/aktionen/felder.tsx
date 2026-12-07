@@ -41,6 +41,17 @@ function Text({ name, text, wert, max }: { name: string; text: string; wert?: st
   );
 }
 
+/** Zahl, die nur in einem Fall Pflicht ist; leer bleibt leer. */
+function Optional({ name, text, wert, min, max }: { name: string; text: string; wert?: number | null; min: number; max?: number }) {
+  return (
+    <p>
+      <label>
+        {text} <input type="number" name={name} min={min} max={max} step={1} defaultValue={wert ?? undefined} />
+      </label>
+    </p>
+  );
+}
+
 function Zeit({ name, text, wert }: { name: string; text: string; wert?: string }) {
   return (
     <p>
@@ -194,6 +205,21 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
         versionen={auswahl.texte.verlosung}
         wert={a?.text_verlosung_id}
         ohne="Keiner, nur ohne Verlosung"
+      />
+      <p>Nur mit Verlosung, sonst leer lassen:</p>
+      <p>
+        <label>
+          Preis der Verlosung, ohne Namen von Personen{" "}
+          <input type="text" name="verlosungPreis" maxLength={200} defaultValue={a?.verlosung_preis ?? undefined} />
+        </label>
+      </p>
+      <Optional name="verlosungGewinner" text="Zahl der Gewinner" wert={a?.verlosung_gewinner} min={1} max={10} />
+      <Optional name="verlosungAntwortTage" text="Antwortfrist der Gewinner in Tagen" wert={a?.verlosung_antwort_tage} min={1} />
+      <Optional
+        name="fristGewinnerTage"
+        text="Löschfrist für gezogene Lose in Tagen, ab der Ziehung"
+        wert={a?.frist_gewinner_tage}
+        min={1}
       />
     </>
   );

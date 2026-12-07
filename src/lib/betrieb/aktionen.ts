@@ -50,6 +50,10 @@ export interface AktionsFelder {
   textDatenschutz: unknown;
   textWerbung: unknown;
   textVerlosung: unknown;
+  verlosungPreis: unknown;
+  verlosungGewinner: unknown;
+  verlosungAntwortTage: unknown;
+  fristGewinnerTage: unknown;
   betrag: unknown;
   obergrenze: unknown;
 }
@@ -76,6 +80,10 @@ export interface AktionsWerte {
   text_datenschutz_id: string;
   text_werbung_id: string;
   text_verlosung_id: string | null;
+  verlosung_preis: string | null;
+  verlosung_gewinner: number | null;
+  verlosung_antwort_tage: number | null;
+  frist_gewinner_tage: number | null;
   betrag_cent: number;
   obergrenze_cent: number;
 }
@@ -149,6 +157,10 @@ export interface AktionSeite extends Auswahl {
   text_datenschutz_id: string;
   text_werbung_id: string;
   text_verlosung_id: string | null;
+  verlosung_preis: string | null;
+  verlosung_gewinner: number | null;
+  verlosung_antwort_tage: number | null;
+  frist_gewinner_tage: number | null;
   betrag_cent: number | null;
   obergrenze_cent: number | null;
   vereine_gezaehlt: number;
@@ -180,6 +192,28 @@ function janein(wert: unknown): boolean | null {
 /** Leeres Feld als null, sonst der Wert, den die Prüfung erwartet. */
 function leer(wert: unknown): boolean {
   return wert === "" || wert === null || wert === undefined;
+}
+
+type Verlosungswerte = Pick<
+  AktionsWerte,
+  "verlosung_preis" | "verlosung_gewinner" | "verlosung_antwort_tage" | "frist_gewinner_tage"
+>;
+
+/** Die vier Werte der Verlosung: alle gesetzt mit Verlosung, alle leer ohne. Sonst null. */
+function verlosungsWerte(f: AktionsFelder, verlosung: boolean): Verlosungswerte | null {
+  const felder = [f.verlosungPreis, f.verlosungGewinner, f.verlosungAntwortTage, f.fristGewinnerTage];
+  if (!verlosung) {
+    return felder.every(leer)
+      ? { verlosung_preis: null, verlosung_gewinner: null, verlosung_antwort_tage: null, frist_gewinner_tage: null }
+      : null;
+  }
+  const w = {
+    verlosung_preis: text(f.verlosungPreis, 200),
+    verlosung_gewinner: ganzzahl(f.verlosungGewinner, 1, 10),
+    verlosung_antwort_tage: ganzzahl(f.verlosungAntwortTage, 1, GROESSTE_FRIST),
+    frist_gewinner_tage: ganzzahl(f.fristGewinnerTage, 1, GROESSTE_FRIST),
+  };
+  return Object.values(w).every((x) => x !== null) ? w : null;
 }
 
 /**
@@ -219,12 +253,17 @@ export function aktionsWerte(
   // Wie die CHECK-Bedingungen auf aktion [H1]: ein Fenster zum Prüfen nach der Nachfrist, und
   // Fans ohne Werbe-Einwilligung erst nach dem Ende der Prüffrist löschen.
   if (pruefFrist * 24 <= nachfrist + 1 || loeschfrist < pruefFrist) return { art: "fristen_fehler" };
+  // Mit Verlosung bleiben nach dem Einfrieren mindestens etwa 13 Tage zum Auslosen (Plan 4b, H1).
+  if (verlosung && loeschfrist < pruefFrist + 14) return { art: "fristen_fehler" };
   // Mindestalter genau mit der Altersabfrage, Verlosungstext und Kopplung nur mit der Verlosung.
   const mindestalter = altersabfrage ? ganzzahl(f.mindestalter, 1, 99) : leer(f.mindestalter) ? null : undefined;
   if (mindestalter === undefined || (altersabfrage && mindestalter === null)) return fehler;
   const textVerlosung = verlosung ? uuid(f.textVerlosung) : leer(f.textVerlosung) ? null : undefined;
   if (textVerlosung === undefined || (verlosung && textVerlosung === null)) return fehler;
   if (!verlosung && gekoppelt) return fehler;
+  // Preis, Gewinnerzahl, Antwortfrist und Frist für Gewinner: Pflicht mit Verlosung, leer ohne (H2).
+  const vl = verlosungsWerte(f, verlosung);
+  if (!vl) return fehler;
 
   const beginn = berlinZeit(f.beginn);
   const ende = berlinZeit(f.ende);
@@ -264,6 +303,7 @@ export function aktionsWerte(
       text_datenschutz_id: textDatenschutz,
       text_werbung_id: textWerbung,
       text_verlosung_id: textVerlosung,
+      ...vl,
       betrag_cent: betrag,
       obergrenze_cent: obergrenze,
     },

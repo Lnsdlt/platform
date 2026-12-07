@@ -107,6 +107,27 @@ describe("Vorschau laden", () => {
     expect(JSON.stringify(v)).not.toContain("erika@sponsor.invalid");
   }, 30_000);
 
+  it("zeigt mit Verlosung Preis, Gewinnerzahl und Antwortfrist und füllt die Teilnahmebedingungen (Plan 4b, H2)", async () => {
+    const [mit] = await db.sql`
+      select id from einwilligungstext where art = 'verlosung' and text like '%{preis}%' order by version desc limit 1`;
+    const { aktion, token } = await aktionMitLink();
+    await db.sql`
+      update aktion set verlosung = true, text_verlosung_id = ${mit.id}, verlosung_preis = 'Ein signierter Ball',
+        verlosung_gewinner = 2, verlosung_antwort_tage = 10, frist_gewinner_tage = 90
+      where id = ${aktion}`;
+    const r = await laden(token);
+    if (r.art !== "vorschau") throw new Error(r.art);
+    const wert = (n: string) => r.vorschau.eckdaten.find((e) => e.name === n)?.wert;
+    expect(wert("Preis der Verlosung")).toBe("Ein signierter Ball");
+    expect(wert("Zahl der Gewinner")).toBe("2");
+    expect(wert("Antwortfrist der Gewinner")).toBe("10 Tage nach der Benachrichtigung");
+    // Die Frist für Gewinner ist eine Löschfrist und gehört nicht zum Stand.
+    expect(r.vorschau.eckdaten.map((e) => e.name).filter((n) => /Lösch/.test(n) && /Los|Gewinner/.test(n))).toEqual([]);
+    const text = r.vorschau.seite.formular.texte.verlosung!;
+    expect(text).toContain("Zu gewinnen: Ein signierter Ball.");
+    expect(text).not.toMatch(/\{[a-z]+\}/);
+  }, 30_000);
+
   it("Ansehen verbraucht den Link nicht", async () => {
     const { token } = await aktionMitLink();
     expect((await laden(token)).art).toBe("vorschau");

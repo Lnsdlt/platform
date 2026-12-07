@@ -1,4 +1,5 @@
 import type { Sql } from "postgres";
+import { verlosungstextFuellen } from "@/lib/aktion/verlosungstext";
 import { kampagnentyp } from "@/kampagnentypen";
 import { geldJeTeilnahme } from "@/kampagnentypen/geld-je-teilnahme";
 import type { Aktionsseite } from "@/lib/aktion/aktionsseite";
@@ -79,6 +80,9 @@ interface VorschauRoh {
     mindestalter: number | null;
     verlosung: boolean;
     verlosung_an_werbung_gekoppelt: boolean;
+    verlosung_preis: string | null;
+    verlosung_gewinner: number | null;
+    verlosung_antwort_tage: number | null;
   };
   sponsor: string;
   typ: { betrag_cent: number; obergrenze_cent: number } | null;
@@ -155,7 +159,29 @@ async function vorschauAufbereiten(roh: VorschauRoh, basisUrl: string): Promise<
       name: "Verlosung unter den Teilnehmern",
       wert: a.verlosung ? (a.verlosung_an_werbung_gekoppelt ? "ja, an die Werbe-Einwilligung gekoppelt" : "ja") : "nein",
     },
+    // Stehen in den Teilnahmebedingungen und gehören zum freigegebenen Stand (Plan 4b, H2).
+    ...(a.verlosung
+      ? [
+          { name: "Preis der Verlosung", wert: a.verlosung_preis! },
+          { name: "Zahl der Gewinner", wert: String(a.verlosung_gewinner) },
+          { name: "Antwortfrist der Gewinner", wert: `${a.verlosung_antwort_tage} Tage nach der Benachrichtigung` },
+        ]
+      : []),
   ];
+  const texte = {
+    ...roh.texte,
+    verlosung:
+      a.verlosung && roh.texte.verlosung !== null
+        ? verlosungstextFuellen(roh.texte.verlosung, {
+            sponsor: roh.sponsor,
+            preis: a.verlosung_preis!,
+            gewinner: a.verlosung_gewinner!,
+            antwortTage: a.verlosung_antwort_tage!,
+            beginn,
+            ende,
+          })
+        : null,
+  };
 
   const seite: SponsorVorschau["seite"] = {
     art: "laeuft",
@@ -166,7 +192,7 @@ async function vorschauAufbereiten(roh: VorschauRoh, basisUrl: string): Promise<
       werbungPflicht: a.werbe_einwilligung === "pflicht",
       mindestalter: a.mindestalter,
       verlosung,
-      texte: roh.texte,
+      texte,
       // Das Musterformular sendet nichts ab, braucht also keine Marke.
       marke: "",
     },

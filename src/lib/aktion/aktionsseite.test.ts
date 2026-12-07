@@ -120,6 +120,20 @@ describe("Aktionsseite: welche Seite", () => {
     expect(a.formular.texte.verlosung).toMatch(/verlosung/);
   });
 
+  it("füllt die Platzhalter der Teilnahmebedingungen mit den Werten der Aktion (Plan 4b, Abschnitt 12)", async () => {
+    const [mit] = await db.sql`
+      select id, text from einwilligungstext where art = 'verlosung' and text like '%{preis}%' order by version desc limit 1`;
+    const s = await seite({ verlosung: true, verlosungGewinner: 3, texte: { ...texte, verlosung: mit.id } });
+    const a = await laufend(s.kennung);
+    const text = a.formular.texte.verlosung!;
+    expect(text).not.toMatch(/\{[a-z]+\}/);
+    expect(text).toContain("Zu gewinnen: Zwei Karten für ein Heimspiel.");
+    expect(text).toContain("Ausgelost werden 3 Gewinner.");
+    expect(text).toContain("innerhalb von 14 Tagen");
+    expect(text).toContain("Den Gewinn stellt Beispiel Stadtwerke.");
+    expect(text).toMatch(/vom \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2} Uhr bis zum \d{2}\.\d{2}\.\d{4}, \d{2}:\d{2} Uhr/);
+  });
+
   it("zeigt ohne Verlosung und Altersabfrage keine Felder dafür", async () => {
     const s = await seite({ werbeEinwilligung: "kuer", mindestalter: null, verlosung: false });
     const a = await laufend(s.kennung);
