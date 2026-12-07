@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
-import { plaetzeOhneGewinner, verlosungLesen, type Los, type LosZustand, type Verlosung } from "@/lib/betrieb/verlosung";
+import { verlosungLesen, type Los, type LosZustand, type Verlosung } from "@/lib/betrieb/verlosung";
 import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
@@ -30,15 +30,14 @@ import {
 
 const ZUSTAND: Record<LosZustand, string> = {
   aktiv: "Gewinner",
+  abgelaufen: "Kein Gewinner mehr, Frist für Gewinner abgelaufen",
   wartend: "Ersatz, wartet",
   verfallen: "verfallen",
   uebergeben: "Preis übergeben",
 };
 
 function Zeile({ l, v }: { l: Los; v: Verlosung }) {
-  const jetzt = new Date(v.jetzt);
-  const fristOffen = jetzt < new Date(v.ziehung!.frist_bis);
-  const antwortVorbei = l.antwort_bis !== null && jetzt >= new Date(l.antwort_bis);
+  const antwortVorbei = l.antwort_bis !== null && new Date(v.jetzt) >= new Date(l.antwort_bis);
   const los = <input type="hidden" name={FELD.los} value={l.id} />;
   const aktiv = l.zustand === "aktiv";
   return (
@@ -53,21 +52,24 @@ function Zeile({ l, v }: { l: Los; v: Verlosung }) {
       <td>{l.benachrichtigt_am ? zeitpunkt(new Date(l.benachrichtigt_am)) : "–"}</td>
       <td>{l.antwort_bis ? zeitpunkt(new Date(l.antwort_bis)) : "–"}</td>
       <td>
-        {aktiv && fristOffen && !l.daten_geloescht && (
+        {/* Nur bis zur ersten erfolgreichen Mail: Die Antwortfrist läuft ab dieser, eine neue Mail nennte eine falsche Frist. */}
+        {/* Ohne Knopf bleibt nach dem Versand nur die Meldung stehen. */}
+        {aktiv && !l.daten_geloescht && (
           <Formular
             aktion={gewinnerBenachrichtigenAktion}
-            knopf={l.benachrichtigt_am ? "Mail erneut schicken" : "Gewinnermail schicken"}
+            knopf="Gewinnermail schicken"
             texte={GEWINNER_BENACHRICHTIGT}
+            ohneKnopf={!!l.benachrichtigt_am}
           >
             {los}
           </Formular>
         )}
-        {aktiv && fristOffen && (l.daten_geloescht || !l.benachrichtigt_am || antwortVorbei) && (
+        {aktiv && (l.daten_geloescht || !l.benachrichtigt_am || antwortVorbei) && (
           <Formular aktion={losVerfallenAktion} knopf="Verfallen" texte={LOS_VERFALLEN}>
             {los}
           </Formular>
         )}
-        {aktiv && (
+        {(aktiv || l.zustand === "abgelaufen") && (
           <Formular aktion={preisUebergebenAktion} knopf="Preis übergeben" texte={PREIS_UEBERGEBEN}>
             {los}
           </Formular>
@@ -79,7 +81,7 @@ function Zeile({ l, v }: { l: Los; v: Verlosung }) {
 
 function Ziehung({ v }: { v: Verlosung }) {
   const z = v.ziehung!;
-  const ohne = plaetzeOhneGewinner(v);
+  const ohne = z.ohne_gewinner;
   const fristOffen = new Date(v.jetzt) < new Date(z.frist_bis);
   return (
     <>

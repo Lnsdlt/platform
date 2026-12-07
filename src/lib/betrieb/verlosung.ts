@@ -12,7 +12,8 @@ import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugan
 // Gezogen und gezählt wird nur in Postgres. Der Betreiber sieht je Los nur Rang und Kurznummer.
 // Die Adresse eines Gewinners geht nur in die Mail, nie an die Seite und nie ins Log.
 
-export type LosZustand = "aktiv" | "wartend" | "verfallen" | "uebergeben";
+/** "abgelaufen": wäre aktiv, aber die Frist für Gewinner ist vorbei. Übergeben geht dann noch. */
+export type LosZustand = "aktiv" | "abgelaufen" | "wartend" | "verfallen" | "uebergeben";
 
 export interface Los {
   id: string;
@@ -36,7 +37,14 @@ export interface Verlosung {
   eingefroren: boolean;
   auslosen_bis: string;
   jetzt: string;
-  ziehung: { zeitpunkt: string; lose: number; frist_bis: string; gezogen: Los[] } | null;
+  ziehung: {
+    zeitpunkt: string;
+    lose: number;
+    frist_bis: string;
+    /** Plätze ohne aktives oder übergebenes Los: "Kein Gewinner mehr". */
+    ohne_gewinner: number;
+    gezogen: Los[];
+  } | null;
 }
 
 /** Verlosung einer Aktion. Null ohne gültige Sitzung, für eine unbekannte Aktion oder bei Sperre. */
@@ -52,13 +60,6 @@ export async function verlosungLesen(
     const [{ x }] = await tx`select intern.betreiber_verlosung(${pw}, ${d.adressen}, ${id}) as x`;
     return x as Verlosung | null;
   });
-}
-
-/** Plätze ohne Gewinner: keiner aktiv oder übergeben, weil alle Lose verfallen sind. */
-export function plaetzeOhneGewinner(v: Verlosung): number {
-  if (!v.ziehung || v.gewinner === null) return 0;
-  const besetzt = v.ziehung.gezogen.filter((l) => l.zustand === "aktiv" || l.zustand === "uebergeben").length;
-  return Math.max(0, v.gewinner - besetzt);
 }
 
 /**

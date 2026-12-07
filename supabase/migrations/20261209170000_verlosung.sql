@@ -149,8 +149,9 @@ alter table public.betreiber_protokoll add constraint betreiber_protokoll_handlu
 -- ---- Stand der Lose ----
 
 -- Je Los einer Ziehung: Rang, Teilnahme, Stand und erste Benachrichtigung. Stand: verfallen,
--- uebergeben, aktiv (unter den ersten verlosung_gewinner nicht verfallenen nach Rang) oder
--- wartend. Eine Definition für Seite, Hüllen, Auskunft und Löschfristen.
+-- uebergeben, aktiv (unter den ersten verlosung_gewinner nicht verfallenen nach Rang), abgelaufen
+-- (wäre aktiv, aber die Frist für Gewinner ist vorbei: kein Gewinner mehr, Übergeben geht noch)
+-- oder wartend. Eine Definition für Seite, Hüllen, Auskunft und Löschfristen.
 create function intern.verlosung_lose(p_ziehung uuid)
 returns table (los_id uuid, rang integer, teilnahme_id uuid, zustand text, benachrichtigt_am timestamptz)
 language sql stable
@@ -172,7 +173,9 @@ as $$
   select p.id, p.rang, p.teilnahme_id,
     case
       when p.erledigt = 'verfallen' then 'verfallen'
-      when p.platz <= a.verlosung_gewinner then coalesce(p.erledigt, 'aktiv')
+      when p.platz <= a.verlosung_gewinner and p.erledigt = 'uebergeben' then 'uebergeben'
+      when p.platz <= a.verlosung_gewinner
+        then case when now() < z.zeitpunkt + make_interval(days => a.frist_gewinner_tage) then 'aktiv' else 'abgelaufen' end
       else 'wartend'
     end,
     p.benachrichtigt_am
@@ -203,10 +206,15 @@ as $$
     join public.verlosung_los vl on vl.teilnahme_id = t.id
     join public.verlosung_ziehung z on z.id = vl.ziehung_id
     join public.aktion a on a.id = z.aktion_id
+    cross join lateral (
+      select l.los_id, l.zustand, count(*) filter (where l.zustand = 'uebergeben') over () as uebergeben
+      from intern.verlosung_lose(z.id) l
+    ) l
     where t.fan_id = p_fan
+      and l.los_id = vl.id
       and now() < z.zeitpunkt + make_interval(days => a.frist_gewinner_tage)
-      and (select l.zustand from intern.verlosung_lose(z.id) l where l.los_id = vl.id) in ('aktiv', 'wartend')
-      and (select count(*) from intern.verlosung_lose(z.id) l where l.zustand = 'uebergeben') < a.verlosung_gewinner
+      and l.zustand in ('aktiv', 'wartend')
+      and l.uebergeben < a.verlosung_gewinner
   )
 $$;
 
@@ -305,6 +313,9 @@ begin
         select jsonb_build_object(
           'zeitpunkt', z.zeitpunkt, 'lose', z.lose,
           'frist_bis', z.zeitpunkt + make_interval(days => a.frist_gewinner_tage),
+          -- Plätze ohne aktives oder übergebenes Los: alle Lose verfallen oder Frist abgelaufen.
+          'ohne_gewinner', a.verlosung_gewinner - (
+            select count(*) from intern.verlosung_lose(z.id) l where l.zustand in ('aktiv', 'uebergeben'))::integer,
           'gezogen', coalesce((
             select jsonb_agg(jsonb_build_object(
               'id', l.los_id, 'rang', l.rang, 'kurznummer', left(l.teilnahme_id::text, 6),
@@ -322,6 +333,24 @@ begin
     )
     from public.aktion a where a.id = p_aktion
   );
+end
+$$;
+
+-- Bricht ab, wenn das Los nicht aktiv ist: HTF38 nach der Frist für Gewinner, sonst HTF37.
+create function intern.verlosung_los_aktiv(p_ziehung uuid, p_los uuid)
+returns void
+language plpgsql stable
+set search_path = ''
+as $$
+declare
+  v_zustand text := (select l.zustand from intern.verlosung_lose(p_ziehung) l where l.los_id = p_los);
+begin
+  if v_zustand = 'abgelaufen' then
+    raise exception 'Die Frist für Gewinner ist abgelaufen.' using errcode = 'HTF38';
+  end if;
+  if v_zustand is distinct from 'aktiv' then
+    raise exception 'Dieses Los ist nicht aktiv.' using errcode = 'HTF37';
+  end if;
 end
 $$;
 
@@ -354,12 +383,7 @@ begin
   -- Teilt die Sperre mit Verfallen und Übergeben: Ein verfallenes Los bekommt keine Mail.
   select z.* into strict v_ziehung from public.verlosung_ziehung z where z.id = v_los.ziehung_id for share;
   select a.* into strict v_aktion from public.aktion a where a.id = v_ziehung.aktion_id;
-  if (select l.zustand from intern.verlosung_lose(v_ziehung.id) l where l.los_id = p_los) <> 'aktiv' then
-    raise exception 'Dieses Los ist nicht aktiv.' using errcode = 'HTF37';
-  end if;
-  if now() >= v_ziehung.zeitpunkt + make_interval(days => v_aktion.frist_gewinner_tage) then
-    raise exception 'Die Frist für Gewinner ist abgelaufen.' using errcode = 'HTF38';
-  end if;
+  perform intern.verlosung_los_aktiv(v_ziehung.id, p_los);
   select f.* into v_fan from public.fan f
   where f.id = (select t.fan_id from public.teilnahme t where t.id = v_los.teilnahme_id)
   for update;
@@ -387,8 +411,9 @@ begin
 end
 $$;
 
--- Nach erfolgreichem Versand. Darf je Los mehrfach vorkommen, die Antwortfrist beginnt mit dem
--- ersten Eintrag. Fehlercode HTF26 nicht gefunden. Ohne gültige Sitzung: null.
+-- Nach erfolgreichem Versand, nur für ein aktives Los. Darf je Los mehrfach vorkommen (etwa nach
+-- einem Doppelklick), die Antwortfrist beginnt mit dem ersten Eintrag. Fehlercodes: HTF26 nicht
+-- gefunden, HTF37 nicht aktiv, HTF38 Frist für Gewinner abgelaufen. Ohne gültige Sitzung: null.
 create function intern.betreiber_gewinner_benachrichtigt(p_sitzung_pruefwert text, p_adressen text[], p_los uuid)
 returns jsonb
 language plpgsql volatile security definer
@@ -404,10 +429,13 @@ begin
   end if;
   select z.aktion_id into v_aktion
   from public.verlosung_los vl join public.verlosung_ziehung z on z.id = vl.ziehung_id
-  where vl.id = p_los;
+  where vl.id = p_los
+  for share of z;
   if not found then
     raise exception 'Dieses Los gibt es nicht.' using errcode = 'HTF26';
   end if;
+  -- Nur für ein aktives Los, sonst begänne eine Antwortfrist ohne gültige Mail.
+  perform intern.verlosung_los_aktiv((select vl.ziehung_id from public.verlosung_los vl where vl.id = p_los), p_los);
   insert into public.verlosung_ereignis (los_id, art, betreiber_id) values (p_los, 'benachrichtigt', v_betreiber)
     returning id into v_id;
   insert into public.betreiber_protokoll (betreiber_id, handlung, objekte)
@@ -440,14 +468,12 @@ begin
   select l.zustand, l.benachrichtigt_am, t.fan_id is null as geloescht into strict v_lage
   from intern.verlosung_lose(v_ziehung.id) l join public.teilnahme t on t.id = l.teilnahme_id
   where l.los_id = p_los;
-  if v_lage.zustand <> 'aktiv' then
-    raise exception 'Dieses Los ist nicht aktiv.' using errcode = 'HTF37';
+  -- Übergeben geht auch nach der Frist für Gewinner, falls der Preis schon unterwegs ist.
+  if not (v_lage.zustand = 'aktiv' or (p_art = 'uebergeben' and v_lage.zustand = 'abgelaufen')) then
+    -- Nach der Frist rückt niemand mehr nach: Verfallen ist dann abgelehnt.
+    perform intern.verlosung_los_aktiv(v_ziehung.id, p_los);
   end if;
   if p_art = 'verfallen' then
-    -- Nach der Frist für Gewinner rückt niemand mehr nach.
-    if now() >= v_ziehung.zeitpunkt + make_interval(days => v_aktion.frist_gewinner_tage) then
-      raise exception 'Die Frist für Gewinner ist abgelaufen.' using errcode = 'HTF38';
-    end if;
     -- Sofort bei gelöschten Daten oder ohne erfolgreichen Versand, sonst nach der Antwortfrist.
     if not v_lage.geloescht and v_lage.benachrichtigt_am is not null
        and now() < v_lage.benachrichtigt_am + make_interval(days => v_aktion.verlosung_antwort_tage) then
@@ -725,6 +751,7 @@ $$;
 
 
 revoke all on function intern.verlosung_lose(uuid) from public, anon, authenticated, service_role;
+revoke all on function intern.verlosung_los_aktiv(uuid, uuid) from public, anon, authenticated, service_role;
 revoke all on function intern.verlosung_los_beenden(uuid, uuid, text) from public, anon, authenticated, service_role;
 revoke all on function intern.betreiber_auslosen(text, text[], uuid) from public, anon, authenticated, service_role;
 revoke all on function intern.betreiber_verlosung(text, text[], uuid) from public, anon, authenticated, service_role;

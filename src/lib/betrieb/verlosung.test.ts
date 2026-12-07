@@ -12,6 +12,7 @@ import {
   type Texte,
 } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
+import { imBetreiberzugang, imFristenzugang } from "@/lib/db/vereinsvorgang";
 import { loeschen } from "@/lib/fan/links";
 import type { Mail } from "@/lib/mail/versand";
 import { neuesToken, tokenPruefwert } from "@/lib/sicherheit/pruefwerte";
@@ -22,7 +23,6 @@ import {
   auslosenWarnung,
   gewinnerBenachrichtigen,
   losVerfallen,
-  plaetzeOhneGewinner,
   preisUebergeben,
   verlosungLesen,
   type Verlosung,
@@ -206,7 +206,7 @@ describe("Lostopf (Abschnitt 9)", () => {
     expect(await auslosen(leer.b.d, { ...leer.b.g, aktionId: leer.aktion })).toEqual({ art: "erledigt", lose: 0, gezogen: 0 });
     const v = await lesen(leer);
     expect(v.ziehung!.gezogen).toEqual([]);
-    expect(plaetzeOhneGewinner(v)).toBe(1);
+    expect(v.ziehung!.ohne_gewinner).toBe(1);
   }, 30_000);
 });
 
@@ -319,6 +319,39 @@ describe("Gewinnermail (Abschnitte 9 und 12)", () => {
     expect(await verfallen(s, erstes)).toEqual({ art: "erledigt" });
     expect(zustaende(await lesen(s))).toEqual(["1:verfallen", "2:aktiv"]);
   }, 30_000);
+
+  it("die Hülle trägt 'benachrichtigt' nur für ein aktives Los ein", async () => {
+    const s = await szenario({ lose: 2 });
+    await auslosen(s.b.d, { ...s.b.g, aktionId: s.aktion });
+    const zweites = (await los(s, 2)).id;
+    await expect(
+      imBetreiberzugang(
+        db.appSql,
+        (tx) => tx`select intern.betreiber_gewinner_benachrichtigt(
+          ${betreiberSitzungPruefwert(BS, s.b.token)}, ${s.b.d.adressen}, ${zweites})`,
+      ),
+    ).rejects.toMatchObject({ code: "HTF37" });
+    expect((await los(s, 2)).benachrichtigt_am).toBeNull();
+  }, 30_000);
+
+  it("der Bezug trägt den Rang, wenn zwei gezogene Lose dieselbe Kurznummer haben (Abschnitt 12)", async () => {
+    const s = await szenario({ lose: 0, einfrieren: false });
+    const ids = ["abcdef01-0000-4000-8000-000000000001", "abcdef02-0000-4000-8000-000000000002"];
+    for (const id of ids) {
+      const fan = await legeFanAn(db.sql, s.a.v);
+      await db.sql`
+        insert into teilnahme (id, aktion_je_verein_id, aktion_id, verein_id, fan_id, bestaetigt_am)
+        values (${id}, ${s.a.av}, ${s.aktion}, ${s.a.v}, ${fan}, now() - interval '5 days')`;
+    }
+    const [z] = await db.sql`
+      insert into verlosung_ziehung (aktion_id, lose, betreiber_id) values (${s.aktion}, 2, ${s.b.id}) returning id`;
+    for (const [i, id] of ids.entries()) {
+      await db.sql`insert into verlosung_los (ziehung_id, rang, teilnahme_id) values (${z.id}, ${i + 1}, ${id})`;
+    }
+    const m = versand();
+    expect(await gewinnerBenachrichtigen(s.b.d, { ...s.b.g, losId: (await los(s, 1)).id }, m.senden)).toEqual({ art: "erledigt" });
+    expect(m.gesendet[0].text).toContain("als Bezug abcdef-1 an");
+  }, 30_000);
 });
 
 describe("Nachrücken, Verfallen und Übergeben (Abschnitt 9)", () => {
@@ -333,7 +366,7 @@ describe("Nachrücken, Verfallen und Übergeben (Abschnitt 9)", () => {
     for (const rang of [3, 4, 5]) expect(await verfallen(s, await id(rang))).toEqual({ art: "erledigt" });
     const v = await lesen(s);
     expect(zustaende(v)).toEqual(["1:verfallen", "2:uebergeben", "3:verfallen", "4:verfallen", "5:verfallen"]);
-    expect(plaetzeOhneGewinner(v)).toBe(1);
+    expect(v.ziehung!.ohne_gewinner).toBe(1);
   }, 30_000);
 
   it("übergeben bleibt übergeben, ein erledigtes Los lässt sich nicht noch einmal beenden", async () => {
@@ -393,7 +426,13 @@ describe("Nachrücken, Verfallen und Übergeben (Abschnitt 9)", () => {
       art: "frist_gewinner_vorbei",
     });
     expect(await verfallen(s, erstes)).toEqual({ art: "frist_gewinner_vorbei" });
+    // Offene Plätze zeigen danach "Kein Gewinner mehr", Ersatzlose rücken nicht nach.
+    const v = await lesen(s);
+    expect(zustaende(v)).toEqual(["1:abgelaufen", "2:wartend", "3:wartend"]);
+    expect(v.ziehung!.ohne_gewinner).toBe(1);
+    expect(await uebergeben(s, (await los(s, 2)).id)).toEqual({ art: "los_nicht_aktiv" });
     expect(await uebergeben(s, erstes)).toEqual({ art: "erledigt" });
+    expect((await lesen(s)).ziehung!.ohne_gewinner).toBe(0);
   }, 30_000);
 });
 
@@ -434,6 +473,18 @@ describe("Ausnahme in den Löschfristen (Abschnitt 9, H6)", () => {
   it("endet mit der Frist für Gewinner", async () => {
     const s = await alteZiehung(1, 91);
     for (const rang of [1, 2, 3, 4]) expect(await s.inFrist(rang)).toBe(false);
+  }, 30_000);
+
+  it("der Lauf der Fristen löscht den Fan eines wartenden Loses nicht, nach Übergabe aller Plätze schon", async () => {
+    const s = await alteZiehung(1);
+    const fan = s.teilnahmen[1].fan;
+    const fans = () => imFristenzugang(db.appSql, (tx) => tx`select intern.fristen('fans')`);
+    const gibt = async () => (await db.sql`select 1 from fan where id = ${fan}`).length === 1;
+    await fans();
+    expect(await gibt()).toBe(true);
+    await uebergeben(s, (await los(s, 1)).id);
+    await fans();
+    expect(await gibt()).toBe(false);
   }, 30_000);
 
   it("Fans ohne Los bleiben bei ihrer normalen Frist", async () => {

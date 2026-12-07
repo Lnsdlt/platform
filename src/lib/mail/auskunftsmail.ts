@@ -8,6 +8,7 @@ import type { Mail } from "./versand";
 /** Stand eines gezogenen Loses für die betroffene Person. */
 const LOS_TEXT = {
   aktiv: "Gewinner, Antwort offen",
+  abgelaufen: "Frist für Gewinner abgelaufen, kein Gewinn",
   wartend: "Ersatzgewinner, wartet auf Nachrücken",
   verfallen: "verfallen",
   uebergeben: "Preis übergeben",
