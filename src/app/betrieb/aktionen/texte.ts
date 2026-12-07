@@ -104,6 +104,9 @@ export const FELD = {
   freigabe: "freigabe",
   teilnahme: "teilnahme",
   grund: "grund",
+  abrechnungVerein: "abrechnung_verein",
+  betrag: "betrag",
+  datum: "datum",
 } as const;
 
 export const GESTRICHEN = texte(
@@ -113,5 +116,17 @@ export const AUFGEHOBEN = texte("Die Streichung ist aufgehoben.");
 export const EINGEFROREN = texte(
   "Die Abrechnung ist eingefroren. Streichen und Aufheben gehen nicht mehr; Korrekturen kommen als neue Einträge.",
 );
+export const KORREKTUR_EINGETRAGEN = {
+  ...texte("Die Korrektur ist eingetragen. Der Verein sieht sie mit Grund in seinem Stand."),
+  eingabe_fehler: "Bitte gib einen Betrag ungleich 0 mit höchstens zwei Nachkommastellen und einen Grund aus der Liste an.",
+};
+export const VERMERKT = {
+  ...texte("Der Vermerk ist eingetragen."),
+  eingabe_fehler: "Bitte gib ein Datum und einen Betrag ungleich 0 mit höchstens zwei Nachkommastellen an.",
+};
+export const AUSZAHLUNG_HINWEIS =
+  "Hometurf zahlt von Hand aus. Ein Vermerk ist nur ein Eintrag mit Datum und Betrag, keine Zahlung: plus für ausgezahlt, minus für zurückerhalten oder als Gegenbuchung zu einem Tippfehler. Nichts lässt sich ändern oder löschen, jeder Eintrag kommt neu dazu.";
+export const KORREKTUR_HINWEIS =
+  "Korrektur nach dem Stichtag: plus oder minus, mit Grund. Die Obergrenze gilt hier nicht, die Summe des Vereins fällt aber nie unter 0 €. Der Verein sieht Betrag und Grund in seinem Stand, eine Mail bekommt er nicht.";
 export const EINFRIEREN_HINWEIS =
   "Einfrieren rechnet je Verein mit Zusage gezählte und gestrichene Teilnahmen und den Grundbetrag. Danach lässt sich nichts mehr streichen. Hast du bis zum Ende der Prüffrist nicht eingefroren, friert der tägliche Lauf ein.";

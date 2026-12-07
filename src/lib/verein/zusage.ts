@@ -4,6 +4,7 @@ import { geldJeTeilnahme, type GeldJeTeilnahmeStand } from "@/kampagnentypen/gel
 import { euro } from "@/lib/geld";
 import { istTokenForm, sitzungPruefwert } from "@/lib/sicherheit/pruefwerte";
 import { herkunftErlaubt, type VereinsAbhaengigkeiten } from "@/lib/verein/zugang";
+import type { KorrekturGrund } from "@/lib/betrieb/korrekturgruende";
 
 // Zusage des Vereins (Plan 3, Abschnitt 3). Die Seite bekommt Rohwerte und Prüfwert aus
 // intern.verein_aktionen und schickt nur den Prüfwert zurück. Die Momentaufnahme schreibt
@@ -39,6 +40,10 @@ interface AktionRoh {
     gestrichen: number;
     grundbetrag_cent: number;
     gestrichen_nach_grund: Record<string, number>;
+    korrekturen: { betrag_cent: number; grund: KorrekturGrund; zeitpunkt: string }[];
+    summe_cent: number;
+    offen_cent: number;
+    letzter_vermerk: { datum: string; betrag_cent: number } | null;
   } | null;
   zusagetext: { version: number; text: string; pruefsumme: string } | null;
   pruefwert: string | null;
@@ -73,12 +78,19 @@ export interface AktionDesVereins {
   vorgemerkt: boolean;
   /** Stand in Zahlen, nur bei freigeschalteter Aktion mit Zusage und Einstellungen. */
   stand: GeldJeTeilnahmeStand | null;
-  /** Nach dem Stichtag: gezählt, gestrichen je Grund (nur als Zahl) und Grundbetrag. */
+  /**
+   * Nach dem Stichtag: gezählt, gestrichen je Grund (nur als Zahl), Grundbetrag, Korrekturen mit
+   * Grund, Summe, offen und der letzte Vermerk zur Auszahlung (Plan 4b, Abschnitt 6).
+   */
   abrechnung: {
     gezaehlt: number;
     gestrichen: number;
     grundbetragCent: number;
     gestrichenNachGrund: Record<string, number>;
+    korrekturen: { betragCent: number; grund: KorrekturGrund; zeitpunkt: Date }[];
+    summeCent: number;
+    offenCent: number;
+    letzterVermerk: { datum: string; betragCent: number } | null;
   } | null;
   /** Eine frühere Zusage wurde zurückgesetzt, weil sich Werte oder der Zusagetext geändert haben. */
   bitteNeuZusagen: boolean;
@@ -182,6 +194,16 @@ function aufbereiten(r: AktionRoh): AktionDesVereins {
           gestrichen: r.abrechnung.gestrichen,
           grundbetragCent: r.abrechnung.grundbetrag_cent,
           gestrichenNachGrund: r.abrechnung.gestrichen_nach_grund,
+          korrekturen: r.abrechnung.korrekturen.map((k) => ({
+            betragCent: k.betrag_cent,
+            grund: k.grund,
+            zeitpunkt: new Date(k.zeitpunkt),
+          })),
+          summeCent: r.abrechnung.summe_cent,
+          offenCent: r.abrechnung.offen_cent,
+          letzterVermerk: r.abrechnung.letzter_vermerk
+            ? { datum: r.abrechnung.letzter_vermerk.datum, betragCent: r.abrechnung.letzter_vermerk.betrag_cent }
+            : null,
         }
       : null,
     bitteNeuZusagen: r.fruehere_zusage && z === "zusage_offen",

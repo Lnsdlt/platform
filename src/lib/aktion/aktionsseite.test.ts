@@ -181,9 +181,13 @@ describe("Geldzähler (Regel 10, Regel 14)", () => {
     expect(cent.map((z) => z.spalte)).toEqual([
       // Eingefrorene Auszahlungsgrundlage (Plan 4b, Abschnitt 5): einmal aus den Datensätzen
       // gerechnet und nur angefügt (Regel 12), kein hochgezählter Stand.
+      "abrechnung_korrektur.betrag_cent",
       "abrechnung_verein.grundbetrag_cent",
       "aktion_geld_je_teilnahme.betrag_cent",
       "aktion_geld_je_teilnahme.obergrenze_cent",
+      // Korrekturen und Vermerke zur Auszahlung (Plan 4b, Abschnitte 7 und 8): je ein neuer
+      // Eintrag, nur angefügt; Summe und offen werden immer daraus gerechnet (Regel 10).
+      "auszahlung_vermerk.betrag_cent",
       // Unveränderliche Momentaufnahme der Einstellung in der Zusage (Plan 3, B1), kein Stand.
       "zusage_geld_je_teilnahme.betrag_cent",
       "zusage_geld_je_teilnahme.obergrenze_cent",

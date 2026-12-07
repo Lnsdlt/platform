@@ -3,7 +3,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { KnopfFormular } from "@/app/_teile/knopf-formular";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
+import { KORREKTUR_GRUND_TEXT } from "@/lib/betrieb/korrekturgruende";
 import { euro } from "@/lib/geld";
+import { euroMitVorzeichen } from "@/lib/geld-vorzeichen";
+import { tagText } from "@/lib/tag";
 import { streichGruende } from "@/lib/mail/vereinsmail";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { kiAnbieter, vereinsAbhaengigkeiten } from "@/lib/server/verein-abhaengigkeiten";
@@ -407,6 +410,26 @@ function Aktion({
           <h4>Abrechnung</h4>
           <p>{abrechnungText(a.abrechnung)}</p>
           <p>Betrag: {euro(a.abrechnung.grundbetragCent)}.</p>
+          {a.abrechnung.korrekturen.length > 0 && (
+            <>
+              <p>Korrekturen nach der Abrechnung:</p>
+              <ul>
+                {a.abrechnung.korrekturen.map((k, i) => (
+                  <li key={i}>
+                    {euroMitVorzeichen(k.betragCent, true)}, {KORREKTUR_GRUND_TEXT[k.grund]}
+                  </li>
+                ))}
+              </ul>
+              <p>Summe: {euro(a.abrechnung.summeCent)}.</p>
+            </>
+          )}
+          {a.abrechnung.letzterVermerk && (
+            <p>
+              Letzter Vermerk zur Auszahlung am {tagText(a.abrechnung.letzterVermerk.datum)}:{" "}
+              {euroMitVorzeichen(a.abrechnung.letzterVermerk.betragCent)}.
+            </p>
+          )}
+          {a.abrechnung.offenCent !== 0 && <p>Offen: {euroMitVorzeichen(a.abrechnung.offenCent)}.</p>}
         </>
       ) : a.stand && (
         <>

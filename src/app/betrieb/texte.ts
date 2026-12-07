@@ -100,6 +100,8 @@ export const HANDLUNG_TEXT: Record<string, string> = {
   streichung_aufgehoben: "Streichung aufgehoben",
   pruefansicht_angezeigt: "Prüfansicht angezeigt",
   abrechnung_eingefroren: "Abrechnung eingefroren",
+  korrektur_eingetragen: "Korrektur eingetragen",
+  auszahlung_vermerkt: "Auszahlung vermerkt",
 };
 
 /** Startseite: letzter Lauf der Fristen (Plan 4a, Abschnitte 8 und 9). */

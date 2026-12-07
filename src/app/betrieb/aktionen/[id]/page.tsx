@@ -246,10 +246,17 @@ function Abrechnung({ a }: { a: AktionSeite }) {
     <>
       <h2>Abrechnung</h2>
       {a.abrechnung ? (
-        <p>
-          Eingefroren am {zeitpunkt(new Date(a.abrechnung.zeitpunkt))}
-          {a.abrechnung.art === "hand" ? " von Hand" : " durch den täglichen Lauf"}.
-        </p>
+        <>
+          <p>
+            Eingefroren am {zeitpunkt(new Date(a.abrechnung.zeitpunkt))}
+            {a.abrechnung.art === "hand" ? " von Hand" : " durch den täglichen Lauf"}.
+          </p>
+          <p>
+            <Link href={`/betrieb/aktionen/${a.id}/auszahlung`} prefetch={false}>
+              Auszahlungsliste mit Korrekturen und Vermerken
+            </Link>
+          </p>
+        </>
       ) : (
         <p>
           {EINFRIEREN_HINWEIS} Möglich ab {zeitpunkt(new Date(a.einfrieren_ab))}, Ende der Prüffrist{" "}

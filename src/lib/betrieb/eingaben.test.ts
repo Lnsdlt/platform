@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { berlinAnzeige, berlinZeit, centAlsEingabe, euroInCent, ganzzahl } from "./eingaben";
+import { berlinAnzeige, berlinZeit, centAlsEingabe, datum, euroInCent, euroMitVorzeichenInCent, ganzzahl } from "./eingaben";
 
 // Eingaben der Aktion (Plan 4a, Abschnitt 4): Beträge ohne Gleitkomma, Zeiten in Europe/Berlin.
 
@@ -65,5 +65,25 @@ describe("berlinZeit", () => {
   it("zeigt eine gespeicherte Zeit wieder als Eingabe in Berlin", () => {
     expect(berlinAnzeige(new Date("2027-07-15T08:00:00Z"))).toBe("2027-07-15T10:00");
     expect(berlinAnzeige(new Date("2027-10-31T01:30:00Z"))).toBe("2027-10-31T02:30");
+  });
+});
+
+describe("Betrag mit Vorzeichen (Plan 4b, Abschnitte 7 und 8)", () => {
+  it("liest plus und minus, auch das typografische Minus, nie 0", () => {
+    expect(euroMitVorzeichenInCent("3,50")).toBe(350);
+    expect(euroMitVorzeichenInCent("+3,5")).toBe(350);
+    expect(euroMitVorzeichenInCent("-3")).toBe(-300);
+    expect(euroMitVorzeichenInCent(" − 0,01 ")).toBe(-1);
+    for (const w of ["0", "-0,00", "", "-", "--1", "+-1", "1.5", "1,234", "-1e3", 5, null]) {
+      expect(euroMitVorzeichenInCent(w), String(w)).toBeNull();
+    }
+  });
+});
+
+describe("Datum aus type=date", () => {
+  it("nimmt nur Tage, die es gibt", () => {
+    expect(datum("2026-12-09")).toBe("2026-12-09");
+    expect(datum("2028-02-29")).toBe("2028-02-29");
+    for (const w of ["2027-02-29", "2026-13-01", "2026-12-9", "09.12.2026", "", 1, null]) expect(datum(w), String(w)).toBeNull();
   });
 });

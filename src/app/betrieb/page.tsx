@@ -127,6 +127,21 @@ async function Inhalt() {
       <h2>Freigeschaltete Aktionen ohne Abrechnung</h2>
       <PruefWarnungen seite={seite} jetzt={new Date()} />
       <LaufendeAktionen seite={seite} />
+      <h2>Offene Auszahlungen</h2>
+      {seite.offeneAuszahlungen.length === 0 ? (
+        <p>Keine.</p>
+      ) : (
+        <ul>
+          {seite.offeneAuszahlungen.map((a) => (
+            <li key={a.id}>
+              <Link href={`/betrieb/aktionen/${a.id}/auszahlung`} prefetch={false}>
+                {a.titel}
+              </Link>
+              : {a.vereine === 1 ? "1 Verein" : `${a.vereine} Vereine`} mit offenem Betrag
+            </li>
+          ))}
+        </ul>
+      )}
       <h2>Fristen</h2>
       <p>
         {seite.letzterFristenlauf
