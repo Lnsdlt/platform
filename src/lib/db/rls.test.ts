@@ -26,6 +26,7 @@ import {
 // Test fehl, bis sie hier eingetragen und ihre Trennung geprüft ist.
 const ALLE_TABELLEN = [
   "abrechnung",
+  "abrechnung_korrektur",
   "abrechnung_verein",
   "adress_pruefwert",
   "aktion",
@@ -33,6 +34,7 @@ const ALLE_TABELLEN = [
   "aktion_je_verein",
   "anfrage_zaehler",
   "ansprechperson",
+  "auszahlung_vermerk",
   "benachrichtigung",
   "betreiber",
   "betreiber_link",
@@ -424,6 +426,8 @@ describe("Mandantentrennung", () => {
       "betreiber_ansprechperson_einsetzen",
       "betreiber_ansprechperson_ersetzen",
       "betreiber_ansprechperson_loeschen",
+      "betreiber_auszahlung_vermerken",
+      "betreiber_auszahlungsliste",
       "betreiber_benachrichtigung_versendet",
       "betreiber_benachrichtigungen",
       "betreiber_benachrichtigungen_offen",
@@ -437,6 +441,7 @@ describe("Mandantentrennung", () => {
       "betreiber_freigabe_widerrufen",
       "betreiber_freigaben",
       "betreiber_kennung_aendern",
+      "betreiber_korrektur_eintragen",
       "betreiber_link_einloesen",
       "betreiber_login_anfordern",
       "betreiber_protokoll_lesen",

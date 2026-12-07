@@ -206,9 +206,13 @@ describe("Stand des Vereins (Abschnitt 6)", () => {
       gestrichen: 2,
       grundbetragCent: 900,
       gestrichenNachGrund: { wegwerf: 1, haeufung: 1 },
+      korrekturen: [],
+      summeCent: 900,
+      offenCent: 900,
+      letzterVermerk: null,
     });
     const [b] = (await vereinsAktionen({ sql: db.appSql, schluessel: S, sitzungSchluessel: SITZUNG, umgebung: "lokal", basisUrl: ORIGIN }, s.vb.token!))!;
-    expect(b.abrechnung).toEqual({ gezaehlt: 0, gestrichen: 0, grundbetragCent: 0, gestrichenNachGrund: {} });
+    expect(b.abrechnung).toMatchObject({ gezaehlt: 0, gestrichen: 0, grundbetragCent: 0, gestrichenNachGrund: {} });
     // Keine Kennungen oder Kurznummern von Teilnahmen in der Antwort.
     const roh = await db.sql`select intern.verein_aktionen(${sitzungPruefwert(SITZUNG, s.a.token!)}) as x`;
     const text = JSON.stringify(roh[0].x);
@@ -234,7 +238,7 @@ describe("Stand des Vereins (Abschnitt 6)", () => {
     await st(t[2].id, "hinweis");
     await db.sql`select intern.abrechnung_einfrieren(${aktion}, 'automatisch', null)`;
     const [x] = (await vereinsAktionen({ sql: db.appSql, schluessel: S, sitzungSchluessel: SITZUNG, umgebung: "lokal", basisUrl: ORIGIN }, a.token!))!;
-    expect(x.abrechnung).toEqual({ gezaehlt: 2, gestrichen: 2, grundbetragCent: 600, gestrichenNachGrund: { muster: 1, hinweis: 1 } });
+    expect(x.abrechnung).toMatchObject({ gezaehlt: 2, gestrichen: 2, grundbetragCent: 600, gestrichenNachGrund: { muster: 1, hinweis: 1 } });
     const summe = Object.values(x.abrechnung!.gestrichenNachGrund).reduce((p, n) => p + n, 0);
     expect(summe).toBe(x.abrechnung!.gestrichen);
   });

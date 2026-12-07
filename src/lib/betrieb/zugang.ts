@@ -296,6 +296,8 @@ export interface BetriebsStartseite {
   letzterFristenlauf: Date | null;
   /** Freigeschaltete Aktionen für den Überblick (Plan 4b, Abschnitt 3). */
   aktionen: StartAktion[];
+  /** Abgerechnete Aktionen mit der Zahl der Vereine, deren offener Betrag nicht 0 ist (Abschnitt 8). */
+  offeneAuszahlungen: { id: string; titel: string; vereine: number }[];
 }
 
 type ProtokollZeile = { zeitpunkt: string; handlung: string; betreiber_id: string | null; objekte: string[] };
@@ -321,6 +323,7 @@ export async function betriebsStartseite(
       einstellungen: Record<string, number>;
       letzter_fristenlauf: string | null;
       aktionen: StartAktion[];
+      offene_auszahlungen: { id: string; titel: string; vereine: number }[];
     } | null;
   });
   if (!daten) return null;
@@ -331,6 +334,7 @@ export async function betriebsStartseite(
     einstellungen: daten.einstellungen,
     letzterFristenlauf: daten.letzter_fristenlauf ? new Date(daten.letzter_fristenlauf) : null,
     aktionen: daten.aktionen,
+    offeneAuszahlungen: daten.offene_auszahlungen,
   };
 }
 

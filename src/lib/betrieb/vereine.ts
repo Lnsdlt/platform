@@ -81,7 +81,9 @@ export type Ablehnung =
   | "zu_frueh"
   | "passt_nicht"
   | "schon_eingefroren"
-  | "einfrieren_zu_frueh";
+  | "einfrieren_zu_frueh"
+  | "summe_negativ"
+  | "datum_fehler";
 
 export type Ergebnis<T = unknown> = ({ art: "erledigt" } & T) | { art: Ablehnung };
 

@@ -395,7 +395,7 @@ describe("Tabellen abrechnung und abrechnung_verein", () => {
       /nur angefügt/,
     );
     await expect(db.sql`delete from abrechnung_verein where aktion_je_verein_id = ${a.av}`).rejects.toThrow(/nur angefügt/);
-    await expect(db.sql`truncate abrechnung_verein`).rejects.toThrow(/nur angefügt/);
+    await expect(db.sql`truncate abrechnung_verein cascade`).rejects.toThrow(/nur angefügt/);
     await expect(db.sql`truncate abrechnung cascade`).rejects.toThrow(/nur angefügt/);
   });
 

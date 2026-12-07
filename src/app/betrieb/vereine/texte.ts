@@ -33,6 +33,8 @@ export const ABLEHNUNG_TEXT: Record<Exclude<HandlungsAntwort, "erledigt">, strin
   zu_frueh: "Das geht erst ab dem Beginn einer freigeschalteten Aktion.",
   schon_eingefroren: "Die Abrechnung dieser Aktion ist eingefroren. Das lässt sich nicht mehr ändern.",
   einfrieren_zu_frueh: "Einfrieren geht erst eine Stunde nach Ende und Nachfrist einer freigeschalteten Aktion.",
+  summe_negativ: "Mit dieser Korrektur fiele die Summe des Vereins unter 0 €.",
+  datum_fehler: "Das Datum darf nicht vor dem Tag des Einfrierens und nicht nach heute liegen.",
   passt_nicht: "Die Auswahl passt nicht mehr zum Stand, etwa weil schon gestrichen. Die Seite zeigt jetzt den aktuellen Stand.",
   nicht_versandt:
     "Eingetragen, aber die Mail ging nicht hinaus. Bitte lade mit dem Knopf „Einladen“ auf der Seite des Vereins erneut ein.",

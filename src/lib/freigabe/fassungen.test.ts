@@ -25,6 +25,7 @@ const MATERIAL: Record<number, string> = {
   2: "2fe904580f37d69f346abdbb354e1bd4b81e03fae050b4d8a0a7aa3d82f96b60",
   3: "cb061de1daa074317353f200b4a2e6b3490bf9246e2cab244b3536d215f4e388",
   4: "b72b03a0d2096ca20c26511f7d379c609340c705aa9a3f55b3317866b2e0eeca",
+  5: "27c64637178e781f16c1db1167a955336a1b1f6572b69e2b9cda45fbccbdc4c8",
 };
 
 // Rein technische Module ohne sichtbaren Inhalt, je mit Begründung.

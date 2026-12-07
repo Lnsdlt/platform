@@ -12,6 +12,7 @@ import {
 } from "@/lib/betrieb/aktionen";
 import { freigabeAnfragen, freigabeNameEntfernen, freigabeWiderrufen } from "@/lib/betrieb/freigabe";
 import { abrechnungEinfrieren } from "@/lib/betrieb/abrechnung";
+import { auszahlungVermerken, korrekturEintragen } from "@/lib/betrieb/auszahlung";
 import { aktionFreischalten } from "@/lib/betrieb/freischalten";
 import { streichen, streichungAufheben } from "@/lib/betrieb/streichen";
 import { einladen, vorpruefung } from "@/lib/betrieb/vereine";
@@ -134,4 +135,28 @@ export async function streichungAufhebenAktion(_v: AktionsAntwort | null, f: For
 
 export async function einfrierenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
   return handlung("betrieb_einfrieren", (d, g) => abrechnungEinfrieren(d, { ...g, aktionId: f.get(FELD.aktion) }));
+}
+
+/** Korrektur nach dem Stichtag: Betrag mit Vorzeichen und Grund (Plan 4b, Abschnitt 7). */
+export async function korrekturAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_korrektur", (d, g) =>
+    korrekturEintragen(d, {
+      ...g,
+      abrechnungVereinId: f.get(FELD.abrechnungVerein),
+      betrag: f.get(FELD.betrag),
+      grund: f.get(FELD.grund),
+    }),
+  );
+}
+
+/** Vermerk zur Auszahlung: Datum und Betrag mit Vorzeichen (Plan 4b, Abschnitt 8). */
+export async function vermerkAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_vermerk", (d, g) =>
+    auszahlungVermerken(d, {
+      ...g,
+      abrechnungVereinId: f.get(FELD.abrechnungVerein),
+      betrag: f.get(FELD.betrag),
+      datum: f.get(FELD.datum),
+    }),
+  );
 }
