@@ -24,6 +24,7 @@ const ALLE = [
   a.kennungAendernAktion,
   a.einladenAktion,
   a.alleEinladenAktion,
+  a.freischaltenAktion,
 ];
 
 function formular(): FormData {

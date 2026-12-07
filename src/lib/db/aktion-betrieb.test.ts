@@ -3,6 +3,8 @@ import { betreiberSitzungPruefwert } from "@/lib/betrieb/zugang";
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel } from "@/lib/sicherheit/schluessel";
 import {
+  type AktionsEinstellungen,
+  bereiteFreischaltenVor,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
@@ -10,8 +12,8 @@ import {
   legeSponsorAn,
   legeTexteAn,
   legeVereinAn,
+  rufeFreischaltenAuf,
   testPruefwert,
-  type AktionsEinstellungen,
   type Texte,
 } from "./testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
@@ -131,8 +133,9 @@ function hinzufuegen(b: Betreiber, aktionId: string, vereinId: string) {
   return huelle(b, "betreiber_verein_hinzufuegen", aktionId, vereinId, `hinzu-${++nummer}`);
 }
 
-function freischalten(aktionId: string) {
-  return db.sql`select intern.aktion_freischalten(${aktionId}) as e`;
+async function freischalten(aktionId: string) {
+  await bereiteFreischaltenVor(db.sql, aktionId);
+  return rufeFreischaltenAuf(db.sql, aktionId);
 }
 
 async function zusagen(v: Verein & { av: string }): Promise<string> {
@@ -280,7 +283,11 @@ describe("Sperrreihenfolge ohne Deadlock", () => {
 
       const f = await entwurf();
       await teilnahmeAn(f);
-      await gleichzeitig(() => freischalten(f), () => speichern(b, f, { region: `Freischalten ${runde}` }));
+      await bereiteFreischaltenVor(db.sql, f);
+      await gleichzeitig(
+        () => rufeFreischaltenAuf(db.sql, f),
+        () => speichern(b, f, { region: `Freischalten ${runde}` }),
+      );
 
       const r = await entwurf();
       const zurueck = await teilnahmeAn(r);
@@ -327,7 +334,8 @@ describe("Sperrreihenfolge ohne Deadlock", () => {
 
       const f = await entwurf();
       await teilnahmeAn(f);
-      await gleichzeitig(() => freischalten(f), () => hinzufuegen(b, f, mitZusage.verein));
+      await bereiteFreischaltenVor(db.sql, f);
+      await gleichzeitig(() => rufeFreischaltenAuf(db.sql, f), () => hinzufuegen(b, f, mitZusage.verein));
 
       const s = await entwurf();
       await teilnahmeAn(s);

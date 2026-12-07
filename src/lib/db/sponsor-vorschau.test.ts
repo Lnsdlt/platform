@@ -3,6 +3,7 @@ import { betreiberSitzungPruefwert, sponsorLinkPruefwert } from "@/lib/betrieb/z
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel } from "@/lib/sicherheit/schluessel";
 import {
+  freischaltenFuerTests,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeBetriebseinstellungAn,
@@ -176,7 +177,7 @@ describe("Vorschau für den Sponsor", () => {
     const fr = await anfragen(a3);
     await freigeben(fr.token, (await vorschau(fr.token))!.pruefwert);
     expect(await vorschau(fr.token)).toBeNull();
-    await db.sql`select intern.aktion_freischalten(${a3})`;
+    await freischaltenFuerTests(db.sql, a3);
     expect(await vorschau(fr.token)).toBeNull();
   });
 

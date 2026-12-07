@@ -215,4 +215,6 @@ export const MATERIAL_TEXT = {
     "Vorschau. Herunterladen und Kopieren gehen erst, wenn euer Verein zugesagt hat und Hometurf die Aktion freigeschaltet hat.",
   endgueltig: "Endgültige Fassung. Nur freigegebene Texte erscheinen hier.",
   keinText: "Noch kein Text freigegeben.",
+  neuFreigeben:
+    "Bitte Text neu freigeben. Eure bisherige Freigabe gehört zu einer anderen Vorlage als der, die der Sponsor freigegeben hat.",
 } as const;

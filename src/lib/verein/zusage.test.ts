@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  freischaltenFuerTests,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
@@ -182,7 +183,7 @@ describe("Aktionen des Vereins", () => {
       origin: BASIS,
     });
     expect((await vereinsAktionen(abh(), v.token))![0].stand).toBeNull();
-    await db.sql`select intern.aktion_freischalten(${v.aktion})`;
+    await freischaltenFuerTests(db.sql, v.aktion);
     // Bestätigt vor Beginn zählt nicht (Regel 10), die Aktion beginnt erst in sieben Tagen.
     await legeTeilnahmeAn(db.sql, v.av, await legeFanAn(db.sql, v.verein), true);
     const [nachher] = (await vereinsAktionen(abh(), v.token))!;
@@ -205,7 +206,7 @@ describe("Aktionen des Vereins", () => {
       pruefwert: a.zusage!.pruefwert,
       origin: BASIS,
     });
-    await db.sql`select intern.aktion_freischalten(${v.aktion})`;
+    await freischaltenFuerTests(db.sql, v.aktion);
     const zweite = await legeAktionAn(db.sql, { sponsorId: v.sponsor, texte, freischalten: false });
     const av2 = await legeAktionJeVereinAn(db.sql, zweite, v.verein, false);
     const b = (await vereinsAktionen(abh(), v.token))!.find((x) => x.aktionJeVereinId === av2)!;

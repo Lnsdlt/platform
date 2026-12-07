@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AKTIONSSEITE_FASSUNG, MATERIAL_FASSUNG } from "@/lib/freigabe/fassungen";
 import {
+  bereiteFreischaltenVor,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeFanAn,
@@ -140,7 +142,7 @@ describe("Aktion und Einstellungen", () => {
         'kuer', false, false, false, ${texte.datenschutz}, ${texte.werbung}
       ) returning id`;
     await expect(
-      db.sql`select intern.aktion_freischalten(${id})`,
+      db.sql`select intern.aktion_freischalten(${id}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG})`,
     ).rejects.toThrow(/Betrag und Obergrenze/);
     // Auch der direkte Weg scheitert, schon am Freischaltweg.
     await expect(db.sql`update aktion set status = 'freigeschaltet' where id = ${id}`).rejects.toThrow(
@@ -150,11 +152,12 @@ describe("Aktion und Einstellungen", () => {
 
   it("ändert Betrag und Obergrenze nicht, während die Aktion gerade freigeschaltet wird", async () => {
     const id = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+    await bereiteFreischaltenVor(db.sql, id);
     const freischalten = await db.sql.reserve();
     const aendern = await db.sql.reserve();
     try {
       await freischalten`begin`;
-      await freischalten`select intern.aktion_freischalten(${id})`;
+      await freischalten`select intern.aktion_freischalten(${id}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG})`;
       // Die Änderung muss auf die Freischaltung warten, statt den alten Stand zu sehen.
       await aendern`begin`;
       await aendern`set local lock_timeout = '300ms'`;
@@ -177,6 +180,7 @@ describe("Aktion und Einstellungen", () => {
   it("schaltet nicht frei, wenn gleichzeitig Betrag und Obergrenze entfernt werden, auch unter REPEATABLE READ", async () => {
     for (const stufe of ["read committed", "repeatable read"]) {
       const id = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+      await bereiteFreischaltenVor(db.sql, id);
       const entfernen = await db.sql.reserve();
       const freischalten = await db.sql.reserve();
       try {
@@ -184,7 +188,7 @@ describe("Aktion und Einstellungen", () => {
         await freischalten`select 1`; // Schnappschuss festlegen
         await entfernen`begin`;
         await entfernen`delete from aktion_geld_je_teilnahme where aktion_id = ${id}`;
-        const versuch = freischalten`select intern.aktion_freischalten(${id})`;
+        const versuch = freischalten`select intern.aktion_freischalten(${id}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG})`;
         const erwartung = expect(versuch).rejects.toThrow(
           /Betrag und Obergrenze|could not serialize/,
         );

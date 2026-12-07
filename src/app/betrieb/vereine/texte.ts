@@ -26,6 +26,10 @@ export const ABLEHNUNG_TEXT: Record<Exclude<HandlungsAntwort, "erledigt">, strin
   schon_dabei: "Der Verein ist schon in dieser Aktion.",
   abhaengig: "Der Verein hat in dieser Aktion schon Zusage, Texte oder Rückzug. Entfernen geht nicht mehr.",
   kennung_vergeben: "Diese Kennung ist schon vergeben.",
+  ohne_geld: "Ohne Betrag und Obergrenze lässt sich die Aktion nicht freischalten.",
+  ohne_verein: "Ohne Verein lässt sich die Aktion nicht freischalten.",
+  ohne_freigabe:
+    "Es gibt keine Freigabe des Sponsors zum aktuellen Stand. Bitte frag die Freigabe an und schalte danach frei.",
   nicht_versandt:
     "Eingetragen, aber die Mail ging nicht hinaus. Bitte lade mit dem Knopf „Einladen“ auf der Seite des Vereins erneut ein.",
   fehler: "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.",
