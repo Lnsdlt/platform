@@ -271,6 +271,11 @@ function Abrechnung({ a }: { a: AktionSeite }) {
           {zeitpunkt(new Date(a.pruef_ende))}.
         </p>
       )}
+      <p>
+        <Link href={`/betrieb/aktionen/${a.id}/bericht`} prefetch={false}>
+          {a.abrechnung ? "Abschlussbericht" : "Zwischenstand"} und Link für den Sponsor
+        </Link>
+      </p>
       {a.verlosung && (
         <p>
           <Link href={`/betrieb/aktionen/${a.id}/verlosung`} prefetch={false}>
