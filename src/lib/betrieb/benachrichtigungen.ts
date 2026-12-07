@@ -1,6 +1,6 @@
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { imBetreiberzugang } from "@/lib/db/vereinsvorgang";
-import { baueNeuZusagenMail, baueStartMail, baueUebernahmeMail } from "@/lib/mail/vereinsmail";
+import { benachrichtigungsMail, type Benachrichtigungsart, type ZuVersenden } from "@/lib/mail/benachrichtigungsmail";
 import type { Mail } from "@/lib/mail/versand";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { istTokenForm } from "@/lib/sicherheit/pruefwerte";
@@ -12,7 +12,7 @@ import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugan
 // außerhalb jeder Transaktion, jede erfolgreiche Mail wird danach markiert. Eine gescheiterte
 // Mail bleibt offen und geht beim nächsten Klick erneut. Ins Log kommt nur der Fehlercode.
 
-export type Benachrichtigungsart = "neu_zusagen" | "start" | "uebernommen";
+export type { Benachrichtigungsart };
 
 /** Eine offene Benachrichtigung auf der Startseite, ohne Personendaten. */
 export interface OffeneBenachrichtigung {
@@ -26,22 +26,6 @@ export interface OffeneBenachrichtigung {
   wartet_auf_person: boolean;
 }
 
-/** Was intern.benachrichtigungen_offen je Zeile liefert. */
-export interface ZuVersenden {
-  id: string;
-  art: Benachrichtigungsart;
-  email: string;
-  verein: string;
-  aktion: string;
-  sponsor: string;
-  quelle_aktion: string | null;
-  betrag_cent: number | null;
-  obergrenze_cent: number | null;
-  beginn: string | null;
-  ende: string | null;
-  nachfrist_stunden: number | null;
-}
-
 /** Offene Benachrichtigungen für die Startseite, oder null ohne gültige Sitzung. */
 export async function benachrichtigungenLesen(
   d: BetriebsAbhaengigkeiten,
@@ -52,30 +36,6 @@ export async function benachrichtigungenLesen(
   return imBetreiberzugang(d.sql, async (tx) => {
     const [{ x }] = await tx`select intern.betreiber_benachrichtigungen(${pw}, ${d.adressen}) as x`;
     return (x as OffeneBenachrichtigung[] | null) ?? null;
-  });
-}
-
-/** Die Mail zu einer Benachrichtigung, je Art. */
-export function benachrichtigungsMail(basisUrl: string, b: ZuVersenden): Mail {
-  const hinweis = { an: b.email, verein: b.verein, aktion: b.aktion, sponsor: b.sponsor, basisUrl };
-  if (b.art === "neu_zusagen") return baueNeuZusagenMail(hinweis);
-  if (b.art === "start") return baueStartMail(hinweis);
-  if (
-    b.quelle_aktion === null || b.betrag_cent === null || b.obergrenze_cent === null ||
-    b.beginn === null || b.ende === null || b.nachfrist_stunden === null
-  ) {
-    // Nach heutiger Logik unerreichbar: "uebernommen" passt nur mit gesetzter Zusage, und nach
-    // der Freischaltung wird nichts zurückgesetzt. Sonst bliebe die Zeile offen.
-    throw new Error("Zur Übernahme fehlen die Werte der Zusage.");
-  }
-  return baueUebernahmeMail({
-    ...hinweis,
-    quelleAktion: b.quelle_aktion,
-    betragCent: b.betrag_cent,
-    obergrenzeCent: b.obergrenze_cent,
-    beginn: new Date(b.beginn),
-    ende: new Date(b.ende),
-    nachfristStunden: b.nachfrist_stunden,
   });
 }
 

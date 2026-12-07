@@ -3,6 +3,8 @@ import { betreiberSitzungPruefwert } from "@/lib/betrieb/zugang";
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel } from "@/lib/sicherheit/schluessel";
 import {
+  type AktionsEinstellungen,
+  freischaltenFuerTests,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
@@ -11,7 +13,6 @@ import {
   legeTexteAn,
   legeVereinAn,
   legeZusageAn,
-  type AktionsEinstellungen,
   type Texte,
 } from "./testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
@@ -231,10 +232,10 @@ describe("Rückzug, Entfernen und Hinzufügen", () => {
     const b = await betreiber();
     const quelle = await entwurf();
     const mit = await vereinIn(quelle);
-    await db.sql`select intern.aktion_freischalten(${quelle})`;
+    await freischaltenFuerTests(db.sql, quelle);
     const ziel = await entwurf();
     await vereinIn(ziel);
-    await db.sql`select intern.aktion_freischalten(${ziel})`;
+    await freischaltenFuerTests(db.sql, ziel);
     const ohne = await legeVereinAn(db.sql, `SV Ohne Zusage ${++nummer}`);
     const r1 = (await huelle(b, "betreiber_verein_hinzufuegen", ziel, mit.verein, `hinzu-${++nummer}`)) as {
       aktion_je_verein_id: string;
@@ -254,7 +255,7 @@ describe("Rückzug, Entfernen und Hinzufügen", () => {
     const b = await betreiber();
     const quelle = await entwurf();
     const mit = await vereinIn(quelle);
-    await db.sql`select intern.aktion_freischalten(${quelle})`;
+    await freischaltenFuerTests(db.sql, quelle);
     const ziel = await entwurf();
     const r = (await huelle(b, "betreiber_verein_hinzufuegen", ziel, mit.verein, `hinzu-${++nummer}`)) as {
       aktion_je_verein_id: string;

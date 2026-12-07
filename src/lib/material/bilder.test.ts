@@ -67,6 +67,7 @@ function roh(o: Partial<MaterialRoh> = {}): MaterialRoh {
         vorlage_version: 1,
         werbekennzeichnung_version: 2,
         zeitpunkt: "2027-03-01T10:00:00Z",
+        gilt: true,
       },
     ],
     ki_vorschlaege: [],
@@ -162,6 +163,20 @@ describe("Aushang", () => {
     expect(html).toContain("VORSCHAU");
     expect(html).toContain("Anzeige");
     expect(html).toContain("Noch kein Text freigegeben");
+  });
+
+  // Plan 4a, Abschnitt 5, Eingefrorene Vorlagen: Eine Freigabe zu einer anderen als der
+  // eingefrorenen Vorlage erscheint nicht auf dem Aushang.
+  it("zeigt eine nicht mehr geltende Freigabe nicht und bleibt eine Vorschau", async () => {
+    const r = roh();
+    const p = paket({ freigaben: r.freigaben.map((f) => ({ ...f, gilt: false })) });
+    expect(p.aushang).toEqual({ endgueltig: false, fehlt: ["aushangtext"] });
+    const aushang = p.kanaele.find((k) => k.kanal === "aushang")!;
+    expect(aushang).toMatchObject({ neuFreigeben: true, endgueltig: false });
+    const e = await aushangErzeugen(p, wappen);
+    expect(e.endgueltig).toBe(false);
+    const d = vi.mocked(AushangLayout).mock.calls[0][0];
+    expect(d).toMatchObject({ vorschau: true, text: null });
   });
 
   it("zeigt in der Vorschau einen Hinweis bei fehlendem Wappen oder fehlender Farbe", async () => {

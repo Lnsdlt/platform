@@ -3,6 +3,9 @@ import { betreiberSitzungPruefwert } from "@/lib/betrieb/zugang";
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel } from "@/lib/sicherheit/schluessel";
 import {
+  type AktionsEinstellungen,
+  bereiteFreischaltenVor,
+  freischaltenFuerTests,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
@@ -10,8 +13,8 @@ import {
   legeSponsorAn,
   legeTexteAn,
   legeVereinAn,
+  rufeFreischaltenAuf,
   testPruefwert,
-  type AktionsEinstellungen,
   type Texte,
 } from "./testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
@@ -492,7 +495,7 @@ describe("Übernahme", () => {
     const v = await verein();
     const quelleAktion = await entwurf();
     const quelle = await legeAktionJeVereinAn(db.sql, quelleAktion, v.verein, true);
-    await db.sql`select intern.aktion_freischalten(${quelleAktion})`;
+    await freischaltenFuerTests(db.sql, quelleAktion);
     const zielAktion = await entwurf();
     const ziel = await legeAktionJeVereinAn(db.sql, zielAktion, v.verein, false);
     return { ...v, quelle, zielAktion, ziel };
@@ -508,7 +511,8 @@ describe("Übernahme", () => {
     expect(await vorgemerkt(q, q.ziel)).toBe(true);
     await zurueckziehen(b, q.quelle);
     expect(await vorgemerkt(q, q.ziel)).toBe(false);
-    const [{ e }] = await db.sql`select intern.aktion_freischalten(${q.zielAktion}) as e`;
+    await bereiteFreischaltenVor(db.sql, q.zielAktion);
+    const [{ e }] = await rufeFreischaltenAuf(db.sql, q.zielAktion);
     expect(e.uebernommen).toEqual([]);
   });
 
@@ -517,19 +521,21 @@ describe("Übernahme", () => {
     const q = await quelleUndZiel();
     await zurueckziehen(b, q.ziel);
     expect(await vorgemerkt(q, q.ziel)).toBe(false);
-    const [{ e }] = await db.sql`select intern.aktion_freischalten(${q.zielAktion}) as e`;
+    await bereiteFreischaltenVor(db.sql, q.zielAktion);
+    const [{ e }] = await rufeFreischaltenAuf(db.sql, q.zielAktion);
     expect(e.uebernommen).toEqual([]);
   });
 
   it("Rückzug bei der Quelle gleichzeitig mit Freischalten: Freischalten wartet und übernimmt nicht", async () => {
     const b = await betreiber();
     const q = await quelleUndZiel();
+    await bereiteFreischaltenVor(db.sql, q.zielAktion);
     let freischalten: Promise<unknown> | undefined;
     await db.appSql.begin(async (tx) => {
       await tx.unsafe("set local role betreiber_zugang");
       await tx`select intern.betreiber_rueckzug(${b.pw}, ${b.adressen}, ${q.quelle}, 'sonstiges')`;
       // postgres.js führt eine Abfrage erst aus, wenn sie erwartet wird.
-      freischalten = (async () => db.sql`select intern.aktion_freischalten(${q.zielAktion}) as e`)();
+      freischalten = (async () => rufeFreischaltenAuf(db.sql, q.zielAktion))();
       await warteAufSperren(1);
     });
     const [{ e }] = (await freischalten) as { e: { uebernommen: unknown[] } }[];
@@ -571,7 +577,8 @@ describe("Gleichzeitig mit dem Rückzug ohne Deadlock", () => {
 
       const entwurfId = await entwurf();
       const f = await teilnahmeAn(entwurfId);
-      await gleichzeitig(() => db.sql`select intern.aktion_freischalten(${entwurfId})`, b, f.av);
+      await bereiteFreischaltenVor(db.sql, entwurfId);
+      await gleichzeitig(() => rufeFreischaltenAuf(db.sql, entwurfId), b, f.av);
     }
   });
 });

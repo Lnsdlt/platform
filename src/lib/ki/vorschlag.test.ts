@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { geldJeTeilnahme } from "@/kampagnentypen/geld-je-teilnahme";
 import { anmelden } from "@/lib/anmeldung/anmelden";
 import {
+  freischaltenFuerTests,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
@@ -101,7 +102,7 @@ async function aktion(
     ende: o.ende,
   });
   const av = await legeAktionJeVereinAn(db.sql, a, v.verein, o.zugesagt ?? true);
-  if (o.freischalten ?? true) await db.sql`select intern.aktion_freischalten(${a})`;
+  if (o.freischalten ?? true) await freischaltenFuerTests(db.sql, a);
   const [{ kennung }] = await db.sql`select kennung from aktion_je_verein where id = ${av}`;
   return { av, kennung, sponsor };
 }

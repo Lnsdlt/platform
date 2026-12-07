@@ -4,7 +4,13 @@ import { ABLEHNUNG_TEXT } from "../vereine/texte";
 
 // Texte der Aktionen im Betreiberbereich (Plan 4a, Abschnitt 4). Keine Meldung nennt Personendaten.
 
-export type AktionsAntwort = "erledigt" | AktionsAblehnung | "nicht_versandt" | "unvollstaendig" | "fehler";
+export type AktionsAntwort =
+  | "erledigt"
+  | AktionsAblehnung
+  | "nicht_versandt"
+  | "unvollstaendig"
+  | "teilweise"
+  | "fehler";
 
 const ABLEHNUNG: Record<Exclude<AktionsAntwort, "erledigt">, string> = {
   ...ABLEHNUNG_TEXT,
@@ -18,6 +24,8 @@ const ABLEHNUNG: Record<Exclude<AktionsAntwort, "erledigt">, string> = {
     "Nur ein Teil ist eingeladen, dann brach es ab. Die Mails der Eingeladenen sind verschickt. Bitte lade die Seite neu und versuch es noch einmal.",
   nicht_versandt:
     "Eingetragen, aber mindestens eine Mail ging nicht hinaus. Bitte lade mit dem Knopf „Einladen“ in der Zeile des Vereins erneut ein.",
+  teilweise:
+    "Freigeschaltet, aber nicht alle Benachrichtigungen gingen hinaus. Sie bleiben offen und gehen mit dem Knopf auf der Startseite erneut.",
 };
 
 function texte(erledigt: string): Record<AktionsAntwort, string> {
@@ -39,6 +47,11 @@ export const FREIGABE_ANGEFRAGT = {
 };
 export const FREIGABE_WIDERRUFEN = texte("Die Anfrage ist widerrufen. Name und Mail sind entfernt.");
 export const NAME_ENTFERNT = texte("Der Name ist entfernt. Die Freigabe bleibt als Nachweis.");
+export const FREISCHALTEN_HINWEIS =
+  "Freischalten geht nur mit mindestens einem Verein, höchstens der Höchstzahl und einer Freigabe des Sponsors zum aktuellen Stand. Danach lässt sich die Aktion nicht mehr ändern. Die Vereine mit Zusage bekommen eine Mail.";
+export const FREIGESCHALTET = texte(
+  "Die Aktion ist freigeschaltet. Die Vereine mit Zusage und Ansprechperson sind benachrichtigt, zusammen mit allen anderen offenen Benachrichtigungen. Was noch offen ist, zeigt die Startseite.",
+);
 
 export const KAMPAGNENTYP_TEXT: Record<KampagnentypName, string> = {
   geld_je_teilnahme: "Geld je Teilnahme",

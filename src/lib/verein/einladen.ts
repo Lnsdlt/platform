@@ -4,6 +4,7 @@ import {
   legeAktionAn,
   legeAktionJeVereinAn,
   legeBetriebseinstellungAn,
+  legeFreigabeAn,
   legeSponsorAn,
   legeTexteAn,
   legeVereinAn,
@@ -101,6 +102,8 @@ export async function ladeEin(sql: Sql, o: EinladungsOptionen): Promise<Einladun
     if (aktionId === undefined) {
       const sponsorId = await legeSponsorAn(t, `Beispiel Sponsor ${zufall()}`);
       aktionId = await legeAktionAn(t, { sponsorId, texte: await legeTexteAn(t), freischalten: false });
+      // Nur lokal: eine erfundene Freigabe des Sponsors, damit aktion:freischalten geht (Plan 4a).
+      await legeFreigabeAn(t, aktionId);
     } else {
       const [vorhanden] = await t`
         select s.name as sponsor from aktion a join sponsor s on s.id = a.sponsor_id where a.id = ${aktionId}`;

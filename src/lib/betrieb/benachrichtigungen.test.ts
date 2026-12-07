@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  freischaltenFuerTests,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
@@ -184,11 +185,15 @@ describe("Versand je Art", () => {
   it("uebernommen nennt die endgültigen Werte aus der übernommenen Zusage", async () => {
     const quelle = await aktion();
     const v = await vereinIn(quelle);
-    await db.sql`select intern.aktion_freischalten(${quelle})`;
+    await freischaltenFuerTests(db.sql, quelle);
     const ziel = await aktion();
     await vereinIn(ziel);
     await db.sql`update aktion_geld_je_teilnahme set betrag_cent = 450, obergrenze_cent = 70000 where aktion_id = ${ziel}`;
-    await db.sql`select intern.aktion_freischalten(${ziel})`;
+    await freischaltenFuerTests(db.sql, ziel);
+    // Die Start-Mail der Quelle aus dem Freischalten gehört nicht zu diesem Test.
+    await db.sql`
+      update benachrichtigung set zustand = 'ohne_mail', erledigt_am = clock_timestamp()
+      where zustand = 'offen' and art = 'start'`;
     const b = await betreiber();
     await db.sql`
       select intern.betreiber_verein_hinzufuegen(

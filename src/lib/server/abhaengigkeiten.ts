@@ -18,6 +18,15 @@ function datenbank(url: string): Sql {
 }
 
 /**
+ * Nur die Verbindung zur Datenbank, ohne Schlüssel und Mailversand, oder null ohne DATABASE_URL.
+ * Für /api/fristen, das von keinem Schlüssel abhängen darf (Plan 4a, Abschnitt 9).
+ */
+export function serverDatenbank(): Sql | null {
+  const url = process.env.DATABASE_URL;
+  return url ? datenbank(url) : null;
+}
+
+/**
  * Ob Fan-Vorgänge in dieser Umgebung gesperrt sind. Wird vor allem anderen geprüft, damit
  * die Sperre auch greift, wenn sonst noch etwas fehlt (etwa ein Mailversand in Produktion).
  */
