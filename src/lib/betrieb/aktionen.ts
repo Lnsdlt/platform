@@ -3,6 +3,7 @@ import { imBetreiberzugang } from "@/lib/db/vereinsvorgang";
 import { KonfigurationsFehler } from "@/lib/konfiguration";
 import type { Mail } from "@/lib/mail/versand";
 import { SchriftzeichenFehler, pruefeSchriftzeichen } from "@/lib/material/zeichen";
+import { protokolliereFehler } from "@/lib/server/fehler";
 import { istTokenForm, neuesToken, vereinLinkPruefwert } from "@/lib/sicherheit/pruefwerte";
 import { istKampagnentyp, kampagnentyp } from "@/kampagnentypen";
 import { berlinZeit, euroInCent, ganzzahl } from "./eingaben";
@@ -470,6 +471,8 @@ export async function alleEinladen(
       });
     } catch (fehler) {
       if (mails.length === 0) throw fehler;
+      // Die schon gebauten Mails gehen raus, der Fehler wird nur mit seinem SQLSTATE protokolliert.
+      protokolliereFehler("betrieb_alle_einladen", fehler);
       return { art: "erledigt", mails, unvollstaendig: true };
     }
     if ("ablehnung" in r) {
