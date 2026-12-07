@@ -48,7 +48,7 @@ function abh(adressen: string[], umgebung: "lokal" | "produktion" = "lokal"): Be
   return { sql: db.appSql, schluessel: S, betreiberSchluessel: BS, adressen, umgebung, basisUrl: BASIS };
 }
 
-async function betreiber() {
+async function betreiber(art: "sitzung" | "vorsitzung" = "sitzung") {
   const mail = `betrieb-${++nummer}@beispiel.invalid`;
   const [{ id }] = await db.sql`
     insert into betreiber (mail, totp_schluessel, eingerichtet_am) values (${mail}, 'v1.erfunden', now())
@@ -56,7 +56,7 @@ async function betreiber() {
   const token = neuesToken();
   await db.sql`
     insert into betreiber_sitzung (pruefwert, betreiber_id, art, laeuft_ab)
-    values (${betreiberSitzungPruefwert(BS, token)}, ${id}, 'sitzung', now() + interval '1 hour')`;
+    values (${betreiberSitzungPruefwert(BS, token)}, ${id}, ${art}, now() + interval '1 hour')`;
   return { id: id as string, d: abh([mail]), g: { token, origin: BASIS } };
 }
 
@@ -183,11 +183,14 @@ describe("Aktion freischalten im Betreiberbereich", () => {
     expect(await aktionFreischalten(b.d, { ...b.g, aktionId }, postfach().senden)).toEqual({ art: "beendet" });
   });
 
-  it("ist ohne Sitzung, mit fremder Herkunft und in Produktion abgelehnt", async () => {
+  it("ist ohne Sitzung, mit Vorsitzung, mit fremder Herkunft und in Produktion abgelehnt", async () => {
     const b = await betreiber();
     const aktionId = await entwurf();
     await bereiteFreischaltenVor(db.sql, aktionId);
     const senden = vi.fn(async () => {});
+    // Vorsitzung: Anmeldung ohne zweiten Faktor.
+    const vor = await betreiber("vorsitzung");
+    expect(await aktionFreischalten(vor.d, { ...vor.g, aktionId }, senden)).toEqual({ art: "ungueltig" });
     expect(await aktionFreischalten(b.d, { ...b.g, aktionId, token: neuesToken() }, senden)).toEqual({ art: "ungueltig" });
     expect(await aktionFreischalten(b.d, { ...b.g, aktionId, token: undefined }, senden)).toEqual({ art: "ungueltig" });
     expect(await aktionFreischalten(b.d, { ...b.g, aktionId, origin: "https://boese.invalid" }, senden)).toEqual({

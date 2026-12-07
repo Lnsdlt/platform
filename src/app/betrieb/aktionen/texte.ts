@@ -50,7 +50,7 @@ export const NAME_ENTFERNT = texte("Der Name ist entfernt. Die Freigabe bleibt a
 export const FREISCHALTEN_HINWEIS =
   "Freischalten geht nur mit mindestens einem Verein, höchstens der Höchstzahl und einer Freigabe des Sponsors zum aktuellen Stand. Danach lässt sich die Aktion nicht mehr ändern. Die Vereine mit Zusage bekommen eine Mail.";
 export const FREIGESCHALTET = texte(
-  "Die Aktion ist freigeschaltet. Die Vereine mit Zusage sind benachrichtigt, zusammen mit allen anderen offenen Benachrichtigungen.",
+  "Die Aktion ist freigeschaltet. Die Vereine mit Zusage und Ansprechperson sind benachrichtigt, zusammen mit allen anderen offenen Benachrichtigungen. Was noch offen ist, zeigt die Startseite.",
 );
 
 export const KAMPAGNENTYP_TEXT: Record<KampagnentypName, string> = {
