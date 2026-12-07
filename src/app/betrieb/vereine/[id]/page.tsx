@@ -7,7 +7,7 @@ import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
-import { zeitpunkt } from "../../protokoll-tabelle";
+import { zeitpunkt } from "../../texte";
 import { AUS_TEXT, LOGIN_TEXT } from "../../texte";
 import {
   einladenAktion,

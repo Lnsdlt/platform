@@ -1,8 +1,6 @@
 import type { ProtokollEintrag } from "@/lib/betrieb/zugang";
 import { HANDLUNG_TEXT, zeitpunkt } from "./texte";
 
-export { zeitpunkt };
-
 /** Einträge des Betriebsprotokolls als schlichte Tabelle. Zeigt nur Ids, keine Adressen. */
 export function ProtokollTabelle({ eintraege }: { eintraege: ProtokollEintrag[] }) {
   if (eintraege.length === 0) return <p>Keine Einträge.</p>;

@@ -14,9 +14,9 @@ import { wirksameUmgebung } from "@/lib/umgebung";
 import { abmeldenAktion } from "./aktionen";
 import { benachrichtigungenVersendenAktion } from "./benachrichtigungen/handlungen";
 import { ART_TEXT, VERSAND_TEXT } from "./benachrichtigungen/texte";
-import { ProtokollTabelle, zeitpunkt } from "./protokoll-tabelle";
+import { ProtokollTabelle } from "./protokoll-tabelle";
 import { Formular } from "./vereine/formular";
-import { ABMELDE_TEXT, AUS_TEXT, FRISTEN_TEXT, LOGIN_TEXT, pruefWarnungText } from "./texte";
+import { ABMELDE_TEXT, AUS_TEXT, FRISTEN_TEXT, LOGIN_TEXT, pruefWarnungText, zeitpunkt } from "./texte";
 
 const FRIST_TEXT: Record<FristArt, string> = {
   ende: "Ende",

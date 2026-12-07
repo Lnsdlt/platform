@@ -80,7 +80,7 @@ begin
   perform 1 from public.fan f
     where f.id in (
       select t.fan_id from public.teilnahme t join public.aktion a on a.id = t.aktion_id
-      where now() >= a.ende + make_interval(days => a.pruef_frist_tage)
+      where now() >= intern.pruef_ende(a.id)
         and now() >= a.ende + make_interval(hours => a.nachfrist_stunden)
         and exists (select 1 from public.abrechnung r where r.aktion_id = a.id)
         and (t.pruef_domain is not null or t.pruef_wegwerf is not null
@@ -89,7 +89,7 @@ begin
     order by f.id for update;
   with faellig as (
     select a.id from public.aktion a
-    where now() >= a.ende + make_interval(days => a.pruef_frist_tage)
+    where now() >= intern.pruef_ende(a.id)
       and now() >= a.ende + make_interval(hours => a.nachfrist_stunden)
       and exists (select 1 from public.abrechnung r where r.aktion_id = a.id)
   ), weg as (
@@ -99,7 +99,7 @@ begin
 
   with faellig as (
     select a.id from public.aktion a
-    where now() >= a.ende + make_interval(days => a.pruef_frist_tage)
+    where now() >= intern.pruef_ende(a.id)
       and now() >= a.ende + make_interval(hours => a.nachfrist_stunden)
       and exists (select 1 from public.abrechnung r where r.aktion_id = a.id)
   ), geaendert as (
@@ -114,7 +114,7 @@ begin
 
   with faellig as (
     select a.id from public.aktion a
-    where now() >= a.ende + make_interval(days => a.pruef_frist_tage)
+    where now() >= intern.pruef_ende(a.id)
       and now() >= a.ende + make_interval(hours => a.nachfrist_stunden)
       and exists (select 1 from public.abrechnung r where r.aktion_id = a.id)
   ), weg as (

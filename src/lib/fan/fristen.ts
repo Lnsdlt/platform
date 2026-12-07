@@ -8,7 +8,8 @@ export interface FristenBericht {
   /**
    * Eingefrorene Aktionen nach dem Ende der Prüffrist (Plan 4b, Abschnitt 1). Läuft als erster
    * Teil, damit pruefung im selben Lauf die Merkmale der gerade eingefrorenen Aktionen löscht
-   * (pruefung trifft nur Aktionen mit Abrechnung).
+   * (pruefung trifft nur Aktionen mit Abrechnung), und vor fans, damit die Prüfansicht bis zum
+   * Einfrieren die Domains zeigen kann.
    */
   abrechnung: number;
   /** Gelöschte unbestätigte Teilnahmen. */
