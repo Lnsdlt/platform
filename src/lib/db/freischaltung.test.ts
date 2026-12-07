@@ -10,6 +10,7 @@ import type { Mail } from "@/lib/mail/versand";
 import { STANDARD_ADMIN_URL } from "./test-vorbereitung";
 import {
   bereiteFreischaltenVor,
+  freischaltenFuerTests,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
@@ -594,6 +595,10 @@ describe("Freischalten nur mit gültiger Freigabe (Plan 4a, Abschnitte 5 und 6)"
     await mitVerein(c);
     await mitVerein(c);
     expect(await code(freischalten(c, false))).toBe("HTF17");
+    // Schon freigeschaltet und beendet: Entwurf kommt vor Ende.
+    const d = await beendet();
+    await freischaltenFuerTests(db.sql, d);
+    expect(await code(freischalten(d, false))).toBe("HTF02");
   });
 
   it("speichert die jüngste passende Freigabe und widerruft offene Anfragen", async () => {

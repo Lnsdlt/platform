@@ -354,18 +354,15 @@ describe("Freigeben", () => {
   });
 
   it("gibt es nur im Entwurf: eine noch offene Anfrage zu einer freigeschalteten Aktion gibt HTF15", async () => {
-    // Der direkte Weg des Testhelfers für beendete Aktionen widerruft keine Anfragen.
-    const aktion = await legeAktionAn(db.sql, {
-      sponsorId: await legeSponsorAn(db.sql, `Beispiel Sponsor ${++nummer}`),
-      texte,
-      beginn: new Date(Date.now() - TAG),
-      ende: new Date(Date.now() + 2000),
-      freischalten: false,
-    });
+    // Freischalten widerruft offene Anfragen. Hier setzt der Verwaltungszugang den Status direkt,
+    // damit die Anfrage offen bleibt und die Prüfung auf den Entwurf greift.
+    const aktion = await entwurf();
     const { token } = await anfragen(aktion);
     const pw = await stand(aktion);
-    await warte(2100);
-    await freischaltenFuerTests(db.sql, aktion);
+    await db.sql.begin(async (tx) => {
+      await tx`select set_config('hometurf.freischaltung', 'an', true)`;
+      await tx`update aktion set status = 'freigeschaltet' where id = ${aktion}`;
+    });
     expect(await fehlercode(freigeben(token, pw))).toBe("HTF15");
   });
 
