@@ -38,6 +38,8 @@ export type Aktionsseite =
   | { art: "unbekannt" }
   | { art: "gesperrt" }
   | { art: "nicht_offen" }
+  /** Der Verein ist zurückgezogen, die Aktion läuft noch: neutraler Hinweis ohne Grund (P4). */
+  | { art: "zurueckgezogen" }
   | { art: "vor_beginn"; kopf: Kopf; beginn: Date }
   | { art: "laeuft"; kopf: Kopf; stand: GeldJeTeilnahmeStand; ende: Date; formular: Formular }
   | {
@@ -114,6 +116,9 @@ export async function ladeAktionsseite(d: AktionsseitenAbhaengigkeiten, kennung:
   });
   if (!z) return { art: "unbekannt" };
   if (z.status !== "freigeschaltet" || z.zugesagt_am === null) return { art: "nicht_offen" };
+
+  // Nach dem Ende zeigt auch eine zurückgezogene Aktion die Abschlussseite mit dem Ergebnis (P4).
+  if (treffer.zurueckgezogen && z.jetzt < z.ende) return { art: "zurueckgezogen" };
 
   const kopf: Kopf = { titel: z.titel, sponsor: z.sponsor, verein: z.verein };
   if (z.jetzt < z.beginn) return { art: "vor_beginn", kopf, beginn: z.beginn };

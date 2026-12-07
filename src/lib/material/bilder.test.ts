@@ -32,6 +32,7 @@ function roh(o: Partial<MaterialRoh> = {}): MaterialRoh {
     jetzt: "2027-03-02T08:00:00Z",
     zugesagt: true,
     vorgemerkt: false,
+    zurueckgezogen: false,
     einstellungen: { betragCent: 305, obergrenzeCent: 123_456 },
     wappen: { pruefsumme: "a".repeat(64), breite: 40, hoehe: 80 },
     farbe: { farbe: "#123456", schriftfarbe: "weiss" },
@@ -216,5 +217,14 @@ describe("Bild für soziale Medien", () => {
   it("weist einen Sponsornamen außerhalb der Schrift ab", async () => {
     await expect(bildErzeugen(paket({ sponsor: "Stadtwerke 中" }), wappen)).rejects.toThrow(SchriftzeichenFehler);
     expect(abrufe).toEqual([]);
+  });
+});
+
+describe("Rückzug (Plan 4a, Abschnitt 7)", () => {
+  it("gibt nach dem Rückzug kein Material mehr, auch kein endgültiges", () => {
+    expect(materialAufbereiten(roh({ zurueckgezogen: true }), BASIS)).toBe("keine_zusage");
+    expect(materialAufbereiten(roh({ zurueckgezogen: true, zugesagt: false, vorgemerkt: true }), BASIS)).toBe(
+      "keine_zusage",
+    );
   });
 });

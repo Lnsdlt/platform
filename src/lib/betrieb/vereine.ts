@@ -36,7 +36,23 @@ export interface VereinSeite {
   kurzname: string;
   ansprechperson: { id: string; vorname: string; nachname: string; email: string; erstellt_am: string } | null;
   fruehere: { id: string; erstellt_am: string; ersetzt_am: string; daten_entfernt_am: string | null }[];
+  /** Je Aktion des Vereins: Name, Kennung, Zusage-Zustand und Rückzug (Abschnitt 8). */
+  aktionen: AktionDesVereins[];
 }
+
+export interface AktionDesVereins {
+  aktion_je_verein_id: string;
+  titel: string;
+  kennung: string;
+  status: "entwurf" | "freigeschaltet";
+  zugesagt: boolean;
+  zurueckgezogen: { zeitpunkt: string; grund: RueckzugGrund } | null;
+  rueckzug_moeglich: boolean;
+}
+
+/** Feste Liste der Gründe eines Rückzugs. Kein Freitext, damit keine Personendaten hineingeraten. */
+export const RUECKZUG_GRUENDE = ["wunsch_des_vereins", "verein_nicht_erreichbar", "sonstiges"] as const;
+export type RueckzugGrund = (typeof RUECKZUG_GRUENDE)[number];
 
 /** Gründe, aus denen eine Handlung nicht geschieht. Keiner nennt Personendaten. */
 export type Ablehnung =
@@ -49,7 +65,9 @@ export type Ablehnung =
   | "adresse_vergeben"
   | "schon_aktiv"
   | "keine_person"
-  | "nicht_gefunden";
+  | "nicht_gefunden"
+  | "schon_zurueckgezogen"
+  | "zu_spaet";
 
 export type Ergebnis<T = unknown> = ({ art: "erledigt" } & T) | { art: Ablehnung };
 
@@ -121,7 +139,9 @@ function ablehnungAus(fehler: unknown): Ablehnung | null {
   if (code === "HTF06") return "betreiber_adresse";
   if (code === "HTF07") return "keine_person";
   if (code === "HTF09") return "schon_aktiv";
-  if (code === "HTF08" || code === "HTF10" || code === "P0002") return "nicht_gefunden";
+  if (code === "HTF08" || code === "HTF10" || code === "HTF11" || code === "P0002") return "nicht_gefunden";
+  if (code === "HTF12") return "schon_zurueckgezogen";
+  if (code === "HTF13") return "zu_spaet";
   if (code === "23505" && constraint === "ansprechperson_aktiv_je_mail") return "adresse_vergeben";
   if (code === "23505" && constraint === "ansprechperson_aktiv_je_verein") return "schon_aktiv";
   if (code === "23514") return "eingabe_fehler";
@@ -323,4 +343,26 @@ export async function ansprechpersonAuskunft(
   });
   if ("ablehnung" in r) return { art: r.ablehnung! };
   return r.wert ? { art: "erledigt", auskunft: r.wert } : { art: "ungueltig" };
+}
+
+/**
+ * Rückzug einer Zusage eintragen (Abschnitt 7). Der Verein hat ihn per Mail gemeldet. Der Grund
+ * kommt nur aus der festen Liste. Unumkehrbar: keine Wiederaufnahme in derselben Aktion.
+ */
+export async function rueckzugEintragen(
+  d: BetriebsAbhaengigkeiten,
+  e: Grundlage & { aktionJeVereinId: unknown; grund: unknown },
+): Promise<Ergebnis<{ vereinId: string }>> {
+  const pw = vorpruefung(d, e);
+  if (typeof pw !== "string") return pw;
+  const id = kennung(e.aktionJeVereinId);
+  if (!id) return { art: "nicht_gefunden" };
+  const grund = RUECKZUG_GRUENDE.find((g) => g === e.grund);
+  if (!grund) return { art: "eingabe_fehler" };
+  const r = await huelle(d, async (tx) => {
+    const [{ x }] = await tx`select intern.betreiber_rueckzug(${pw}, ${d.adressen}, ${id}, ${grund}) as x`;
+    return x as { verein_id: string } | null;
+  });
+  if ("ablehnung" in r) return { art: r.ablehnung! };
+  return r.wert ? { art: "erledigt", vereinId: r.wert.verein_id } : { art: "ungueltig" };
 }

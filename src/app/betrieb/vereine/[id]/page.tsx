@@ -2,21 +2,103 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
-import { vereinLesen, type VereinSeite } from "@/lib/betrieb/vereine";
+import { RUECKZUG_GRUENDE, vereinLesen, type AktionDesVereins, type VereinSeite } from "@/lib/betrieb/vereine";
 import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
 import { zeitpunkt } from "../../protokoll-tabelle";
 import { AUS_TEXT, LOGIN_TEXT } from "../../texte";
-import { einladenAktion, einsetzenAktion, ersetzenAktion, loeschenAktion, vereinAendernAktion } from "../aktionen";
+import {
+  einladenAktion,
+  einsetzenAktion,
+  ersetzenAktion,
+  loeschenAktion,
+  rueckzugAktion,
+  vereinAendernAktion,
+} from "../aktionen";
 import { AuskunftKnopf } from "../auskunft-knopf";
 import { PersonFelder, VereinFelder } from "../felder";
 import { Formular } from "../formular";
-import { EINGELADEN, EINGESETZT, ERSETZT, FELD, GEAENDERT, GELOESCHT } from "../texte";
+import {
+  EINGELADEN,
+  EINGESETZT,
+  ERSETZT,
+  FELD,
+  GEAENDERT,
+  GELOESCHT,
+  RUECKZUG_GRUND_TEXT,
+  ZURUECKGEZOGEN,
+} from "../texte";
 
 // Seite eines Vereins (Plan 4a, Abschnitte 3 und 8). Zeigt Name und Mail der aktiven
 // Ansprechperson; die Lesefunktion schreibt dafür den Eintrag „angezeigt“. Kein "use cache".
+
+function Zusage({ a }: { a: AktionDesVereins }) {
+  if (a.zurueckgezogen) {
+    return (
+      <>
+        zurückgezogen am {zeitpunkt(new Date(a.zurueckgezogen.zeitpunkt))} ({RUECKZUG_GRUND_TEXT[a.zurueckgezogen.grund]})
+      </>
+    );
+  }
+  return <>{a.zugesagt ? "zugesagt" : "keine Zusage"}</>;
+}
+
+/** Aktionen des Vereins mit Zusage-Zustand und Rückzug (Abschnitte 7 und 8). */
+function Aktionen({ aktionen }: { aktionen: AktionDesVereins[] }) {
+  if (aktionen.length === 0) return <p>Keine.</p>;
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>Aktion</th>
+          <th>Kennung</th>
+          <th>Status</th>
+          <th>Zusage</th>
+          <th>Rückzug</th>
+        </tr>
+      </thead>
+      <tbody>
+        {aktionen.map((a) => (
+          <tr key={a.aktion_je_verein_id}>
+            <td>{a.titel}</td>
+            <td>{a.kennung}</td>
+            <td>{a.status === "freigeschaltet" ? "freigeschaltet" : "Entwurf"}</td>
+            <td>
+              <Zusage a={a} />
+            </td>
+            <td>
+              {a.rueckzug_moeglich ? (
+                <Formular aktion={rueckzugAktion} knopf="Rückzug eintragen" texte={ZURUECKGEZOGEN}>
+                  <input type="hidden" name={FELD.aktionJeVerein} value={a.aktion_je_verein_id} />
+                  <label>
+                    Grund{" "}
+                    <select name={FELD.grund} required defaultValue="">
+                      <option value="" disabled>
+                        bitte wählen
+                      </option>
+                      {RUECKZUG_GRUENDE.map((g) => (
+                        <option key={g} value={g}>
+                          {RUECKZUG_GRUND_TEXT[g]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>{" "}
+                  <label>
+                    <input type="checkbox" name={FELD.bestaetigt} required /> Ja, endgültig zurückziehen
+                  </label>
+                </Formular>
+              ) : (
+                "–"
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 function Bereich({ v }: { v: VereinSeite }) {
   const hidden = <input type="hidden" name={FELD.verein} value={v.id} />;
@@ -73,6 +155,13 @@ function Bereich({ v }: { v: VereinSeite }) {
           </Formular>
         </>
       )}
+
+      <h2>Aktionen</h2>
+      <p>
+        Einen Rückzug meldet der Verein per Mail. Danach nimmt seine Aktionsseite keine Anmeldungen mehr an; bis
+        dahin bestätigte Teilnahmen bleiben gezählt. Eine Wiederaufnahme in derselben Aktion gibt es nicht.
+      </p>
+      <Aktionen aktionen={v.aktionen} />
 
       <h2>Frühere Ansprechpersonen</h2>
       {v.fruehere.length === 0 ? (

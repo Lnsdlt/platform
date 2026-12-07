@@ -400,7 +400,7 @@ function Aktion({
           {a.stand.obergrenzeErreicht && <p>{OBERGRENZE_TEXT}</p>}
         </>
       )}
-      {a.stand && a.zustand !== "beendet" && (
+      {a.stand && a.zustand !== "beendet" && a.zustand !== "zurueckgezogen" && (
         <>
           <h4>Link zum Teilen</h4>
           <p>{`${basisUrl}/aktion/${a.kennung}`}</p>

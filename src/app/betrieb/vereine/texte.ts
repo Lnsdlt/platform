@@ -17,6 +17,8 @@ export const ABLEHNUNG_TEXT: Record<Exclude<HandlungsAntwort, "erledigt">, strin
   schon_aktiv: "Der Verein hat schon eine aktive Ansprechperson. Nutze Ersetzen.",
   keine_person: "Der Verein hat keine aktive Ansprechperson. Setze zuerst eine ein.",
   nicht_gefunden: "Das gibt es nicht oder nicht mehr. Bitte lade die Seite neu.",
+  schon_zurueckgezogen: "Der Verein ist aus dieser Aktion schon zurückgezogen.",
+  zu_spaet: "Nach Ende und Nachfrist der Aktion ist kein Rückzug mehr möglich.",
   nicht_versandt:
     "Eingetragen, aber die Mail ging nicht hinaus. Bitte lade mit dem Knopf „Einladen“ auf der Seite des Vereins erneut ein.",
   fehler: "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.",
@@ -32,6 +34,16 @@ export const EINGELADEN = texte("Eingeladen. Die Mail mit dem Link ist verschick
 export const EINGESETZT = texte("Die Person ist eingesetzt und eingeladen. Die Mail ist verschickt.");
 export const ERSETZT = texte("Ersetzt. Die neue Person ist eingeladen, die bisherige hat keinen Zugang mehr.");
 export const GELOESCHT = texte("Name und Mail sind gelöscht, Sitzungen und Links beendet.");
+export const ZURUECKGEZOGEN = texte(
+  "Rückzug eingetragen. Die Aktionsseite nimmt keine Anmeldungen mehr an, bis dahin bestätigte Teilnahmen bleiben gezählt.",
+);
+
+/** Gründe eines Rückzugs, wie sie die Oberfläche zeigt. Gespeichert wird nur der Schlüssel. */
+export const RUECKZUG_GRUND_TEXT = {
+  wunsch_des_vereins: "Wunsch des Vereins",
+  verein_nicht_erreichbar: "Verein nicht erreichbar",
+  sonstiges: "Sonstiges",
+} as const;
 
 export const FELD = {
   verein: "verein",
@@ -43,4 +55,6 @@ export const FELD = {
   email: "email",
   datenEntfernen: "daten_entfernen",
   bestaetigt: "bestaetigt",
+  aktionJeVerein: "aktion_je_verein",
+  grund: "grund",
 } as const;

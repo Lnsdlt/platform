@@ -508,6 +508,7 @@ describe("Stand in Zahlen im Bereich des Vereins", () => {
         "zugesagt_am",
         "fruehere_zusage",
         "vorgemerkt",
+        "zurueckgezogen",
         "teilnahmen",
         "zusagetext",
         "pruefwert",

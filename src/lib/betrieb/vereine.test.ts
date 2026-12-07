@@ -19,6 +19,7 @@ import {
   ansprechpersonErsetzen,
   ansprechpersonLoeschen,
   einladen,
+  rueckzugEintragen,
   vereinAendern,
   vereinAnlegen,
   vereineLesen,
@@ -98,6 +99,17 @@ async function vereinMitPerson(name = `SV Beispiel ${++nummer}`) {
   const email = neueMail();
   const personId = await legeAnsprechpersonAn(db.sql, vereinId, email);
   return { vereinId, personId, email };
+}
+
+/** Laufende Aktion mit Zusage des Vereins. Gibt die aktion_je_verein zurück. */
+async function aktionFuer(vereinId: string, e: { ende?: Date; nachfristStunden?: number } = {}) {
+  const aktion = await legeAktionAn(db.sql, {
+    sponsorId: await legeSponsorAn(db.sql, `Beispiel Stadtwerke ${++nummer}`),
+    texte: await legeTexteAn(db.sql),
+    ...(e.ende ? { beginn: new Date(e.ende.getTime() - 10 * 24 * 3600 * 1000) } : {}),
+    ...e,
+  });
+  return legeAktionJeVereinAn(db.sql, aktion, vereinId);
 }
 
 function tokenAus(text: string): string {
@@ -370,7 +382,7 @@ describe("Lesen", () => {
     const b = await betreiber();
     const { vereinId, personId, email } = await vereinMitPerson();
     const seite = await vereinLesen(b.d, b.token, vereinId);
-    expect(Object.keys(seite!).sort()).toEqual(["ansprechperson", "fruehere", "id", "kurzname", "name"]);
+    expect(Object.keys(seite!).sort()).toEqual(["aktionen", "ansprechperson", "fruehere", "id", "kurzname", "name"]);
     expect(Object.keys(seite!.ansprechperson!).sort()).toEqual(["email", "erstellt_am", "id", "nachname", "vorname"]);
     expect(seite!.ansprechperson!.email).toBe(email);
     expect(await eintraege(b.id, "angezeigt")).toEqual([{ objekte: [vereinId, personId] }]);
@@ -380,6 +392,48 @@ describe("Lesen", () => {
     expect(await eintraege(b.id, "angezeigt")).toHaveLength(1);
     expect(await vereinLesen(b.d, b.token, "keine-uuid")).toBeNull();
     expect(await vereinLesen(b.d, b.token, "00000000-0000-4000-8000-000000000000")).toBeNull();
+  });
+});
+
+describe("Rückzug", () => {
+  it("trägt den Rückzug ein, zeigt ihn auf der Seite des Vereins und lehnt Wiederholung, Unbekanntes und fremde Gründe ab", async () => {
+    const b = await betreiber();
+    const { vereinId } = await vereinMitPerson();
+    const av = await aktionFuer(vereinId);
+    const g = { token: b.token, origin: BASIS };
+    const vorher = (await vereinLesen(b.d, b.token, vereinId))!.aktionen;
+    expect(vorher).toHaveLength(1);
+    expect(vorher[0]).toMatchObject({ aktion_je_verein_id: av, zugesagt: true, zurueckgezogen: null, rueckzug_moeglich: true });
+    expect(Object.keys(vorher[0]).sort()).toEqual(
+      ["aktion_je_verein_id", "kennung", "rueckzug_moeglich", "status", "titel", "zugesagt", "zurueckgezogen"].sort(),
+    );
+    expect(await rueckzugEintragen(b.d, { ...g, aktionJeVereinId: av, grund: "frei erfunden" })).toEqual({ art: "eingabe_fehler" });
+    expect(await rueckzugEintragen(b.d, { ...g, aktionJeVereinId: av, grund: "wunsch_des_vereins" })).toEqual({
+      art: "erledigt",
+      vereinId,
+    });
+    expect(await eintraege(b.id, "zusage_zurueckgezogen")).toEqual([{ objekte: [vereinId, av] }]);
+    const nachher = (await vereinLesen(b.d, b.token, vereinId))!.aktionen[0];
+    expect(nachher).toMatchObject({ zugesagt: true, rueckzug_moeglich: false, zurueckgezogen: { grund: "wunsch_des_vereins" } });
+    expect(await rueckzugEintragen(b.d, { ...g, aktionJeVereinId: av, grund: "sonstiges" })).toEqual({
+      art: "schon_zurueckgezogen",
+    });
+    expect(
+      await rueckzugEintragen(b.d, { ...g, aktionJeVereinId: "00000000-0000-4000-8000-000000000000", grund: "sonstiges" }),
+    ).toEqual({ art: "nicht_gefunden" });
+    expect(await rueckzugEintragen(b.d, { ...g, aktionJeVereinId: "keine-uuid", grund: "sonstiges" })).toEqual({
+      art: "nicht_gefunden",
+    });
+  });
+
+  it("lehnt nach Ende plus Nachfrist ab", async () => {
+    const b = await betreiber();
+    const { vereinId } = await vereinMitPerson();
+    const av = await aktionFuer(vereinId, { ende: new Date(Date.now() - 3 * 24 * 3600 * 1000), nachfristStunden: 24 });
+    expect((await vereinLesen(b.d, b.token, vereinId))!.aktionen[0].rueckzug_moeglich).toBe(false);
+    expect(await rueckzugEintragen(b.d, { token: b.token, origin: BASIS, aktionJeVereinId: av, grund: "sonstiges" })).toEqual({
+      art: "zu_spaet",
+    });
   });
 });
 
@@ -433,6 +487,7 @@ describe("Liste erlaubter Felder", () => {
 describe("Schutz jeder Handlung", () => {
   async function alleHandlungen(d: VereinsAbhaengigkeiten, token: string, origin: string | null) {
     const { vereinId, personId } = await vereinMitPerson();
+    const av = await aktionFuer(vereinId);
     const g = { token, origin };
     return {
       vereinId,
@@ -445,6 +500,7 @@ describe("Schutz jeder Handlung", () => {
         await ansprechpersonErsetzen(d, { ...g, ansprechpersonId: personId, datenEntfernen: true, ...person() }),
         await ansprechpersonLoeschen(d, { ...g, ansprechpersonId: personId }),
         await ansprechpersonAuskunft(d, { ...g, ansprechpersonId: personId }),
+        await rueckzugEintragen(d, { ...g, aktionJeVereinId: av, grund: "sonstiges" }),
       ].map((r) => r.art),
     };
   }
@@ -456,6 +512,10 @@ describe("Schutz jeder Handlung", () => {
     expect(p.ersetzt_am).toBeNull();
     const [{ n }] = await db.sql`select count(*)::int as n from verein_link where verein_id = ${vereinId}`;
     expect(n).toBe(0);
+    const [{ r }] = await db.sql`
+      select count(*)::int as r from zusage_rueckzug z join aktion_je_verein av on av.id = z.aktion_je_verein_id
+      where av.verein_id = ${vereinId}`;
+    expect(r).toBe(0);
   }
 
   for (const [fall, origin] of [
@@ -495,6 +555,7 @@ describe("Schutz jeder Handlung", () => {
     const b = await betreiber();
     const { vereinId, personId } = await vereinMitPerson();
     const ohnePerson = await legeVereinAn(db.sql, `SV Ohne Person ${++nummer}`);
+    const av = await aktionFuer(vereinId);
     await db.sql.unsafe(`
       create function public.protokoll_verweigern() returns trigger language plpgsql as
         $$ begin raise exception 'kein Eintrag' using errcode = 'HTF99'; end $$;
@@ -510,6 +571,7 @@ describe("Schutz jeder Handlung", () => {
         () => ansprechpersonErsetzen(b.d, { ...g, ansprechpersonId: personId, datenEntfernen: true, ...person() }),
         () => ansprechpersonLoeschen(b.d, { ...g, ansprechpersonId: personId }),
         () => ansprechpersonAuskunft(b.d, { ...g, ansprechpersonId: personId }),
+        () => rueckzugEintragen(b.d, { ...g, aktionJeVereinId: av, grund: "sonstiges" }),
         () => vereinLesen(b.d, b.token, vereinId),
       ]) {
         await expect(aufruf()).rejects.toMatchObject({ code: "HTF99" });

@@ -80,4 +80,5 @@ export const HANDLUNG_TEXT: Record<string, string> = {
   ansprechperson_geloescht: "Ansprechperson gelöscht",
   auskunft: "Auskunft heruntergeladen",
   angezeigt: "Personendaten angezeigt",
+  zusage_zurueckgezogen: "Zusage zurückgezogen",
 };
