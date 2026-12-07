@@ -8,16 +8,22 @@ import { betreiberSitzungPruefwert, sponsorStandPruefwert, type BetriebsAbhaengi
 // Bericht im Betreiberbereich und Sponsor-Link (Plan 4b, Abschnitte 6 und 10). Derselbe Bericht
 // wie für den Sponsor. Der Link wird einmal angezeigt, gespeichert wird nur der Prüfwert des Tokens.
 
-export interface BerichtSeite {
+export interface FreigeschalteterBericht {
   aktion_id: string;
-  freigeschaltet: boolean;
+  freigeschaltet: true;
   bericht: Bericht;
   /** Bis wann ein Sponsor-Link gilt: 90 Tage nach dem Stichtag, vorher null (kein Ablauf). */
   gueltig_bis: string | null;
-  jetzt: string;
+  /** Ob der Sponsor den Bericht noch abrufen kann. */
+  abrufbar: boolean;
   /** Der gültige Sponsor-Link, ohne Token. */
   link: { erstellt_am: string } | null;
+  /** Zeitpunkt des zuletzt erzeugten Links, auch wenn er widerrufen ist. */
+  letzter_link_am: string | null;
 }
+
+/** Vor der Freischaltung gibt es weder Bericht noch Link. */
+export type BerichtSeite = FreigeschalteterBericht | { aktion_id: string; freigeschaltet: false };
 
 /** Bericht einer Aktion. Null ohne gültige Sitzung, für eine unbekannte Aktion oder bei Sperre. */
 export async function berichtLesen(
@@ -31,17 +37,19 @@ export async function berichtLesen(
   const roh = await imBetreiberzugang(d.sql, async (tx) => {
     const [{ x }] = await tx`select intern.betreiber_bericht(${pw}, ${d.adressen}, ${id}) as x`;
     return x as
-      | (BerichtRoh & Pick<BerichtSeite, "aktion_id" | "freigeschaltet" | "gueltig_bis" | "jetzt" | "link">)
+      | (BerichtRoh & Omit<FreigeschalteterBericht, "bericht">)
+      | { aktion_id: string; freigeschaltet: false }
       | null;
   });
-  if (!roh) return null;
+  if (!roh || !roh.freigeschaltet) return roh;
   return {
     aktion_id: roh.aktion_id,
-    freigeschaltet: roh.freigeschaltet,
+    freigeschaltet: true,
     bericht: berichtAufbereiten(roh),
     gueltig_bis: roh.gueltig_bis,
-    jetzt: roh.jetzt,
+    abrufbar: roh.abrufbar,
     link: roh.link,
+    letzter_link_am: roh.letzter_link_am,
   };
 }
 

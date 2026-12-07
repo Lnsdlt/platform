@@ -116,7 +116,7 @@ function datenUrl(png: Uint8Array): string {
 export async function vorpruefen(
   d: SponsorAbhaengigkeiten,
   e: SponsorEingabe,
-  pruefwert: (s: BetreiberSchluessel, token: string) => string = sponsorLinkPruefwert,
+  pruefwert: (s: BetreiberSchluessel, token: string) => string,
 ): Promise<SponsorAblehnung | string> {
   if (istGesperrt(d.umgebung)) return "gesperrt";
   if (!herkunftErlaubt(e.origin, d.basisUrl)) return "abgelehnt";
@@ -280,7 +280,7 @@ export async function vorschauLaden(
   d: SponsorAbhaengigkeiten,
   e: SponsorEingabe,
 ): Promise<{ art: "vorschau"; vorschau: SponsorVorschau } | { art: SponsorAblehnung }> {
-  const pw = await vorpruefen(d, e);
+  const pw = await vorpruefen(d, e, sponsorLinkPruefwert);
   if (pw === "gesperrt" || pw === "abgelehnt" || pw === "zu_viele" || pw === "ungueltig") return { art: pw };
   const roh = await imZugang(d.sql, SPONSORROLLE, async (tx) => {
     const [{ x }] = await tx`
@@ -300,7 +300,7 @@ export async function standFreigeben(
   d: SponsorAbhaengigkeiten,
   e: SponsorEingabe & { name: unknown; stand: unknown },
 ): Promise<FreigabeAntwort> {
-  const pw = await vorpruefen(d, e);
+  const pw = await vorpruefen(d, e, sponsorLinkPruefwert);
   if (pw === "gesperrt" || pw === "abgelehnt" || pw === "zu_viele" || pw === "ungueltig") return pw;
   const name = personenname(e.name);
   if (!name || typeof e.stand !== "string" || !STAND_FORM.test(e.stand)) return "eingabe_fehler";

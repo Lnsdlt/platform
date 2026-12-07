@@ -3,7 +3,13 @@ import { abrechnungEinfrieren } from "@/lib/betrieb/abrechnung";
 import { korrekturEintragen } from "@/lib/betrieb/auszahlung";
 import { berichtLesen, sponsorLinkErzeugen, sponsorLinkWiderrufen } from "@/lib/betrieb/bericht";
 import { auslosen, preisUebergeben, verlosungLesen } from "@/lib/betrieb/verlosung";
-import { betreiberSitzungPruefwert, sponsorStandPruefwert, type BetriebsAbhaengigkeiten } from "@/lib/betrieb/zugang";
+import {
+  betreiberSitzungPruefwert,
+  sponsorLinkPruefwert,
+  sponsorStandPruefwert,
+  type BetriebsAbhaengigkeiten,
+} from "@/lib/betrieb/zugang";
+import { streichen } from "@/lib/betrieb/streichen";
 import {
   legeAktionAn,
   legeAktionJeVereinAn,
@@ -17,9 +23,11 @@ import {
   type Texte,
 } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
+import { imBetreiberzugang } from "@/lib/db/vereinsvorgang";
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schluessel";
 import type { SponsorAbhaengigkeiten } from "./freigabe";
+import { vorschauLaden } from "./freigabe";
 import { standLaden } from "./stand";
 
 // Sponsor-Link mit Zwischenstand und Abschlussbericht (Plan 4b, Abschnitt 10, Zeile F) gegen eine
@@ -271,13 +279,21 @@ describe("Seite für den Sponsor", () => {
     expect((await laden(token, { ip: meine })).art).toBe("zu_viele");
   });
 
-  it("ein Link für Freigabe gilt hier nicht: eigener Zweck des Prüfwerts", async () => {
+  it("Freigabe-Link und Stand-Link gelten nur für ihren Zweck", async () => {
     const { aktion } = await laufend();
-    const token = await erzeugen(aktion);
-    // Gleiches Token, anderer Zweck: in der Tabelle der Freigabe-Anfragen steht es nicht.
-    const [{ n }] = await db.sql`
-      select count(*)::integer as n from sponsor_freigabe_anfrage where pruefwert = ${sponsorStandPruefwert(BS, token)}`;
-    expect(n).toBe(0);
+    const standToken = await erzeugen(aktion);
+    // Ein Freigabe-Token einer Aktion im Entwurf gilt hier nicht, ein Stand-Token nicht bei der Freigabe.
+    const entwurf = await laufend({ freischalten: false });
+    const freigabeToken = neuesToken();
+    const [{ pw: sitzung }] = await db.sql`select pruefwert as pw from betreiber_sitzung where betreiber_id = ${B.id} limit 1`;
+    await imBetreiberzugang(db.appSql, async (tx) => {
+      await tx`
+        select intern.betreiber_freigabe_anfragen(${sitzung}, ${B.d.adressen}, ${entwurf.aktion}, 'Erika Beispiel',
+          'erika@sponsor.invalid', ${sponsorLinkPruefwert(BS, freigabeToken)})`;
+    });
+    expect((await vorschauLaden(abh(), { token: freigabeToken, origin: BASIS, ip: ip() })).art).toBe("vorschau");
+    expect((await laden(freigabeToken)).art).toBe("ungueltig");
+    expect((await vorschauLaden(abh(), { token: standToken, origin: BASIS, ip: ip() })).art).toBe("ungueltig");
   });
 
   it("zeigt nur die eigene Aktion", async () => {
@@ -391,8 +407,32 @@ describe("Abschlussbericht", () => {
     ]);
     expect(b2.summe.korrekturen_cent).toBe(-150);
     expect({ ...b2, vereine: null, summe: null, verlosung: null }).toEqual({ ...b1, vereine: null, summe: null, verlosung: null });
-    expect(b2.verlosung!.ausgelost_am).not.toBeNull();
+    expect(b2.verlosung!.ausgelost_am).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(b2.verlosung!.uebergeben_am).toHaveLength(1);
+  });
+
+  it("dieselben Vereine vor und nach dem Stichtag: bestätigt = gezählt + gestrichen, auch mit Rückzug und Streichung", async () => {
+    const { aktion, a, b } = await laufend({ beendet: true });
+    await rueckzug(a.av, true);
+    await verein(aktion, "SV Ohne", false);
+    const imEntwurf = await verein(aktion, "SV Entwurf");
+    await rueckzug(imEntwurf.av, false);
+    const [t] = await db.sql`select id from teilnahme where aktion_je_verein_id = ${b.av} limit 1`;
+    expect(
+      await streichen(B.d, { ...B.g, aktionJeVereinId: b.av, teilnahmen: [t.id], grund: "wegwerf" }),
+    ).toMatchObject({ art: "erledigt" });
+    const token = await erzeugen(aktion);
+    const vorher = (await bericht(token)).bericht;
+    if (vorher.art !== "zwischenstand") throw new Error(vorher.art);
+    expect(await abrechnungEinfrieren(B.d, { ...B.g, aktionId: aktion })).toMatchObject({ art: "erledigt" });
+    const nachher = (await bericht(token)).bericht;
+    if (nachher.art !== "abschluss") throw new Error(nachher.art);
+    expect(nachher.vereine.map((v) => [v.name, v.zurueckgezogen, v.gezaehlt + v.gestrichen])).toEqual(
+      vorher.vereine.map((v) => [v.name, v.zurueckgezogen, v.bestaetigt]),
+    );
+    expect(nachher.vereine.map((v) => v.gestrichen)).toEqual([0, 1]);
+    expect(nachher.vereine[0].zurueckgezogen).toBe(true);
+    expect(nachher.summe.gezaehlt + nachher.summe.gestrichen).toBe(vorher.summe.bestaetigt);
   });
 
   it("ohne Verlosung keine Angabe zur Verlosung", async () => {
@@ -421,7 +461,8 @@ describe("Abschlussbericht", () => {
     expect((await laden(token)).art).toBe("ungueltig");
     expect(await sponsorLinkErzeugen(B.d, { ...B.g, aktionId: aktion })).toEqual({ art: "bericht_vorbei" });
     // Der Bericht im Betreiberbereich bleibt.
-    expect((await berichtLesen(B.d, B.token, aktion))!.bericht.art).toBe("abschluss");
+    const s = await berichtLesen(B.d, B.token, aktion);
+    expect(s?.freigeschaltet && [s.bericht.art, s.abrufbar]).toEqual(["abschluss", false]);
   });
 });
 
@@ -429,18 +470,19 @@ describe("Bericht im Betreiberbereich", () => {
   it("derselbe Bericht wie für den Sponsor, mit dem Stand des Links und ohne Token", async () => {
     const { aktion } = await laufend();
     const leer = (await berichtLesen(B.d, B.token, aktion))!;
-    expect(leer.link).toBeNull();
-    expect(leer.freigeschaltet).toBe(true);
+    if (!leer.freigeschaltet) throw new Error("nicht freigeschaltet");
+    expect([leer.link, leer.abrufbar]).toEqual([null, true]);
     const token = await erzeugen(aktion);
     const s = await berichtLesen(B.d, B.token, aktion);
-    expect(s!.bericht).toEqual((await bericht(token)).bericht);
-    expect(s!.link).not.toBeNull();
+    if (!s?.freigeschaltet) throw new Error("nicht freigeschaltet");
+    expect(s.bericht).toEqual((await bericht(token)).bericht);
+    expect(s.link).not.toBeNull();
     expect(JSON.stringify(s)).not.toContain(token);
   });
 
   it("geht auch ohne Freischaltung, null ohne Sitzung oder für eine unbekannte Aktion", async () => {
     const { aktion } = await laufend({ freischalten: false });
-    expect((await berichtLesen(B.d, B.token, aktion))!.freigeschaltet).toBe(false);
+    expect(await berichtLesen(B.d, B.token, aktion)).toEqual({ aktion_id: aktion, freigeschaltet: false });
     expect(await berichtLesen(B.d, neuesToken(), aktion)).toBeNull();
     expect(await berichtLesen(B.d, B.token, crypto.randomUUID())).toBeNull();
     expect(await berichtLesen({ ...B.d, umgebung: "produktion" } as BetriebsAbhaengigkeiten, B.token, aktion)).toBeNull();

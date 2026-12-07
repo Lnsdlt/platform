@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { BerichtAnsicht } from "@/app/sponsor/stand/bericht";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
-import { berichtLesen, type BerichtSeite } from "@/lib/betrieb/bericht";
+import { berichtLesen, type BerichtSeite, type FreigeschalteterBericht } from "@/lib/betrieb/bericht";
 import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
@@ -18,8 +18,8 @@ import { FELD, SPONSOR_LINK_ERZEUGT, SPONSOR_LINK_HINWEIS, SPONSOR_LINK_WIDERRUF
 // für den Sponsor, auch ohne Sponsor-Link, druckbar. Dazu Erzeugen und Widerrufen des Links. Kein
 // "use cache".
 
-function SponsorLink({ s }: { s: BerichtSeite }) {
-  const vorbei = s.gueltig_bis !== null && new Date(s.jetzt) >= new Date(s.gueltig_bis);
+function SponsorLink({ s }: { s: FreigeschalteterBericht }) {
+  const vorbei = !s.abrufbar;
   return (
     <section aria-label="Sponsor-Link">
       <h2>Link für den Sponsor</h2>
@@ -40,8 +40,10 @@ function SponsorLink({ s }: { s: BerichtSeite }) {
           knopf={s.link ? "Neuen Link erzeugen" : "Link erzeugen"}
         />
       )}
-      {/* Bleibt nach dem Widerrufen stehen, damit die Meldung sichtbar bleibt. */}
-      <Formular aktion={sponsorLinkWiderrufenAktion} knopf="Link widerrufen" texte={SPONSOR_LINK_WIDERRUFEN} ohneKnopf={!s.link}>
+      {/* Bleibt nach dem Widerrufen stehen, damit die Meldung sichtbar bleibt. Erst ein neuer Link baut es neu auf. */}
+      <Formular
+        key={s.letzter_link_am ?? "kein"}
+        aktion={sponsorLinkWiderrufenAktion} knopf="Link widerrufen" texte={SPONSOR_LINK_WIDERRUFEN} ohneKnopf={!s.link}>
         <input type="hidden" name={FELD.aktion} value={s.aktion_id} />
       </Formular>
     </section>
@@ -69,6 +71,7 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
       </p>
     );
   }
+  if (!s.freigeschaltet) return <p>Einen Bericht und einen Sponsor-Link gibt es erst nach der Freischaltung.</p>;
   return (
     <>
       <h1>Bericht: {s.bericht.kopf.titel}</h1>
@@ -77,14 +80,8 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
           Zurück zur Aktion
         </Link>
       </p>
-      {s.freigeschaltet ? (
-        <>
-          <SponsorLink s={s} />
-          <BerichtAnsicht b={s.bericht} />
-        </>
-      ) : (
-        <p>Einen Bericht und einen Sponsor-Link gibt es erst nach der Freischaltung.</p>
-      )}
+      <SponsorLink s={s} />
+      <BerichtAnsicht b={s.bericht} />
     </>
   );
 }

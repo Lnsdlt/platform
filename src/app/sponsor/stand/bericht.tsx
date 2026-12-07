@@ -14,7 +14,12 @@ const ZEIT = new Intl.DateTimeFormat("de-DE", {
   hour: "2-digit",
   minute: "2-digit",
 });
-const TAG = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" });
+
+/** Tag aus JJJJ-MM-TT, schon in Europe/Berlin gerechnet. */
+function tag(iso: string): string {
+  const [j, m, t] = iso.split("-");
+  return `${t}.${m}.${j}`;
+}
 
 export function berichtZeit(iso: string): string {
   return `${ZEIT.format(new Date(iso))} Uhr`;
@@ -137,9 +142,8 @@ function Abschluss({ b }: { b: Extract<Bericht, { art: "abschluss" }> }) {
         <>
           <h3>Verlosung</h3>
           <p>
-            {b.verlosung.ausgelost_am ? `Ausgelost am ${TAG.format(new Date(b.verlosung.ausgelost_am))}.` : "Noch nicht ausgelost."}
-            {b.verlosung.uebergeben_am.length > 0 &&
-              ` Preis übergeben am ${b.verlosung.uebergeben_am.map((z) => TAG.format(new Date(z))).join(", ")}.`}
+            {b.verlosung.ausgelost_am ? `Ausgelost am ${tag(b.verlosung.ausgelost_am)}.` : "Noch nicht ausgelost."}
+            {b.verlosung.uebergeben_am.length > 0 && ` Preis übergeben am ${b.verlosung.uebergeben_am.map(tag).join(", ")}.`}
           </p>
         </>
       )}

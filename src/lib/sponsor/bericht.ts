@@ -31,6 +31,7 @@ export interface AbschlussZeile {
   korrekturen_cent: number;
 }
 
+/** Nur Tage (JJJJ-MM-TT, Europe/Berlin), keine Uhrzeiten. */
 export interface VerlosungImBericht {
   ausgelost_am: string | null;
   uebergeben_am: string[];

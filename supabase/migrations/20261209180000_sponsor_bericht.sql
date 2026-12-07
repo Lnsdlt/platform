@@ -166,9 +166,10 @@ as $$
       where rv.abrechnung_id = r.id
     ), '[]'::jsonb) end,
     'verlosung', case when a.verlosung then jsonb_build_object(
-      'ausgelost_am', zi.zeitpunkt,
+      -- Nur der Tag, wie ihn die Seite zeigt.
+      'ausgelost_am', (zi.zeitpunkt at time zone 'Europe/Berlin')::date,
       'uebergeben_am', coalesce((
-        select jsonb_agg(e.zeitpunkt order by e.zeitpunkt, e.id)
+        select jsonb_agg((e.zeitpunkt at time zone 'Europe/Berlin')::date order by e.zeitpunkt, e.id)
         from public.verlosung_los l
         join public.verlosung_ereignis e on e.los_id = l.id and e.art = 'uebergeben'
         where l.ziehung_id = zi.id), '[]'::jsonb)) end
@@ -238,6 +239,7 @@ begin
   if v_bis is not null and now() >= v_bis then
     raise exception 'Der Bericht ist für den Sponsor nicht mehr abrufbar.' using errcode = 'HTF43';
   end if;
+  -- Der alte Link endet still; das Protokoll nennt den neuen, der Widerruf steht in der Tabelle.
   update public.sponsor_stand_link l set widerrufen_am = clock_timestamp()
     where l.aktion_id = p_aktion and l.widerrufen_am is null;
   insert into public.sponsor_stand_link (aktion_id, pruefwert, betreiber_id)
@@ -249,6 +251,7 @@ end
 $$;
 
 -- Gültigen Link der Aktion widerrufen. Ergebnis: ob einer widerrufen wurde, oder null ohne Sitzung.
+-- Ohne Sperre der Aktion: Läuft gleichzeitig ein Erzeugen, zeigt die Seite danach den neuen Stand.
 create function intern.betreiber_sponsor_link_widerrufen(p_sitzung_pruefwert text, p_adressen text[], p_aktion uuid)
 returns jsonb
 language plpgsql volatile security definer
@@ -274,7 +277,7 @@ end
 $$;
 
 -- Bericht im Betreiberbereich, auch ohne Sponsor-Link (Abschnitt 6), mit dem Stand des Links.
--- Null ohne gültige Sitzung oder für eine unbekannte Aktion.
+-- Vor der Freischaltung nur das. Null ohne gültige Sitzung oder für eine unbekannte Aktion.
 create function intern.betreiber_bericht(p_sitzung_pruefwert text, p_adressen text[], p_aktion uuid)
 returns jsonb
 language plpgsql stable security definer
@@ -282,6 +285,7 @@ set search_path = ''
 as $$
 declare
   v_status text;
+  v_bis timestamptz;
 begin
   if intern.betreiber_sitzung_gueltig(p_sitzung_pruefwert, p_adressen, false) is null then
     return null;
@@ -290,13 +294,19 @@ begin
   if not found then
     return null;
   end if;
+  if v_status <> 'freigeschaltet' then
+    return jsonb_build_object('aktion_id', p_aktion, 'freigeschaltet', false);
+  end if;
+  v_bis := intern.sponsor_link_gueltig_bis(p_aktion);
   return intern.aktion_bericht(p_aktion) || jsonb_build_object(
     'aktion_id', p_aktion,
-    'freigeschaltet', v_status = 'freigeschaltet',
-    'gueltig_bis', intern.sponsor_link_gueltig_bis(p_aktion),
-    'jetzt', now(),
+    'freigeschaltet', true,
+    'gueltig_bis', v_bis,
+    'abrufbar', v_bis is null or now() < v_bis,
     'link', (select jsonb_build_object('erstellt_am', l.erstellt_am)
-             from public.sponsor_stand_link l where l.aktion_id = p_aktion and l.widerrufen_am is null));
+             from public.sponsor_stand_link l where l.aktion_id = p_aktion and l.widerrufen_am is null),
+    -- Zeitpunkt des zuletzt erzeugten Links, auch widerrufen: Schlüssel für die Meldungen der Seite.
+    'letzter_link_am', (select max(l.erstellt_am) from public.sponsor_stand_link l where l.aktion_id = p_aktion));
 end
 $$;
 
