@@ -91,7 +91,7 @@ export const DATENSCHUTZERKLAERUNG: Rechtstext = {
     {
       ueberschrift: "Deine Rechte",
       absaetze: [
-        "Wie du als Fan Auskunft bekommst, dich abmeldest oder deine Daten löschst, steht im Hinweis für Fans unten. Eine Einwilligung kannst du jederzeit für die Zukunft widerrufen.",
+        "Wie du als Fan Auskunft bekommst oder deine Daten löschst, steht im Hinweis für Fans unten. Von Werbung meldest du dich über den Link in jeder Mail ab. Eine Einwilligung kannst du jederzeit für die Zukunft widerrufen.",
         "[PLATZHALTER: weitere Rechte nach Art. 15 bis 21 DSGVO und zuständige Aufsichtsbehörde für eine Beschwerde]",
       ],
     },
