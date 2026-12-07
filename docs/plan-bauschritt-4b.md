@@ -1,6 +1,6 @@
 # Plan: Bauschritt 4b, Durchstich Betreiber und Sponsor: Laufzeit und Abschluss
 
-Stand: 7. Dezember 2026. Fassung 4, nach drei unabhängigen Prüfungen. Grundsatz wie in 4a: Grundstein des Endprodukts, die einfachste Lösung, die die Regeln erfüllt und erweiterbar bleibt; aufwendige Absicherungen nur bei Geld, Zählung und Personendaten. Entwurf zur Freigabe durch den Inhaber.
+Stand: 7. Dezember 2026. Fassung 5, nach vier unabhängigen Prüfungen. Grundsatz wie in 4a: Grundstein des Endprodukts, die einfachste Lösung, die die Regeln erfüllt und erweiterbar bleibt; aufwendige Absicherungen nur bei Geld, Zählung und Personendaten. Entwurf zur Freigabe durch den Inhaber.
 
 ## Ziel
 
@@ -43,7 +43,7 @@ Die Reihenfolge ist fest. Die Plattform setzt sie durch, weil der nächtliche La
 | Laufzeit | `beginn` | Teilnahmen, Zwischenstand, Streichen und Aufheben | Einfrieren, Auslosen |
 | Nachfrist | `ende` | Bestätigungen zählen noch (Z2), Streichen und Aufheben | Einfrieren, Auslosen |
 | Prüfung | `ende + nachfrist_stunden + 1 Stunde` | Streichen und Aufheben, Einfrieren | Auslosen |
-| Abgerechnet | Einfrieren (Stichtag), spätestens im ersten nächtlichen Lauf nach dem Ende der Prüffrist | Korrekturen, Vermerk „ausgezahlt“, Auslosen bis zur Löschfrist, Bericht | Streichen und Aufheben |
+| Abgerechnet | Einfrieren (Stichtag), spätestens im ersten nächtlichen Lauf nach dem Ende der Prüffrist | Korrekturen, Vermerke zur Auszahlung, Auslosen bis zur Löschfrist, Bericht | Streichen und Aufheben |
 
 - **Ende der Prüffrist** heißt überall `intern.pruef_ende(aktion)` = `ende + pruef_frist_tage`. Eine Hilfsfunktion, damit es genau eine Definition gibt. Das `greatest(…)` im bestehenden Teil `pruefung` ergibt wegen der CHECK-Bedingung unten denselben Wert.
 - **Bedingungen an die Aktion (C1), als CHECK auf `aktion`, damit sie für jeden Weg gelten:**
@@ -67,27 +67,27 @@ Neue Tabellen. Alle haben RLS mit `enable` und `force`, Revoke für `public`, `a
 | `abrechnung` | `aktion_id` (unique), `zeitpunkt`, `art` (`hand`/`automatisch`), `betreiber_id` (null bei automatisch) | ja |
 | `abrechnung_verein` | `abrechnung_id`, `verein_id`, `gezaehlt`, `gestrichen`, `werbe_einwilligungen` **[H8]**, `grundbetrag_cent`; `unique (abrechnung_id, verein_id)` | ja |
 | `abrechnung_korrektur` | `abrechnung_id`, `verein_id` (Fremdschlüssel auf `abrechnung_verein`), `betrag_cent` (≠ 0, plus oder minus), `grund` (feste Liste), `notiz` (höchstens 200 Zeichen), `betreiber_id`, `zeitpunkt` | ja |
-| `auszahlung_vermerk` | `abrechnung_id`, `verein_id` (Fremdschlüssel auf `abrechnung_verein`), `art` (`ausgezahlt`/`aufgehoben`), `betrag_cent` (> 0, nur bei `ausgezahlt`), `datum`, `aufgehobener_vermerk_id` (nur bei `aufgehoben`, unique, muss ein `ausgezahlt` derselben Abrechnung und desselben Vereins sein), `betreiber_id`, `zeitpunkt` | ja |
-| `verlosung_ziehung` | `aktion_id` (unique), `zeitpunkt`, `lose` (Anzahl im Topf), `preis` (1 bis 200 Zeichen), `betreiber_id` | ja |
+| `auszahlung_vermerk` | `abrechnung_id`, `verein_id` (Fremdschlüssel auf `abrechnung_verein`), `art` (`ausgezahlt`/`zurueckerhalten`/`berichtigt`), `betrag_cent` (mit Vorzeichen, nie 0: `ausgezahlt` > 0, `zurueckerhalten` < 0, `berichtigt` beliebig), `datum`, `betreiber_id`, `zeitpunkt` | ja |
+| `verlosung_ziehung` | `aktion_id` (unique), `zeitpunkt`, `lose` (Anzahl im Topf), `betreiber_id` | ja |
 | `verlosung_los` | `ziehung_id`, `rang` (1 bis Gewinner plus 3), `teilnahme_id`; `unique (ziehung_id, rang)` | ja |
-| `verlosung_ereignis` | `los_id`, `art` (`benachrichtigt`/`verfallen`/`uebergeben`), `betreiber_id`, `zeitpunkt` | ja |
-| `sponsor_stand_link` | `aktion_id`, `pruefwert`, `erstellt_am`, `widerrufen_am`, `betreiber_id` | ja, bis auf das einmalige Setzen von `widerrufen_am` |
+| `verlosung_ereignis` | `los_id`, `art` (`benachrichtigt`/`verfallen`/`uebergeben`), `betreiber_id`, `zeitpunkt`; je Los höchstens ein Eintrag `verfallen` oder `uebergeben` (eindeutiger Teilindex über `los_id` für diese beiden Arten) | ja |
+| `sponsor_stand_link` | `aktion_id`, `pruefwert`, `erstellt_am`, `widerrufen_am`, `betreiber_id`; eindeutiger Teilindex `(aktion_id) where widerrufen_am is null` | ja, bis auf das einmalige Setzen von `widerrufen_am` |
 
 - **Keine Fan-Daten in der Abrechnung:** `abrechnung_verein` und `abrechnung_korrektur` enthalten nur Zahlen je Verein. Sie fallen unter keine Löschfrist der Fans und bleiben für die Aufbewahrung erhalten (Abschnitt 13). Betrag je Teilnahme, Obergrenze und Rückzug liest die Abrechnung aus `aktion_geld_je_teilnahme` und `zusage_rueckzug`. Betrag und Obergrenze ändern sich nach der Freischaltung nicht mehr. Ein Rückzug ist bis Ende plus Nachfrist möglich und steht damit vor dem frühesten Einfrieren fest. Kopien braucht es nicht.
 - **Kurznummer** einer Teilnahme = die ersten 6 Zeichen ihrer `id`. Keine eigene Spalte. Sie ist nicht eindeutig über alle Teilnahmen einer Aktion (24 Bit), reicht aber als Bezug in der Ansicht eines Vereins und unter den wenigen gezogenen Losen.
 - **Begriffe:** bestätigt = `gezaehlt` + `gestrichen`. `gezaehlt` sind die Teilnahmen, für die Geld fließt. Vor dem Stichtag zeigen alle Seiten „bestätigt“, danach „gezählt“ und „gestrichen“ getrennt, damit die Zahlen erkennbar zusammenpassen.
 - **Streichung je Teilnahme:** `teilnahme_streichung` verweist auf die Teilnahme, nicht auf den Fan. Damit geht Streichen auch, wenn der Fan seine Daten schon gelöscht hat (G4). Es gilt der Eintrag mit der höchsten `nr` je Teilnahme, nicht der jüngste Zeitpunkt: `zeitpunkt` ist der Beginn der Transaktion und kann nach einer Sperre älter sein als der Eintrag davor. Die Frist `pruefung` löscht keine Streichungen. Einträge zu Teilnahmen, die die Frist `unbestaetigt` löscht, gibt es nicht, weil nur bestätigte Teilnahmen gestrichen werden können.
-- **Gründe als feste Listen:** Streichung: `wegwerf`, `haeufung`, `muster`, `hinweis`. Korrektur: `nachzahlung`, `rueckforderung`, `fehler_abrechnung`, `sonstiges`. Die Notiz ist kurz und ohne Personendaten. Die Oberfläche sagt das dazu (Regel 2).
+- **Gründe als feste Listen:** Streichung: `wegwerf`, `haeufung`, `muster`, `hinweis`. Korrektur: `nachzahlung`, `rueckforderung`, `fehler_abrechnung`, `sonstiges`. Kein Freitext, damit keine Personendaten hineingeraten (Regel 2).
 - **Werbe-Einwilligungen [H8]:** `werbe_einwilligungen` zählt beim Einfrieren die gezählten Teilnahmen, deren Fan zu diesem Zeitpunkt eine aktive Werbe-Einwilligung hat. Spätere Widerrufe ändern den Bericht nicht. Fällt H8 weg, entfällt die Spalte.
-- **Neue Werte je Aktion (offene Produktwerte):** `verlosung_gewinner` (Anzahl, Testwert 1), `verlosung_antwort_tage` (Testwert 14) und `frist_gewinner_tage` (Löschfrist für gezogene Lose, Testwert 90). Alle drei sind Pflicht, wenn die Verlosung an ist. Gewinnerzahl und Antwortfrist stehen in den Teilnahmebedingungen und gehören deshalb zum freigegebenen Stand (H4 aus 4a) und auf die Freigabeseite, `frist_gewinner_tage` nicht, weil Löschfristen außerhalb des Stands liegen **[H2]**.
+- **Neue Werte je Aktion (offene Produktwerte):** `verlosung_preis` (Freitext ohne Personendaten, 1 bis 200 Zeichen, Testwert „Zwei Karten für ein Heimspiel“), `verlosung_gewinner` (Anzahl, Testwert 1), `verlosung_antwort_tage` (Testwert 14) und `frist_gewinner_tage` (Löschfrist für gezogene Lose, Testwert 90). Alle vier sind Pflicht, wenn die Verlosung an ist. Preis, Gewinnerzahl und Antwortfrist stehen in den Teilnahmebedingungen und gehören deshalb zum freigegebenen Stand (H4 aus 4a) und auf die Freigabeseite, `frist_gewinner_tage` nicht, weil Löschfristen außerhalb des Stands liegen **[H2]**.
   - `intern.aktion_stand` nimmt jede Spalte von `aktion` in den Prüfwert, außer einer Ausschlussliste. `frist_gewinner_tage` kommt auf diese Liste.
   - Die neuen Spalten ändern den Prüfwert aller Aktionen. Freigaben von Aktionen im Entwurf werden dadurch ungültig, und bei freigeschalteten Aktionen zeigt `betreiber_freigaben` danach „passt: nein“. Beides sind nur Testdaten und steht im Text des Pull Requests.
   - Neue Spalten werden wie in 4a mit `add column … default` angelegt und der Standardwert danach entfernt, weil der Trigger Änderungen an freigeschalteten Aktionen sperrt.
 - **Neue Betriebseinstellung:** `sponsor_link_tage_nach_stichtag` (90, B7).
 - **Eine Definition der zählenden Teilnahmen (Regel 10):** `intern.zaehlende_teilnahmen` liefert heute nur eine Zahl. Neu ist `intern.zaehlende_teilnahme_ids(aktion_je_verein)` als Menge; die Zahl wird zu `count(*)` darüber. Abrechnung, Lostopf und Überblick nutzen die Menge.
-- **Sperren:** Streichen, Aufheben, Einfrieren und Auslosen sperren die Aktion mit `FOR NO KEY UPDATE` und prüfen darunter, ob eine Abrechnung oder Ziehung besteht. Damit laufen sie je Aktion nacheinander. Anmelden und Bestätigen sperren die Aktion nur über den Fremdschlüssel und geraten damit nicht in Konflikt. Korrekturen und Vermerke sperren die Zeile des Vereins in `abrechnung_verein` mit `FOR UPDATE`.
+- **Sperren:** Streichen, Aufheben, Einfrieren, Auslosen und Sponsor-Link erzeugen sperren die Aktion mit `FOR NO KEY UPDATE` und prüfen darunter, ob eine Abrechnung oder Ziehung besteht. Damit laufen sie je Aktion nacheinander. Anmelden und Bestätigen sperren die Aktion nur über den Fremdschlüssel und geraten damit nicht in Konflikt. Korrekturen und Vermerke sperren die Zeile des Vereins in `abrechnung_verein` mit `FOR UPDATE`. Alle Handlungen an der Verlosung (Benachrichtigen, Verfallen, Übergeben) sperren die Zeile in `verlosung_ziehung` mit `FOR UPDATE`, damit ein Doppelklick keine zweite Mail schickt.
 - **Rollen:** `betreiber_zugang` bekommt die neuen Hüllen, `fristen_zugang` den Teil `abrechnung` (Abschnitt 11), `sponsor_zugang` die Funktion für den Sponsor-Link. Die Rollentests aus 4a werden je Pull Request ergänzt.
-- Das Protokoll des Betreibers bekommt neue Handlungen: `teilnahme_gestrichen`, `streichung_aufgehoben`, `abrechnung_eingefroren`, `korrektur_eingetragen`, `auszahlung_vermerkt`, `auszahlung_aufgehoben`, `ausgelost`, `los_verfallen`, `preis_uebergeben`, `sponsor_link_erzeugt`, `sponsor_link_widerrufen`.
+- Das Protokoll des Betreibers bekommt neue Handlungen: `teilnahme_gestrichen`, `streichung_aufgehoben`, `abrechnung_eingefroren`, `korrektur_eingetragen`, `auszahlung_vermerkt`, `ausgelost`, `los_verfallen`, `preis_uebergeben`, `sponsor_link_erzeugt`, `sponsor_link_widerrufen`.
 
 ## 3. Überblick während der Laufzeit (B9)
 
@@ -99,7 +99,7 @@ Neue Tabellen. Alle haben RLS mit `enable` und `force`, Revoke für `public`, `a
 
 - **Prüfansicht je Aktion und Verein**, ohne Namen und ohne Adressen. Sie zeigt Gruppen aus den Merkmalen, die es schon gibt (`pruef_domain`, `pruef_wegwerf`, `pruef_ip_wert`, `angemeldet_am`, `bestaetigt_am`):
   - Teilnahmen mit Wegwerf-Domain,
-  - Teilnahmen mit gleichem IP-Prüfwert innerhalb von 10 Minuten (ab 3),
+  - Teilnahmen mit gleichem IP-Prüfwert innerhalb von 10 Minuten (ab 3), gezählt über alle Vereine der Aktion, damit eine Häufung über mehrere Vereine sichtbar wird; angezeigt wird beim Verein nur sein Anteil,
   - Teilnahmen, deren Bestätigung weniger als 10 Sekunden nach der Anmeldung kam,
   - Die Schwellen sind Konstanten im Code mit Test **[H3]**. Sie entscheiden nichts, sie zeigen nur an.
   - Eine Gruppe nach dem Anteil einzelner Domains gibt es nicht. Sie bräuchte eine Liste großer Anbieter und wäre für gelöschte Fans blind, weil `intern.fan_entfernen` `pruef_domain` sofort leert. Wegwerf-Domain, IP-Prüfwert und schnelle Bestätigung decken G6 ab.
@@ -112,7 +112,7 @@ Neue Tabellen. Alle haben RLS mit `enable` und `force`, Revoke für `public`, `a
 ## 5. Einfrieren am Stichtag (B3)
 
 - `intern.abrechnung_einfrieren(aktion, art, betreiber)` rechnet je Verein der Aktion (E6 aus 4a):
-  - nur Vereine, die zugesagt haben (`zugesagt_am is not null`), auch zurückgezogene. Vereine ohne Zusage haben keine Teilnahmen und stehen nicht in der Abrechnung,
+  - dieselben Vereine wie `intern.vereine_gezaehlt`: mit Zusage, ohne die schon im Entwurf zurückgezogenen (`nach_freischaltung = false`), aber mit den nach der Freischaltung zurückgezogenen. Die anderen haben keine Teilnahmen und stehen nicht in der Abrechnung,
   - `gezaehlt` = zählende Teilnahmen nach `intern.zaehlende_teilnahme_ids` ohne gestrichene,
   - `gestrichen` = zählende Teilnahmen, deren Eintrag mit der höchsten `nr` `gestrichen` ist,
   - `grundbetrag_cent` = `least(gezaehlt × betrag_cent, obergrenze_cent)`, in ganzen Cent als Ganzzahl (Regel 14), mit `bigint` für das Produkt.
@@ -124,16 +124,16 @@ Neue Tabellen. Alle haben RLS mit `enable` und `force`, Revoke für `public`, `a
 ## 6. Was Fan, Verein und Sponsor nach dem Stichtag sehen (B2)
 
 - **Fan, Abschlussseite:** der eingefrorene Grundbetrag des Vereins statt des laufenden Zählers. Korrekturen sieht der Fan nicht.
-- **Verein, eigener Stand:** gezählt, gestrichen mit Gründen als Kategorie, Grundbetrag, Korrekturen mit Grund (ohne Notiz), Summe und „ausgezahlt am …“, sobald vermerkt.
+- **Verein, eigener Stand:** gezählt, gestrichen mit Gründen als Kategorie, Grundbetrag, Korrekturen mit Grund, Summe und „ausgezahlt am …“, sobald vermerkt.
 - **Betreiber:** derselbe Abschlussbericht wie für den Sponsor, im Betreiberbereich, auch ohne Sponsor-Link, druckbar (Produktdefinition Abschnitt 3: „erstellt Bericht“).
 - **Sponsor:** der Abschlussbericht (Abschnitt 10).
 - Vor dem Stichtag bleibt alles wie in 4a.
 
 ## 7. Korrekturen nach dem Stichtag (B5)
 
-- Je Verein ein Betrag in Cent, plus oder minus, nie 0, mit Grund und kurzer Notiz. Nur nach dem Einfrieren.
+- Je Verein ein Betrag in Cent, plus oder minus, nie 0, mit Grund aus der festen Liste. Nur nach dem Einfrieren.
 - Die Obergrenze gilt für Korrekturen nicht. Die Summe je Verein darf aber nicht unter 0 fallen. Geprüft unter der Sperre der Zeile des Vereins, gerechnet in `bigint`.
-- Die Notiz sieht nur der Betreiber. Der Verein sieht Betrag und Grund, der Sponsor nur den Betrag.
+- Der Verein sieht Betrag und Grund, der Sponsor nur den Betrag.
 - Anzeige mit Vorzeichen: `euro()` in `src/lib/geld.ts` lehnt negative Beträge ab. Es kommt eine zweite Funktion für Beträge mit Vorzeichen dazu.
 - Keine automatische Mail an den Verein. Er sieht die Korrektur in seinem Stand.
 
@@ -141,33 +141,34 @@ Neue Tabellen. Alle haben RLS mit `enable` und `force`, Revoke für `public`, `a
 
 - **Seite je Aktion nach dem Stichtag**, eine Zeile je Verein der Abrechnung, auch mit 0 €: Verein, Kennung, gezählt, gestrichen, Grundbetrag, Korrekturen, Summe, ausgezahlt am.
 - **CSV-Datei** mit denselben Spalten plus „offen“, UTF-8, Semikolon, Beträge in Euro mit Komma und zwei Nachkommastellen, Dateiname mit Kennung der Aktion und Datum des Stichtags. Route Handler im Betreiberbereich mit `no-store`. Felder nach RFC 4180 in Anführungszeichen, wenn sie `;`, `"` oder einen Zeilenumbruch enthalten, und mit BOM am Anfang, damit Excel UTF-8 erkennt. Zellen, die mit `=`, `+`, `-` oder `@` beginnen, bekommen ein vorangestelltes Hochkomma, damit Tabellenprogramme sie nicht als Formel ausführen. Beträge sind davon ausgenommen, weil sie Zahlen sind.
-- **Vermerk „ausgezahlt“** je Verein mit Datum und ausgezahltem Betrag. Ein Fehler wird mit „Vermerk aufgehoben“ zurückgenommen, der auf den Vermerk zeigt. Beides als neuer Eintrag.
-- **Offen** je Verein = Summe minus Beträge der gültigen, nicht aufgehobenen Vermerke. So wird ein Verein nach einer Nachzahlung wieder „wartend“. Nach einer Rückforderung kann „offen“ negativ sein und wird mit Vorzeichen gezeigt.
+- **Vermerke zur Auszahlung** je Verein mit Datum und Betrag mit Vorzeichen: „ausgezahlt“ (plus), „zurückerhalten“ nach einer Rückforderung (minus), „berichtigt“ als Gegenbuchung zu einem Tippfehler. Jeder als neuer Eintrag, nichts wird geändert.
+- **Offen** je Verein = Summe minus Summe aller Vermerke. So wird ein Verein nach einer Nachzahlung wieder „wartend“. Nach einer Rückforderung kann „offen“ negativ sein und wird mit Vorzeichen gezeigt, bis „zurückerhalten“ vermerkt ist.
 - **Startseite:** Zahl der Vereine je Aktion mit offenem Betrag ungleich 0.
 - **Sprache (Abschnitt 13):** „Vergütung je Teilnahme“, „Abrechnung“, „Auszahlung“. Nie „Guthaben“, „Weiterleitung“ oder „Treuhand“.
 
 ## 9. Verlosung (B6)
 
-- **Auslosen:** Knopf in der Aktion, erst nach dem Einfrieren und vor `ende + loeschfrist_ohne_werbung_tage` (Abschnitt 1), genau einmal je Aktion. Der Betreiber trägt dabei den Preis ein (Freitext ohne Personendaten, 1 bis 200 Zeichen).
+- **Auslosen:** Knopf in der Aktion, erst nach dem Einfrieren und vor `ende + loeschfrist_ohne_werbung_tage` (Abschnitt 1), genau einmal je Aktion. Der Preis steht schon in der Aktion (Abschnitt 2), der Fan kennt ihn also bei der Einwilligung.
 - **Lostopf:** zählende, nicht gestrichene Teilnahmen, deren Fan noch existiert und die eine bestätigte Einwilligung zu einem Einwilligungstext der Art `verlosung` haben (`einwilligung_ereignis` mit `art = 'bestaetigt'`, Verbindung über `einwilligungstext_id`). Auch Teilnahmen zurückgezogener Vereine, soweit sie bis zum Rückzug bestätigt wurden **[H7]**. Ein Los je Teilnahme, also je Person und Aktion (F4). Einen Widerruf nur der Verlosung gibt es nicht. Wer nicht mehr mitlosen will, löscht seine Daten.
-- **Ziehung:** eine Hülle unter der Sperre der Aktion (Abschnitt 2), zwei Statements: erst `verlosung_ziehung` mit der Zahl der Lose, dann die Lose. Der Topf entsteht in einer Unterabfrage, die je Teilnahme einmal einen Zufallsschlüssel `gen_random_uuid()` bildet (sichere Quelle, ohne Erweiterung). `rang` vergibt `row_number()` über diesen Schlüssel. Die Einwilligung ist über `einwilligung_ereignis.teilnahme_id = teilnahme.id` gebunden. Ein zweiter gleichzeitiger Versuch wartet auf die Sperre und bekommt „schon ausgelost“. Gezogen werden `verlosung_gewinner` Gewinner und 3 Ersatzlose, bei kleinerem Topf so viele, wie es Lose gibt. Gespeichert werden Zeitpunkt, Zahl der Lose, Preis und die gezogenen Lose. Einen Prüfwert über den ganzen Topf gibt es nicht: Nach den Löschfristen ließe er sich nicht mehr nachrechnen.
-- **Plätze und Nachrücken:** Es gibt `verlosung_gewinner` Plätze. Ein Los ist erledigt, wenn es übergeben oder verfallen ist; verfallen heißt Eintrag `verfallen` oder Fan gelöscht (`teilnahme.fan_id is null`). Aktiv sind die ersten `verlosung_gewinner` Lose nach Rang unter den nicht verfallenen. Ersatzlose rücken also der Reihe nach für jeden frei werdenden Platz nach, Lose ohne Fan werden übersprungen. Ein aktives Los ohne erfolgreichen Eintrag `benachrichtigt` bekommt die Mail beim nächsten Klick erneut.
-- **Benachrichtigung:** Die Plattform schickt jedem aktiven Los eine feste Mail mit Preis, Antwortfrist (`verlosung_antwort_tage`), seiner Kurznummer als Bezug für die Antwort und dem Löschlink wie alle Mails an Fans. Antwortadresse ist das Postfach von Hometurf. Der Betreiber sieht nur Rang und Kurznummer. Der Eintrag `benachrichtigt` entsteht erst nach erfolgreichem Versand, wie in 4a C2. Eine gescheiterte Mail bleibt offen und wird beim nächsten Klick erneut versucht.
-- **Weg der Adresse:** Eine Hülle nach dem Muster von `intern.benachrichtigungen_offen` liefert die Mailadresse des aktiven Loses nur an den Versand. Sie wird nie angezeigt und nie protokolliert. Die Mail enthält Abmelde- und Löschlink wie die Auskunft.
+- **Ziehung:** eine Hülle unter der Sperre der Aktion (Abschnitt 2), zwei Statements: erst `verlosung_ziehung` mit der Zahl der Lose, dann die Lose. Der Topf entsteht in einer Unterabfrage, die je Teilnahme einmal einen Zufallsschlüssel `gen_random_uuid()` bildet (sichere Quelle, ohne Erweiterung). `rang` vergibt `row_number()` über diesen Schlüssel. Die Einwilligung ist über `einwilligung_ereignis.teilnahme_id = teilnahme.id` gebunden. Ein zweiter gleichzeitiger Versuch wartet auf die Sperre und bekommt „schon ausgelost“. Gezogen werden `verlosung_gewinner` Gewinner und 3 Ersatzlose, bei kleinerem Topf so viele, wie es Lose gibt. Gespeichert werden Zeitpunkt, Zahl der Lose und die gezogenen Lose. Einen Prüfwert über den ganzen Topf gibt es nicht: Nach den Löschfristen ließe er sich nicht mehr nachrechnen.
+- **Plätze und Nachrücken:** Es gibt `verlosung_gewinner` Plätze. Ein Los ist erledigt, wenn es übergeben oder verfallen ist. „Übergeben“ ist endgültig, auch wenn der Fan danach seine Daten löscht. Verfallen heißt Eintrag `verfallen` oder, nur bei nicht übergebenen Losen, Fan gelöscht (`teilnahme.fan_id is null`). Nach `verlosung_ziehung.zeitpunkt + frist_gewinner_tage` rückt niemand mehr nach und es geht keine Mail mehr hinaus; offene Plätze zeigen „Kein Gewinner mehr“. Aktiv sind die ersten `verlosung_gewinner` Lose nach Rang unter den nicht verfallenen. Ersatzlose rücken also der Reihe nach für jeden frei werdenden Platz nach, Lose ohne Fan werden übersprungen. Ein aktives Los ohne erfolgreichen Eintrag `benachrichtigt` bekommt die Mail beim nächsten Klick erneut.
+- **Benachrichtigung:** Die Plattform schickt jedem aktiven Los eine feste Mail mit Preis, Antwortfrist (`verlosung_antwort_tage`), seiner Kurznummer als Bezug für die Antwort und Abmelde- und Löschlink wie alle Mails an Fans. Antwortadresse ist das Postfach von Hometurf. Der Betreiber sieht nur Rang und Kurznummer. Der Eintrag `benachrichtigt` entsteht erst nach erfolgreichem Versand, wie in 4a C2. Eine gescheiterte Mail bleibt offen und wird beim nächsten Klick erneut versucht.
+- **Weg der Adresse:** Eine Hülle nach dem Muster von `intern.benachrichtigungen_offen` liefert die Mailadresse des aktiven Loses nur an den Versand. Sie wird nie angezeigt und nie protokolliert.
 - **Knopf „Verfallen“** je aktivem Los, nach Ablauf der Antwortfrist. Danach wird das nächste Los aktiv und benachrichtigt. Hat der Fan seine Daten selbst gelöscht, ist das Los ohne Eintrag verfallen, und das nächste rückt sofort nach. Sind alle Lose verbraucht, zeigt die Aktion für den Platz „Kein Gewinner mehr“.
 - **Auskunft an den Fan (Art. 15):** Die Auskunftsmail nennt, ob seine Teilnahme gestrichen wurde und mit welchem Grund, und ob sie gezogen wurde, mit Rang und Stand.
 - **„Preis übergeben“** vermerkt der Betreiber. Eine Postadresse fragt er außerhalb der Plattform per Mail ab und löscht sie nach dem Versand (Z7).
+- **Postfach von Hometurf:** Die Antworten der Gewinner (Mailadresse, Postadresse) liegen außerhalb der Plattform. Auch dafür gilt Regel 5: Postfach bei einem Dienst in der EU mit Auftragsverarbeitungsvertrag. Die Mails löscht der Betreiber nach der Übergabe, spätestens nach `frist_gewinner_tage`. Das kommt in `docs/umgebungen.md` und in die Liste für den Anwalt (R-E).
 - **Löschfristen:** `intern.fan_in_frist` nimmt den Fan eines Loses aus, solange das Los nicht erledigt ist und noch mindestens ein Platz offen ist, höchstens bis `verlosung_ziehung.zeitpunkt + frist_gewinner_tage`. Das gilt für aktive Lose und für wartende Ersatzlose; ohne Ersatzlose wäre Nachrücken nach dem Löschen der Fans ohne Werbe-Einwilligung nicht möglich. Verfallene und übergebene Lose sind sofort wieder normalen Fristen unterworfen, und sind alle Plätze übergeben, endet die Ausnahme für alle Lose der Aktion **[H6]**. Löschen auf Wunsch des Fans geht immer, auch als Gewinner.
-- **Kopplung an die Werbe-Einwilligung:** Die Einstellung `verlosung_an_werbung_gekoppelt` aus Schritt 2 bleibt, wie sie ist. Ob die Kopplung erlaubt ist, entscheidet der Anwalt (Abschnitt 13). Bis dahin empfehle ich, sie bei echten Aktionen aus zu lassen.
+- **Kopplung an die Werbe-Einwilligung:** Die Einstellung `verlosung_an_werbung_gekoppelt` aus Schritt 2 bleibt, wie sie ist. Ob die Kopplung erlaubt ist, entscheidet der Anwalt (Abschnitt 13). Bis dahin empfehle ich, sie bei echten Aktionen aus zu lassen. Offene Frage dazu in R-E: Wer gekoppelt teilnimmt und später nur die Werbung abbestellt, bleibt im Lostopf.
 
 ## 10. Link für den Sponsor: Zwischenstand und Abschlussbericht (B7)
 
-- **Ein Link je Aktion**, erzeugt im Betreiberbereich nach der Freischaltung, einmal angezeigt. Der Betreiber schickt ihn selbst. Ein neuer Link widerruft den alten. Widerrufen geht jederzeit.
+- **Ein Link je Aktion**, erzeugt im Betreiberbereich nach der Freischaltung, einmal angezeigt. Der Betreiber schickt ihn selbst. Ein neuer Link widerruft den alten in derselben Transaktion unter der Sperre der Aktion; der Teilindex sichert, dass höchstens einer gültig ist. Widerrufen geht jederzeit.
 - **Technik wie der Freigabe-Link aus 4a:** 32 Zufallsbytes, gespeichert nur als Prüfwert mit Teilschlüssel `sponsor` aus `BETREIBER_SCHLUESSEL` und eigenem Zweck `sponsor:stand`, Token im Fragment der Adresse, Ratenbegrenzung je IP (`sponsor_ip`), Kopfzeilen von `/sponsor` aus `next.config.ts` (`no-store`, `no-referrer`, kein Einbetten), dazu `noindex`.
 - **Gültig** bis `abrechnung.zeitpunkt + sponsor_link_tage_nach_stichtag`, vor dem Stichtag ohne Ablauf.
 - **Vor dem Stichtag (Zwischenstand):** Überschrift „Zwischenstand, vorläufig, vor Prüfung“. Je Verein Name, bestätigte Teilnahmen, Betrag bis jetzt. Dazu Summen und Zeitraum.
 - **Nach dem Stichtag (Abschlussbericht):** die eingefrorenen Zahlen je Verein (Teilnahmen, Grundbetrag, Zahl der Werbe-Einwilligungen **[H8]**), Summen, Zeitraum, Stichtag. Korrekturen in einer eigenen Zeile je Verein, so bleibt der eingefrorene Teil unverändert. Bei Verlosung: „Ausgelost am …, Preis übergeben am …“ ohne Namen. Druckbar, ohne eigene Gestaltung.
-- **Nie** Namen, Adressen, Domains oder Zeitpunkte einzelner Teilnahmen, keine Gründe und Notizen von Korrekturen. Keine Schwelle für kleine Zahlen: Die Zahl der Teilnahmen je Verein verrät keine Person **[H5]**.
+- **Nie** Namen, Adressen, Domains oder Zeitpunkte einzelner Teilnahmen, keine Gründe von Korrekturen. Keine Schwelle für kleine Zahlen: Die Zahl der Teilnahmen je Verein verrät keine Person **[H5]**.
 - In Produktion gesperrt bis zur Abnahme, wie die Freigabeseite (H7 aus 4a).
 
 ## 11. Fristen und täglicher Lauf
@@ -182,9 +183,9 @@ Neue Tabellen. Alle haben RLS mit `enable` und `force`, Revoke für `public`, `a
 
 Alles als feste Texte im Code wie in 4a, Rechtstexte nur per Pull Request mit Vermerk „ENTWURF, nicht rechtsgeprüft“:
 - **Mail an Vereine am Stichtag (B10):** Aktion, bestätigte Teilnahmen, davon gezählt und gestrichen mit Gründen, Betrag. Bei einem Betrag über 0 €: „Hometurf überweist in den nächsten Wochen“ und die Bitte um Bankverbindung per Mail, falls noch nicht geschickt.
-- **Mail an den Gewinner:** Aktion, Preis aus `verlosung_ziehung.preis`, Antwortfrist, Kurznummer als Bezug, Hinweis auf Verfall, Löschlink.
+- **Mail an den Gewinner:** Aktion, Preis aus `aktion.verlosung_preis`, Antwortfrist, Kurznummer als Bezug, Hinweis auf Verfall, Abmelde- und Löschlink.
 - **Zusage des Vereins, neue Fassung:** Satz, dass Hometurf ungültige Teilnahmen vor der Abrechnung streichen darf und der Verein Anzahl und Grund erfährt. Neue Version des Zusagetexts (Regel 6), Wortlaut vom Anwalt. Eine neue Version setzt über den Trigger `ruecksetzen_zusagetext` die Zusagen aller Aktionen im Entwurf zurück und erzeugt Benachrichtigungen `neu_zusagen`. Das steht im Text des Pull Requests.
-- **Teilnahmebedingungen der Verlosung:** neue Version des Einwilligungstexts `verlosung` mit Veranstalter, Zeitraum, Gewinn, Auslosung, Benachrichtigung, Antwortfrist, Verfall und Ersatzgewinner. Wortlaut vom Anwalt.
+- **Teilnahmebedingungen der Verlosung:** neue Version des Einwilligungstexts `verlosung` mit Veranstalter, Zeitraum, Gewinn, Auslosung, Benachrichtigung, Antwortfrist, Verfall und Ersatzgewinner. Wortlaut vom Anwalt. Der Text ist für alle Aktionen gleich (Regel 6) und hat feste Platzhalter für Preis, Gewinnerzahl, Antwortfrist, Zeitraum und Sponsor. Die Aktionsseite füllt sie aus der Aktion. Diese Werte sind nach der Freischaltung gesperrt (`intern.sperre_freigeschaltete_aktion`), deshalb belegen Textversion und Aktion zusammen, was der Fan gesehen hat. Ein Test prüft, dass jeder Platzhalter gefüllt wird.
 
 ## 13. Recht und Steuern (zur Klärung vor echten Daten, Bauschritt 5)
 
@@ -196,7 +197,7 @@ Die Recherche vom 7. Dezember stützt sich auf Sekundärquellen und ist keine Re
 | R-B | Rechnung des Vereins oder Gutschrift von Hometurf? Umsatzsteuer beim Verein (Sponsoring, wirtschaftlicher Geschäftsbetrieb)? | Keine Belege in der Plattform, nur Zahlen | Steuerberater |
 | R-C | Aufbewahrungsfrist der Abrechnung (8 oder 10 Jahre) | Abrechnung ohne Fan-Daten, ohne Löschfrist | Steuerberater |
 | R-D | Streichklausel in der Zusage des Vereins | Text in Abschnitt 12 | Anwalt |
-| R-E | Teilnahmebedingungen, Kopplung an die Werbe-Einwilligung, Mindestalter bei der Verlosung | Texte in Abschnitt 12, Kopplung bis dahin aus | Anwalt |
+| R-E | Teilnahmebedingungen mit Platzhaltern je Aktion, Kopplung an die Werbe-Einwilligung (auch: wer nur die Werbung abbestellt, bleibt im Lostopf), Mindestalter bei der Verlosung, Postfach und Löschfrist für Antworten der Gewinner | Texte in Abschnitt 12, Kopplung bis dahin aus | Anwalt |
 | R-F | Sponsorenvertrag: Vorkasse des Vereinsbudgets, Umgang mit nicht abgerufenem Geld, Ausfall des Sponsors, wer Korrekturen nach dem Stichtag trägt | nichts, nur Vertrag | Anwalt |
 
 ## 14. Reihenfolge, jeweils Tests zuerst
@@ -208,11 +209,11 @@ Kleine Pull Requests, je einer pro Zeile, jeder mit Lint, Typen, Tests, Build, T
 | T | Texte: Zusage mit Streichklausel, Teilnahmebedingungen der Verlosung (ENTWURF) | Versionen unveränderlich, Prüfsummen |
 | A | Überblick: `zaehlende_teilnahme_ids`, Spalten je Verein, Sortierung, Startseite mit Summen und Ende und Nachfrist | Zahl gleich `count(*)` der Menge, Mandantentrennung |
 | B | Prüfen und Streichen: Tabelle, Hüllen, Prüfansicht, Gruppen, Spalte Auffälligkeiten im Überblick | keine Namen und Adressen in der Antwort, nur zählende Teilnahmen der Aktion, höchste `nr` gilt, Gruppe nur mit gezeigten Kennungen, Zähler sinkt nicht, RLS, nur anfügen |
-| C1 | Einfrieren: `pruef_ende`, CHECK-Bedingungen auf `aktion`, Tabellen, `abrechnung_einfrieren`, Knopf, Teil `abrechnung` als erster im Lauf mit Fehlerbehandlung je Aktion, `pruefung` nur mit Abrechnung, Warnung zur Prüffrist auf der Startseite | Betrag gleich TypeScript für viele Fälle, Obergrenze, gestrichene zählen nicht, zurückgezogene Vereine dabei, Vereine ohne Zusage nicht dabei, Werbe-Einwilligungen zum Stichtag eingefroren, genau einmal auch bei gleichzeitigem Aufruf, Streichen gleichzeitig mit Einfrieren, Bestätigungen der Nachfrist dabei, Lauf friert vor dem Löschen ein, eine scheiternde Aktion hält den Lauf nicht auf, `pruefung` überspringt ohne Abrechnung, Warnung genau ab 7 Tagen, Zeitpunkte nach Europe/Berlin |
+| C1 | Einfrieren: `pruef_ende`, CHECK-Bedingungen auf `aktion`, Tabellen, `abrechnung_einfrieren`, Knopf, Teil `abrechnung` als erster im Lauf mit Fehlerbehandlung je Aktion, `pruefung` nur mit Abrechnung, Warnung zur Prüffrist auf der Startseite | Betrag gleich TypeScript für viele Fälle, Obergrenze, gestrichene zählen nicht, nach der Freischaltung zurückgezogene Vereine dabei, Vereine ohne Zusage oder mit Rückzug im Entwurf nicht dabei, Zahlen jederzeit aus `teilnahme` und `teilnahme_streichung` nachrechenbar (Regel 10), Werbe-Einwilligungen zum Stichtag eingefroren, genau einmal auch bei gleichzeitigem Aufruf, Streichen gleichzeitig mit Einfrieren, Bestätigungen der Nachfrist dabei, Lauf friert vor dem Löschen ein, eine scheiternde Aktion hält den Lauf nicht auf, `pruefung` überspringt ohne Abrechnung, Warnung genau ab 7 Tagen, Zeitpunkte nach Europe/Berlin |
 | C2 | Sicht nach dem Stichtag: Abschlussseite, Vereinsstand, Art `abrechnung` und Mail an Vereine, Auskunft mit Streichung | Fan sieht eingefrorenen Betrag, Verein sieht Streichungen nur als Zahl und Kategorie, Mail genau einmal je Verein auch zurückgezogen, wartet ohne Ansprechperson, ohne Bankbitte bei 0 € |
-| D | Korrekturen und Auszahlungsliste mit CSV und Vermerk | nur anfügen, Summe nie unter 0 auch bei gleichzeitigen Korrekturen, offen nach Nachzahlung und negativ nach Rückforderung, Vermerk genau einmal aufhebbar, CSV-Format mit Maskierung, BOM und Formel-Schutz, keine Bankdaten-Felder |
-| E | Verlosung: Ziehung, Lose, Mail, Nachrücken, Übergabe, Ausnahme in `fan_in_frist`, neue Werte je Aktion mit Stand und Freigabeseite, verschärfte CHECK-Bedingung, Warnung zur Löschfrist, Auskunft | Lostopf genau nach Regeln, kein gestrichenes oder gelöschtes Los, zurückgezogene Vereine dabei, kleiner Topf, mehrere Plätze mit Nachrücken der Reihe nach, einmal je Aktion auch gleichzeitig, Ablehnung nach der Löschfrist, Mail mit Wiederholung, Adresse nie in Antwort oder Protokoll, Löschen auf Wunsch geht immer und erlaubt Nachrücken, Ausnahme für aktive und wartende Lose, endet für erledigte Lose, wenn alle Plätze übergeben sind oder die Frist abläuft |
-| F | Sponsor-Link und Bericht: Erzeugen, Widerrufen, Zwischenstand, Abschlussbericht, Bericht im Betreiberbereich | Token nur als Prüfwert, Ablauf, Widerruf, Ratenbegrenzung, Kopfzeilen, nie Personendaten, Bericht nach Stichtag unverändert außer Korrekturzeile und Verlosung |
+| D | Korrekturen und Auszahlungsliste mit CSV und Vermerk | nur anfügen, Summe nie unter 0 auch bei gleichzeitigen Korrekturen, offen nach Nachzahlung, negativ nach Rückforderung und wieder 0 nach „zurückerhalten“, Vermerke mit Vorzeichen nie 0, CSV-Format mit Maskierung, BOM und Formel-Schutz, keine Bankdaten-Felder |
+| E | Verlosung: Ziehung, Lose, Mail, Nachrücken, Übergabe, Ausnahme in `fan_in_frist`, neue Werte je Aktion mit Stand und Freigabeseite, verschärfte CHECK-Bedingung, Warnung zur Löschfrist, Auskunft | Lostopf genau nach Regeln, kein gestrichenes oder gelöschtes Los, zurückgezogene Vereine dabei, kleiner Topf, mehrere Plätze mit Nachrücken der Reihe nach, einmal je Aktion auch gleichzeitig, Ablehnung nach der Löschfrist, Mail mit Wiederholung, Adresse nie in Antwort oder Protokoll, Löschen auf Wunsch geht immer und erlaubt Nachrücken, übergebenes Los bleibt übergeben, auch wenn der Fan sich danach löscht, nach `frist_gewinner_tage` kein Nachrücken und keine Mail, Doppelklick schickt keine zweite Mail, Platzhalter der Teilnahmebedingungen gefüllt, Ausnahme für aktive und wartende Lose, endet für erledigte Lose, wenn alle Plätze übergeben sind oder die Frist abläuft |
+| F | Sponsor-Link und Bericht: Erzeugen, Widerrufen, Zwischenstand, Abschlussbericht, Bericht im Betreiberbereich | Token nur als Prüfwert, Ablauf, Widerruf, höchstens ein gültiger Link auch bei gleichzeitigem Erzeugen, Ratenbegrenzung, Kopfzeilen, nie Personendaten, Bericht nach Stichtag unverändert außer Korrekturzeile und Verlosung |
 
 Bestehende Tests ändern ihre Erwartung nur in diesen Fällen, und jeder Pull Request nennt sie:
 - Listen aller Tabellen und Funktionen in `rls.test.ts` und `betreiber-rollen.test.ts`,
@@ -241,7 +242,7 @@ Zur Bestätigung durch den Inhaber:
 | Nr. | Frage | Vorschlag |
 |---|---|---|
 | H1 | Verlosung und Löschfrist | Bei Verlosung muss die Löschfrist der Fans ohne Werbe-Einwilligung mindestens Prüffrist plus 14 Tage sein, sonst lässt sich die Aktion nicht speichern |
-| H2 | Werte der Verlosung je Aktion | Gewinnerzahl und Antwortfrist (Testwert 14 Tage) je Aktion und Teil der Freigabe durch den Sponsor, weil sie in den Teilnahmebedingungen stehen; Frist für Gewinner (Testwert 90 Tage) je Aktion als Löschfrist |
+| H2 | Werte der Verlosung je Aktion | Preis, Gewinnerzahl und Antwortfrist (Testwert 14 Tage) je Aktion und Teil der Freigabe durch den Sponsor, weil sie in den Teilnahmebedingungen stehen; Frist für Gewinner (Testwert 90 Tage) je Aktion als Löschfrist |
 | H3 | Schwellen der Prüfansicht | 3 gleiche IP-Prüfwerte in 10 Minuten, Bestätigung unter 10 Sekunden, als Konstanten im Code; keine Gruppe nach Domain-Anteil |
 | H4 | Einfrieren nach der Nachfrist | Frühestens eine Stunde nach dem Ende der Nachfrist, damit keine laufende Bestätigung fehlt |
 | H5 | Kleine Zahlen im Bericht | Keine Schwelle, weil nur Zahlen je Verein gezeigt werden |
