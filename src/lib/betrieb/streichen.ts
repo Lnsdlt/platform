@@ -11,7 +11,6 @@ import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugan
 // gezeigt hat: Das Formular schickt die Kennungen, der Server rechnet die Gruppe nicht neu.
 // Die Schwellen der Auffälligkeiten stehen in intern.auffaelligkeiten [H3].
 
-export { STREICH_GRUENDE, type StreichGrund };
 
 /** Höchstzahl der Kennungen in einem Formular. Mehr zeigt keine Gruppe einer Fassung. */
 const HOECHSTENS = 2000;

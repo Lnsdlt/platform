@@ -20,7 +20,7 @@ import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schlu
 import { vereinsAktionen } from "@/lib/verein/zusage";
 import { abrechnungEinfrieren } from "./abrechnung";
 import { benachrichtigungenLesen, benachrichtigungenVersenden } from "./benachrichtigungen";
-import { streichen } from "./streichen";
+import { streichen, streichungAufheben } from "./streichen";
 import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugang";
 
 // Sicht nach dem Stichtag (Plan 4b, Abschnitte 5, 6 und 11, Zeile C2) gegen eine echte
@@ -216,6 +216,27 @@ describe("Stand des Vereins (Abschnitt 6)", () => {
       expect(text).not.toContain(t.id);
       expect(text).not.toContain(t.id.slice(0, 6));
     }
+  });
+
+  it("zählt je Grund nur den letzten Stand: aufgehobene nicht, neu gestrichene mit neuem Grund", async () => {
+    const b = await betreiber();
+    const aktion = await beendet();
+    const a = await verein(aktion);
+    const t = [];
+    for (let i = 0; i < 4; i++) t.push(await teilnahme(a.av, a.v));
+    const st = (id: string, grund: string) => streichen(b.d, { ...b.g, aktionJeVereinId: a.av, teilnahmen: [id], grund });
+    const auf = (id: string) => streichungAufheben(b.d, { ...b.g, teilnahme: id });
+    await st(t[0].id, "wegwerf");
+    await auf(t[0].id);
+    await st(t[1].id, "wegwerf");
+    await auf(t[1].id);
+    await st(t[1].id, "muster");
+    await st(t[2].id, "hinweis");
+    await db.sql`select intern.abrechnung_einfrieren(${aktion}, 'automatisch', null)`;
+    const [x] = (await vereinsAktionen({ sql: db.appSql, schluessel: S, sitzungSchluessel: SITZUNG, umgebung: "lokal", basisUrl: ORIGIN }, a.token!))!;
+    expect(x.abrechnung).toEqual({ gezaehlt: 2, gestrichen: 2, grundbetragCent: 600, gestrichenNachGrund: { muster: 1, hinweis: 1 } });
+    const summe = Object.values(x.abrechnung!.gestrichenNachGrund).reduce((p, n) => p + n, 0);
+    expect(summe).toBe(x.abrechnung!.gestrichen);
   });
 
   it("vor dem Einfrieren ohne Abrechnung", async () => {
