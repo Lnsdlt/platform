@@ -3,7 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { baueBestaetigungsmail } from "./bestaetigungsmail";
-import { DateiVersand, mailVersandFuer, SpeicherVersand, type Mail } from "./versand";
+import { protokolliereFehler } from "@/lib/server/fehler";
+import {
+  BrevoVersand,
+  DateiVersand,
+  leseBrevoEinstellung,
+  mailVersandFuer,
+  SpeicherVersand,
+  VersandFehler,
+  type Mail,
+} from "./versand";
 
 const mail: Mail = {
   an: "erika@beispiel.invalid",
@@ -40,11 +49,12 @@ describe("MailVersand", () => {
   });
 
   it("wählt den Versand nach MAIL_VERSAND und erlaubt Datei und Speicher nicht in Produktion", () => {
-    expect(mailVersandFuer("speicher", "lokal")).toBeInstanceOf(SpeicherVersand);
-    expect(mailVersandFuer("datei", "lokal")).toBeInstanceOf(DateiVersand);
-    expect(() => mailVersandFuer(undefined, "lokal")).toThrow(/MAIL_VERSAND/);
-    expect(() => mailVersandFuer("brevo", "lokal")).toThrow(/MAIL_VERSAND/);
-    expect(() => mailVersandFuer("datei", "produktion")).toThrow(/Produktion/);
+    expect(mailVersandFuer({ MAIL_VERSAND: "speicher" }, "lokal")).toBeInstanceOf(SpeicherVersand);
+    expect(mailVersandFuer({ MAIL_VERSAND: "datei" }, "lokal")).toBeInstanceOf(DateiVersand);
+    expect(() => mailVersandFuer({}, "lokal")).toThrow(/MAIL_VERSAND/);
+    expect(() => mailVersandFuer({ MAIL_VERSAND: "andere" }, "lokal")).toThrow(/MAIL_VERSAND/);
+    expect(() => mailVersandFuer({ MAIL_VERSAND: "datei" }, "produktion")).toThrow(/Produktion/);
+    expect(() => mailVersandFuer({ MAIL_VERSAND: "speicher" }, "produktion")).toThrow(/Produktion/);
   });
 });
 
@@ -110,6 +120,122 @@ describe("Bestätigungsmail", () => {
           angemeldetAls: { vorname: "Erika", nachname: "Beispiel" },
         }),
       ).toThrow(/APP_BASIS_URL/);
+    }
+  });
+});
+
+describe("Versand über Brevo (Plan Bauschritt 5, 5-D)", () => {
+  const SCHLUESSEL = "xkeysib-erfunden-nur-fuer-tests-0000000000000000";
+  const EINSTELLUNG = {
+    MAIL_VERSAND: "brevo",
+    BREVO_API_KEY: SCHLUESSEL,
+    MAIL_ABSENDER: "aktion@beispiel.invalid",
+    MAIL_ANTWORT_AN: "gewinn@beispiel.invalid",
+  };
+  type Aufruf = { url: string; init: RequestInit };
+
+  /** Nachgestelltes Brevo: antwortet der Reihe nach mit den Statuscodes, "netz" wirft. */
+  function brevo(antworten: (number | "netz")[]) {
+    const aufrufe: Aufruf[] = [];
+    const fetch = async (url: string | URL | Request, init?: RequestInit) => {
+      aufrufe.push({ url: String(url), init: init! });
+      const a = antworten.shift() ?? 201;
+      if (a === "netz") throw new TypeError("fetch failed");
+      // Fehlerantworten von Brevo können die Adresse wiederholen.
+      const koerper = a < 300 ? { messageId: "<erfunden@beispiel.invalid>" } : { message: `invalid ${mail.an}` };
+      return new Response(JSON.stringify(koerper), { status: a });
+    };
+    return { aufrufe, fetch };
+  }
+  const ohneWarten = async () => {};
+
+  it("schickt reinen Text an die Schnittstelle, mit Schlüssel nur im Kopf und ohne Tracking-Angaben", async () => {
+    const b = brevo([201]);
+    const v = new BrevoVersand(leseBrevoEinstellung(EINSTELLUNG), b.fetch, ohneWarten);
+    await v.senden(mail);
+    expect(b.aufrufe).toHaveLength(1);
+    const { url, init } = b.aufrufe[0];
+    expect(url).toBe("https://api.brevo.com/v3/smtp/email");
+    expect(init.method).toBe("POST");
+    expect(new Headers(init.headers).get("api-key")).toBe(SCHLUESSEL);
+    const koerper = JSON.parse(String(init.body));
+    expect(koerper).toEqual({
+      sender: { name: mail.absenderName, email: "aktion@beispiel.invalid" },
+      to: [{ email: mail.an }],
+      subject: mail.betreff,
+      textContent: mail.text,
+    });
+    expect(String(init.body)).not.toContain(SCHLUESSEL);
+  });
+
+  it("setzt die Antwortadresse nur bei Mails, auf die geantwortet werden soll", async () => {
+    const b = brevo([201]);
+    await new BrevoVersand(leseBrevoEinstellung(EINSTELLUNG), b.fetch, ohneWarten).senden({ ...mail, antwortErwuenscht: true });
+    expect(JSON.parse(String(b.aufrufe[0].init.body)).replyTo).toEqual({ email: "gewinn@beispiel.invalid" });
+  });
+
+  it("wiederholt bei Netzfehler, 429 und 5xx und gibt nach drei Versuchen auf", async () => {
+    const b = brevo(["netz", 429, 201]);
+    await new BrevoVersand(leseBrevoEinstellung(EINSTELLUNG), b.fetch, ohneWarten).senden(mail);
+    expect(b.aufrufe).toHaveLength(3);
+
+    const c = brevo([503, 502, 500, 201]);
+    await expect(new BrevoVersand(leseBrevoEinstellung(EINSTELLUNG), c.fetch, ohneWarten).senden(mail)).rejects.toThrow(
+      VersandFehler,
+    );
+    expect(c.aufrufe).toHaveLength(3);
+  });
+
+  it("wiederholt bei anderen Fehlern nicht, denn die Mail würde nie angenommen", async () => {
+    for (const status of [400, 401, 403]) {
+      const b = brevo([status, 201]);
+      const fehler = await new BrevoVersand(leseBrevoEinstellung(EINSTELLUNG), b.fetch, ohneWarten)
+        .senden(mail)
+        .catch((f: unknown) => f);
+      expect(fehler).toBeInstanceOf(VersandFehler);
+      expect((fehler as VersandFehler).status).toBe(status);
+      expect(b.aufrufe).toHaveLength(1);
+    }
+  });
+
+  it("nennt im Fehler und im Protokoll weder Adresse, Text noch Schlüssel", async () => {
+    const b = brevo([400]);
+    const fehler = await new BrevoVersand(leseBrevoEinstellung(EINSTELLUNG), b.fetch, ohneWarten)
+      .senden(mail)
+      .catch((f: unknown) => f);
+    const fehlerLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    protokolliereFehler("mailversand", fehler);
+    const alles = [String(fehler), JSON.stringify(fehler), ...fehlerLog.mock.calls.flat()].join(" ");
+    for (const geheim of [mail.an, mail.text, SCHLUESSEL]) expect(alles).not.toContain(geheim);
+    expect(fehlerLog.mock.calls.flat().join(" ")).toContain("400");
+  });
+
+  it("wartet zwischen den Versuchen länger und bricht einen hängenden Aufruf ab", async () => {
+    const pausen: number[] = [];
+    const b = brevo([500, 500, 500]);
+    await new BrevoVersand(leseBrevoEinstellung(EINSTELLUNG), b.fetch, async (ms) => {
+      pausen.push(ms);
+    })
+      .senden(mail)
+      .catch(() => {});
+    expect(pausen).toHaveLength(2);
+    expect(pausen[1]).toBeGreaterThan(pausen[0]);
+    for (const a of b.aufrufe) expect(a.init.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("verlangt Schlüssel, Absender und Antwortadresse und ist der einzige Versand in Produktion", () => {
+    expect(mailVersandFuer(EINSTELLUNG, "produktion")).toBeInstanceOf(BrevoVersand);
+    expect(mailVersandFuer(EINSTELLUNG, "test")).toBeInstanceOf(BrevoVersand);
+    for (const fehlt of ["BREVO_API_KEY", "MAIL_ABSENDER", "MAIL_ANTWORT_AN"]) {
+      expect(() => mailVersandFuer({ ...EINSTELLUNG, [fehlt]: "" }, "test"), fehlt).toThrow(fehlt);
+    }
+    expect(() => mailVersandFuer({ ...EINSTELLUNG, MAIL_ABSENDER: "keine adresse" }, "test")).toThrow("MAIL_ABSENDER");
+    expect(() => mailVersandFuer({ ...EINSTELLUNG, BREVO_API_KEY: "kurz" }, "test")).toThrow("BREVO_API_KEY");
+    // Die Meldung nennt nie den Wert.
+    try {
+      mailVersandFuer({ ...EINSTELLUNG, MAIL_ABSENDER: "geheim-falsch" }, "test");
+    } catch (f) {
+      expect(String(f)).not.toContain("geheim-falsch");
     }
   });
 });
