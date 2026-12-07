@@ -1,5 +1,6 @@
 import { AKTIONSSEITE_FASSUNG, MATERIAL_FASSUNG } from "@/lib/freigabe/fassungen";
 import { MAILTEXTE_IM_ENTWURF } from "@/lib/mail/entwurf";
+import { RECHTSTEXTE_IM_ENTWURF } from "@/lib/rechtstexte/texte";
 import type { Mail } from "@/lib/mail/versand";
 import { benachrichtigungenVersenden } from "./benachrichtigungen";
 import { huelle, kennung, vorpruefung, type Ablehnung, type Ergebnis, type Grundlage } from "./vereine";
@@ -45,7 +46,7 @@ export async function aktionFreischalten(
   const id = kennung(e.aktionId);
   if (!id) return { art: "nicht_gefunden" };
   const streng = entwuerfeGesperrt(d.umgebung);
-  if (streng && MAILTEXTE_IM_ENTWURF) return { art: "entwurf" };
+  if (streng && (MAILTEXTE_IM_ENTWURF || RECHTSTEXTE_IM_ENTWURF)) return { art: "entwurf" };
   const r = await huelle(
     d,
     async (tx) => {

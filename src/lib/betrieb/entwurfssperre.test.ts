@@ -20,8 +20,13 @@ import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugan
 // damit der Weg nach der Abnahme prüfbar ist. Ob die Mails im Entwurf sind, steuert der Test.
 // Erfundene Daten (Regel 2).
 
-const zustand = vi.hoisted(() => ({ mailsImEntwurf: true }));
+const zustand = vi.hoisted(() => ({ mailsImEntwurf: true, rechtstexteImEntwurf: true }));
 vi.mock("@/lib/anmeldung/sperre", () => ({ istGesperrt: () => false }));
+vi.mock("@/lib/rechtstexte/texte", () => ({
+  get RECHTSTEXTE_IM_ENTWURF() {
+    return zustand.rechtstexteImEntwurf;
+  },
+}));
 vi.mock("@/lib/mail/entwurf", () => ({
   ENTWURF_ZEILE: "ENTWURF, nicht rechtsgeprüft.",
   get MAILTEXTE_IM_ENTWURF() {
@@ -125,8 +130,25 @@ describe("Sperre gegen Entwürfe beim Freischalten", () => {
     const unbekannt = { ...b.g, aktionId: "00000000-0000-4000-8000-000000000000" };
     expect(await aktionFreischalten(b.d, unbekannt, senden)).toEqual({ art: "entwurf" });
     zustand.mailsImEntwurf = false;
+    zustand.rechtstexteImEntwurf = false;
     try {
       expect(await aktionFreischalten(b.d, unbekannt, senden)).not.toEqual({ art: "entwurf" });
+    } finally {
+      zustand.mailsImEntwurf = true;
+      zustand.rechtstexteImEntwurf = true;
+    }
+  });
+
+  it("lehnt in Produktion ab, solange Impressum oder Datenschutzerklärung im Entwurf sind (5-E)", async () => {
+    zustand.mailsImEntwurf = false;
+    try {
+      const b = await betreiber("produktion");
+      const unbekannt = { ...b.g, aktionId: "00000000-0000-4000-8000-000000000000" };
+      expect(await aktionFreischalten(b.d, unbekannt, senden)).toEqual({ art: "entwurf" });
+      const t = await betreiber("test");
+      expect(await aktionFreischalten(t.d, { ...t.g, aktionId: unbekannt.aktionId }, senden)).not.toEqual({
+        art: "entwurf",
+      });
     } finally {
       zustand.mailsImEntwurf = true;
     }
@@ -134,6 +156,7 @@ describe("Sperre gegen Entwürfe beim Freischalten", () => {
 
   it("lehnt in Produktion ab, solange ein Text der Aktion im Entwurf ist, und ändert nichts", async () => {
     zustand.mailsImEntwurf = false;
+    zustand.rechtstexteImEntwurf = false;
     try {
       const b = await betreiber("produktion");
       const aktionId = await bereit(migriert);
@@ -143,6 +166,7 @@ describe("Sperre gegen Entwürfe beim Freischalten", () => {
       expect(protokoll.map((p) => p.handlung)).not.toContain("aktion_freigeschaltet");
     } finally {
       zustand.mailsImEntwurf = true;
+      zustand.rechtstexteImEntwurf = true;
     }
   });
 
@@ -193,6 +217,7 @@ describe("Freischalten ohne Entwürfe", () => {
 
   it("schaltet in Produktion frei, wenn weder Texte noch Mails im Entwurf sind", async () => {
     zustand.mailsImEntwurf = false;
+    zustand.rechtstexteImEntwurf = false;
     try {
       const geprueft = "Geprüfter Beispieltext";
       const texte = {} as Record<keyof Texte, string>;
@@ -221,6 +246,7 @@ describe("Freischalten ohne Entwürfe", () => {
       expect(await status(aktionId)).toBe("freigeschaltet");
     } finally {
       zustand.mailsImEntwurf = true;
+      zustand.rechtstexteImEntwurf = true;
     }
   });
 });
