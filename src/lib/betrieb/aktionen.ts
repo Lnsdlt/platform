@@ -112,7 +112,12 @@ export interface VereinDerAktion {
   zurueckgezogen: boolean;
   eingeladen: boolean;
   ansprechperson: boolean;
+  /** Zählende Teilnahmen (Regel 10). */
   teilnahmen: number;
+  /** Zählende Teilnahmen, bestätigt in den letzten 7 Tagen. */
+  teilnahmen_7_tage: number;
+  /** Zeitpunkt der letzten zählenden Teilnahme, oder null. */
+  letzte_teilnahme: string | null;
 }
 
 export interface AktionSeite extends Auswahl {

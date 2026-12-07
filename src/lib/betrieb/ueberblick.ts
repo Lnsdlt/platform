@@ -1,0 +1,95 @@
+import { kampagnentyp } from "@/kampagnentypen";
+import type { AktionSeite, VereinDerAktion } from "./aktionen";
+
+// Überblick während der Laufzeit (Plan 4b, Abschnitt 3). Reine Rechnung über Zahlen aus der
+// Datenbank: Die zählenden Teilnahmen kommen aus intern.zaehlende_teilnahme_ids (Regel 10), Betrag
+// und Obergrenze rechnet der Kampagnentyp wie im Geldzähler. Keine Personendaten.
+
+const TAG = 24 * 3600 * 1000;
+
+/** Freigeschaltete Aktion auf der Startseite, wie intern.betreiber_startseite sie liefert. */
+export interface StartAktion {
+  id: string;
+  titel: string;
+  kampagnentyp: string;
+  beginn: string;
+  ende: string;
+  nachfrist_stunden: number;
+  pruef_frist_tage: number;
+  betrag_cent: number | null;
+  obergrenze_cent: number | null;
+  /** Zählende Teilnahmen je Verein der Aktion. */
+  teilnahmen: number[];
+}
+
+export type FristArt = "ende" | "nachfrist" | "pruefung";
+
+export interface AktionUeberblick {
+  teilnahmen: number;
+  /** Betrag bis jetzt, je Verein höchstens die Obergrenze, in ganzen Cent (Regel 14). */
+  betragCent: number;
+  naechsteFrist: { art: FristArt; zeitpunkt: Date } | null;
+}
+
+/** Erreichter Betrag eines Vereins nach dem Kampagnentyp, oder 0 ohne Einstellungen. */
+function erreicht(a: { kampagnentyp: string; betrag_cent: number | null; obergrenze_cent: number | null }, n: number) {
+  if (a.betrag_cent == null || a.obergrenze_cent == null) return { cent: 0, grenze: false };
+  const typ = kampagnentyp(a.kampagnentyp);
+  const e = typ.einstellungenPruefen({ betragCent: a.betrag_cent, obergrenzeCent: a.obergrenze_cent });
+  const s = typ.stand(e, n);
+  return { cent: s.erreichtCent, grenze: s.obergrenzeErreicht };
+}
+
+export function aktionUeberblick(a: StartAktion, jetzt: Date): AktionUeberblick {
+  const ende = new Date(a.ende).getTime();
+  // Zeitangaben wie in der Datenbank: Stunden und Tage zu 24 Stunden, in UTC gerechnet.
+  const fristen: [FristArt, number][] = [
+    ["ende", ende],
+    ["nachfrist", ende + a.nachfrist_stunden * 3600 * 1000],
+    ["pruefung", ende + a.pruef_frist_tage * TAG],
+  ];
+  const naechste = fristen.find(([, t]) => jetzt.getTime() < t);
+  return {
+    teilnahmen: a.teilnahmen.reduce((x, y) => x + y, 0),
+    betragCent: a.teilnahmen.reduce((summe, n) => summe + erreicht(a, n).cent, 0),
+    naechsteFrist: naechste ? { art: naechste[0], zeitpunkt: new Date(naechste[1]) } : null,
+  };
+}
+
+export const SORTIERUNGEN = ["name", "teilnahmen", "letzte", "sieben_tage"] as const;
+export type Sortierung = (typeof SORTIERUNGEN)[number];
+
+/** Sortierung aus dem Parameter der Adresse. Alles Unbekannte heißt: nach Name. */
+export function sortierungLesen(roh: unknown): Sortierung {
+  return typeof roh === "string" && (SORTIERUNGEN as readonly string[]).includes(roh) ? (roh as Sortierung) : "name";
+}
+
+export interface VereinsZeile {
+  v: VereinDerAktion;
+  /** Volle Tage seit der letzten zählenden Teilnahme, oder null ohne Teilnahme. */
+  tageSeitLetzter: number | null;
+  obergrenzeErreicht: boolean;
+}
+
+/** Zeilen der Vereinstabelle mit den Spalten des Überblicks, sortiert. */
+export function vereinsZeilen(
+  a: Pick<AktionSeite, "kampagnentyp" | "betrag_cent" | "obergrenze_cent" | "vereine">,
+  sortierung: Sortierung,
+  jetzt: Date,
+): VereinsZeile[] {
+  const zeilen = a.vereine.map((v) => ({
+    v,
+    tageSeitLetzter:
+      v.letzte_teilnahme == null ? null : Math.max(0, Math.floor((jetzt.getTime() - new Date(v.letzte_teilnahme).getTime()) / TAG)),
+    obergrenzeErreicht: erreicht(a, v.teilnahmen).grenze,
+  }));
+  const nachName = (x: VereinsZeile, y: VereinsZeile) => x.v.name.localeCompare(y.v.name, "de");
+  const letzte = (x: VereinsZeile) => (x.v.letzte_teilnahme == null ? -Infinity : new Date(x.v.letzte_teilnahme).getTime());
+  const vergleich: Record<Sortierung, (x: VereinsZeile, y: VereinsZeile) => number> = {
+    name: nachName,
+    teilnahmen: (x, y) => y.v.teilnahmen - x.v.teilnahmen || nachName(x, y),
+    letzte: (x, y) => letzte(y) - letzte(x) || nachName(x, y),
+    sieben_tage: (x, y) => y.v.teilnahmen_7_tage - x.v.teilnahmen_7_tage || nachName(x, y),
+  };
+  return zeilen.sort(vergleich[sortierung]);
+}

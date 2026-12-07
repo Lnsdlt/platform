@@ -5,6 +5,7 @@ import { istKampagnentyp } from "@/kampagnentypen";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { aktionLesen, type AktionSeite, type VereinDerAktion } from "@/lib/betrieb/aktionen";
 import { freigabenLesen, type AnfrageZustand, type FreigabenDerAktion } from "@/lib/betrieb/freigabe";
+import { sortierungLesen, vereinsZeilen, type Sortierung, type VereinsZeile } from "@/lib/betrieb/ueberblick";
 import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { euro } from "@/lib/geld";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
@@ -85,7 +86,8 @@ function Einstellungen({ a }: { a: AktionSeite }) {
   );
 }
 
-function VereinZeile({ a, v }: { a: AktionSeite; v: VereinDerAktion }) {
+function VereinZeile({ a, z }: { a: AktionSeite; z: VereinsZeile }) {
+  const v: VereinDerAktion = z.v;
   const entwurf = a.status === "entwurf";
   const av = <input type="hidden" name={FELD.aktionJeVerein} value={v.aktion_je_verein_id} />;
   return (
@@ -112,6 +114,9 @@ function VereinZeile({ a, v }: { a: AktionSeite; v: VereinDerAktion }) {
       <td>{janein(v.ansprechperson)}</td>
       <td>{janein(v.eingeladen)}</td>
       <td>{v.teilnahmen}</td>
+      <td>{v.teilnahmen_7_tage}</td>
+      <td>{z.tageSeitLetzter == null ? "–" : z.tageSeitLetzter}</td>
+      <td>{janein(z.obergrenzeErreicht)}</td>
       <td>
         {!v.zurueckgezogen && v.ansprechperson && (
           <Formular aktion={einladenAktion} knopf={v.eingeladen ? "Erneut einladen" : "Einladen"} texte={EINGELADEN}>
@@ -218,7 +223,19 @@ function Freigabe({ a, f }: { a: AktionSeite; f: FreigabenDerAktion }) {
   );
 }
 
-function Bereich({ a, f }: { a: AktionSeite; f: FreigabenDerAktion }) {
+/** Spaltenkopf als Link zum Sortieren, ohne JavaScript (Plan 4b, Abschnitt 3). */
+function Sortierkopf({ a, s, aktiv, children }: { a: AktionSeite; s: Sortierung; aktiv: Sortierung; children: string }) {
+  if (s === aktiv) return <th aria-sort={s === "name" ? "ascending" : "descending"}>{children}</th>;
+  return (
+    <th>
+      <Link href={`/betrieb/aktionen/${a.id}?sortierung=${s}#vereine`} prefetch={false}>
+        {children}
+      </Link>
+    </th>
+  );
+}
+
+function Bereich({ a, f, sortierung }: { a: AktionSeite; f: FreigabenDerAktion; sortierung: Sortierung }) {
   const aktion = <input type="hidden" name={FELD.aktion} value={a.id} />;
   const offen = a.vereine.filter((v) => !v.eingeladen && !v.zurueckgezogen && v.ansprechperson).length;
   return (
@@ -262,7 +279,7 @@ function Bereich({ a, f }: { a: AktionSeite; f: FreigabenDerAktion }) {
         </>
       )}
 
-      <h2>Vereine</h2>
+      <h2 id="vereine">Vereine</h2>
       <p>
         {a.vereine_gezaehlt} von höchstens {a.hoechstzahl_vereine}. Im Entwurf zurückgezogene Vereine zählen nicht mit.
       </p>
@@ -272,19 +289,30 @@ function Bereich({ a, f }: { a: AktionSeite; f: FreigabenDerAktion }) {
         <table>
           <thead>
             <tr>
-              <th>Verein</th>
+              <Sortierkopf a={a} s="name" aktiv={sortierung}>
+                Verein
+              </Sortierkopf>
               <th>Kennung</th>
               <th>Zugesagt</th>
               <th>Zurückgezogen</th>
               <th>Ansprechperson</th>
               <th>Eingeladen</th>
-              <th>Teilnahmen</th>
+              <Sortierkopf a={a} s="teilnahmen" aktiv={sortierung}>
+                Teilnahmen
+              </Sortierkopf>
+              <Sortierkopf a={a} s="sieben_tage" aktiv={sortierung}>
+                Letzte 7 Tage
+              </Sortierkopf>
+              <Sortierkopf a={a} s="letzte" aktiv={sortierung}>
+                Letzte Teilnahme vor Tagen
+              </Sortierkopf>
+              <th>Obergrenze erreicht</th>
               <th>Handlungen</th>
             </tr>
           </thead>
           <tbody>
-            {a.vereine.map((v) => (
-              <VereinZeile key={v.aktion_je_verein_id} a={a} v={v} />
+            {vereinsZeilen(a, sortierung, new Date()).map((z) => (
+              <VereinZeile key={z.v.aktion_je_verein_id} a={a} z={z} />
             ))}
           </tbody>
         </table>
@@ -318,10 +346,13 @@ function Bereich({ a, f }: { a: AktionSeite; f: FreigabenDerAktion }) {
   );
 }
 
-async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
+type Suche = Promise<Record<string, string | string[] | undefined>>;
+
+async function Inhalt({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Suche }) {
   // Zuerst auf die Anfrage warten, damit nichts davor schon beim Bauen feststeht.
   const speicher = await cookies();
   const { id } = await params;
+  const sortierung = sortierungLesen((await searchParams).sortierung);
   if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
   let seite: AktionSeite | null | "aus";
   let freigaben: FreigabenDerAktion | null = null;
@@ -346,14 +377,14 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
       </p>
     );
   }
-  return <Bereich a={seite} f={freigaben} />;
+  return <Bereich a={seite} f={freigaben} sortierung={sortierung} />;
 }
 
-export default function BetriebAktionSeite({ params }: { params: Promise<{ id: string }> }) {
+export default function BetriebAktionSeite({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Suche }) {
   return (
     <main>
       <Suspense fallback={<p>Einen Moment …</p>}>
-        <Inhalt params={params} />
+        <Inhalt params={params} searchParams={searchParams} />
       </Suspense>
     </main>
   );

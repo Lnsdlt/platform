@@ -642,7 +642,10 @@ describe("Liste erlaubter Felder", () => {
       ["beginn", "ende", "id", "region", "sponsor", "titel", "vereine", "zustand"].sort(),
     );
     expect(Object.keys(seite!.vereine[0]).sort()).toEqual(
-      ["aktion_je_verein_id", "ansprechperson", "eingeladen", "kennung", "name", "teilnahmen", "verein_id", "zugesagt", "zurueckgezogen"].sort(),
+      [
+        "aktion_je_verein_id", "ansprechperson", "eingeladen", "kennung", "letzte_teilnahme", "name", "teilnahmen",
+        "teilnahmen_7_tage", "verein_id", "zugesagt", "zurueckgezogen",
+      ].sort(),
     );
     expect(Object.keys(seite!.verfuegbar[0]).sort()).toEqual(["id", "kurzname", "name"]);
     expect(await aktionLesen(b.d, b.token, "keine-uuid")).toBeNull();
