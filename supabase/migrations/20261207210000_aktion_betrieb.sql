@@ -277,6 +277,19 @@ as $$
   )
 $$;
 
+-- Zahl der Vereine für die Höchstzahl (Abschnitt 4): alle außer den im Entwurf zurückgezogenen.
+-- Nach der Freischaltung zurückgezogene zählen, weil sie Teilnahmen und Kosten haben können.
+create or replace function intern.vereine_gezaehlt(p_aktion uuid)
+returns integer
+language sql stable
+set search_path = ''
+as $$
+  select count(*)::integer from public.aktion_je_verein av
+  where av.aktion_id = p_aktion
+    and not exists (
+      select 1 from public.zusage_rueckzug r where r.aktion_je_verein_id = av.id and not r.nach_freischaltung)
+$$;
+
 -- Zustand einer Aktion für die Übersicht (Abschnitt 8). Freigabe angefragt und freigegeben
 -- kommen mit D1.
 create or replace function intern.aktion_zustand(p_status text, p_beginn timestamptz, p_ende timestamptz)
@@ -362,12 +375,7 @@ begin
     'betrag_cent', g.betrag_cent,
     'obergrenze_cent', g.obergrenze_cent,
     -- Für die Höchstzahl zählen alle außer den im Entwurf zurückgezogenen (Abschnitt 4).
-    'vereine_gezaehlt', (
-      select count(*) from public.aktion_je_verein av
-      where av.aktion_id = a.id
-        and not exists (
-          select 1 from public.zusage_rueckzug r where r.aktion_je_verein_id = av.id and not r.nach_freischaltung)
-    ),
+    'vereine_gezaehlt', intern.vereine_gezaehlt(a.id),
     'vereine', coalesce((
       select jsonb_agg(jsonb_build_object(
         'aktion_je_verein_id', av.id,
@@ -586,10 +594,7 @@ begin
     raise exception 'Der Verein ist schon in dieser Aktion.' using errcode = 'HTF19';
   end if;
   -- Es zählen alle außer den im Entwurf zurückgezogenen (Abschnitt 4).
-  select count(*) into v_zahl from public.aktion_je_verein av
-    where av.aktion_id = p_aktion
-      and not exists (
-        select 1 from public.zusage_rueckzug r where r.aktion_je_verein_id = av.id and not r.nach_freischaltung);
+  v_zahl := intern.vereine_gezaehlt(p_aktion);
   if v_zahl >= v_aktion.hoechstzahl_vereine then
     raise exception 'Die Höchstzahl der Vereine ist erreicht.' using errcode = 'HTF17';
   end if;
@@ -744,6 +749,7 @@ revoke all on function intern.aktion_freischalten(uuid) from public, anon, authe
 revoke all on function intern.betreiber_auswahl() from public, anon, authenticated, service_role;
 revoke all on function intern.betreiber_textversionen(text) from public, anon, authenticated, service_role;
 revoke all on function intern.aktion_zustand(text, timestamptz, timestamptz) from public, anon, authenticated, service_role;
+revoke all on function intern.vereine_gezaehlt(uuid) from public, anon, authenticated, service_role;
 revoke all on function intern.betreiber_aktionen(text, text[]) from public, anon, authenticated, service_role;
 revoke all on function intern.betreiber_aktion(text, text[], uuid) from public, anon, authenticated, service_role;
 revoke all on function intern.betreiber_sponsor_speichern(text, text[], uuid, text) from public, anon, authenticated, service_role;

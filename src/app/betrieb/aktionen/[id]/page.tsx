@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
+import { istKampagnentyp } from "@/kampagnentypen";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { aktionLesen, type AktionSeite, type VereinDerAktion } from "@/lib/betrieb/aktionen";
 import { betriebsCookie } from "@/lib/betrieb/zugang";
@@ -27,6 +28,7 @@ import {
   ENTFERNT,
   FELD,
   HINZUGEFUEGT,
+  KAMPAGNENTYP_TEXT,
   KENNUNG_GEAENDERT,
   ZUSTAND_TEXT,
 } from "../texte";
@@ -42,7 +44,7 @@ function Einstellungen({ a }: { a: AktionSeite }) {
   const zeilen: [string, string][] = [
     ["Sponsor", a.sponsor],
     ["Region", a.region],
-    ["Kampagnentyp", a.kampagnentyp === "geld_je_teilnahme" ? "Geld je Teilnahme" : a.kampagnentyp],
+    ["Kampagnentyp", istKampagnentyp(a.kampagnentyp) ? KAMPAGNENTYP_TEXT[a.kampagnentyp] : a.kampagnentyp],
     ["Betrag je bestätigter Teilnahme", a.betrag_cent == null ? "–" : euro(a.betrag_cent)],
     ["Obergrenze je Verein", a.obergrenze_cent == null ? "–" : euro(a.obergrenze_cent)],
     ["Höchstzahl der Vereine", String(a.hoechstzahl_vereine)],

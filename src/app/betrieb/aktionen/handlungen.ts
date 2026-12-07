@@ -80,5 +80,6 @@ export async function alleEinladenAktion(_v: AktionsAntwort | null, f: FormData)
     "betrieb_alle_einladen",
     (d, g) => alleEinladen(d, { ...g, aktionId: f.get(FELD.aktion) }),
     (r) => r.mails,
+    (r) => (r.unvollstaendig ? "unvollstaendig" : undefined),
   );
 }

@@ -30,6 +30,7 @@ export async function handlung<T, A extends string>(
   ort: string,
   arbeit: (d: ServerBetriebsAbhaengigkeiten, g: Grundlage) => Promise<({ art: "erledigt" } & T) | { art: A }>,
   mail?: (r: T) => Mail | Mail[],
+  antwortNachErfolg?: (r: T) => A | undefined,
 ): Promise<A | Rahmenantwort> {
   if (istGesperrt(wirksameUmgebung(process.env))) return "gesperrt";
   let antwort: A | Rahmenantwort = "erledigt";
@@ -43,6 +44,7 @@ export async function handlung<T, A extends string>(
       if (!["abgelehnt", "gesperrt", "ungueltig"].includes(r.art)) refresh();
       return r.art as A;
     }
+    antwort = antwortNachErfolg?.(r as T) ?? antwort;
     const mails = mail ? [mail(r as T)].flat() : [];
     for (const m of mails) {
       try {

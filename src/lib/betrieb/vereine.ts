@@ -150,25 +150,32 @@ function ablehnungAus(fehler: unknown): Ablehnung | null {
   if (code === "HTF12") return "schon_zurueckgezogen";
   if (code === "HTF13") return "zu_spaet";
   if (code === "HTF14") return "sponsor_geaendert";
-  if (code === "HTF15" || code === "23001") return "schon_freigeschaltet";
+  if (code === "HTF15") return "schon_freigeschaltet";
   if (code === "HTF16") return "beendet";
   if (code === "HTF17") return "hoechstzahl";
   if (code === "HTF18") return "abhaengig";
   if (code === "HTF19") return "schon_dabei";
   if (code === "HTF03") return "eingabe_fehler";
-  if (code === "23505" && constraint === "aktion_je_verein_kennung_key") return "kennung_vergeben";
   if (code === "23505" && constraint === "ansprechperson_aktiv_je_mail") return "adresse_vergeben";
   if (code === "23505" && constraint === "ansprechperson_aktiv_je_verein") return "schon_aktiv";
-  // Prüfregeln, fehlende Pflichtwerte, unbekannte Einwilligungstexte, falsche Werte.
-  if (["23514", "23502", "23503"].includes(code) || code.startsWith("22")) return "eingabe_fehler";
+  if (code === "23514") return "eingabe_fehler";
   return null;
 }
 
-export async function huelle<T>(d: BetriebsAbhaengigkeiten, arbeit: (tx: TransactionSql) => Promise<T>) {
+/**
+ * Führt eine Hülle aus. Erwartete Fehler werden zur Ablehnung, alles andere wirft weiter.
+ * `zusatz` ordnet Fehler zu, die nur bei bestimmten Hüllen erwartet sind.
+ */
+export async function huelle<T>(
+  d: BetriebsAbhaengigkeiten,
+  arbeit: (tx: TransactionSql) => Promise<T>,
+  zusatz?: (code: string, constraint: string) => Ablehnung | null,
+) {
   try {
     return { wert: await imBetreiberzugang(d.sql, arbeit) };
   } catch (fehler) {
-    const ablehnung = ablehnungAus(fehler);
+    const f = fehler as { code?: unknown; constraint_name?: unknown };
+    const ablehnung = ablehnungAus(fehler) ?? zusatz?.(String(f?.code ?? ""), String(f?.constraint_name ?? ""));
     if (ablehnung) return { ablehnung };
     throw fehler;
   }

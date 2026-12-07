@@ -1,9 +1,10 @@
+import type { KampagnentypName } from "@/kampagnentypen";
 import type { AktionsAblehnung, AktionsFelder, Zustand } from "@/lib/betrieb/aktionen";
 import { ABLEHNUNG_TEXT } from "../vereine/texte";
 
 // Texte der Aktionen im Betreiberbereich (Plan 4a, Abschnitt 4). Keine Meldung nennt Personendaten.
 
-export type AktionsAntwort = "erledigt" | AktionsAblehnung | "nicht_versandt" | "fehler";
+export type AktionsAntwort = "erledigt" | AktionsAblehnung | "nicht_versandt" | "unvollstaendig" | "fehler";
 
 const ABLEHNUNG: Record<Exclude<AktionsAntwort, "erledigt">, string> = {
   ...ABLEHNUNG_TEXT,
@@ -13,6 +14,8 @@ const ABLEHNUNG: Record<Exclude<AktionsAntwort, "erledigt">, string> = {
   zeit_gibt_es_nicht: "Diese Uhrzeit gibt es wegen der Umstellung auf Sommerzeit nicht. Bitte wähle eine andere.",
   zeit_doppelt: "Diese Uhrzeit gibt es wegen der Umstellung auf Winterzeit zweimal. Bitte wähle eine andere.",
   betrag_fehler: "Die Obergrenze darf nicht unter dem Betrag je Teilnahme liegen.",
+  unvollstaendig:
+    "Nur ein Teil ist eingeladen, dann brach es ab. Die Mails der Eingeladenen sind verschickt. Bitte lade die Seite neu und versuch es noch einmal.",
   nicht_versandt:
     "Eingetragen, aber mindestens eine Mail ging nicht hinaus. Bitte lade mit dem Knopf „Einladen“ in der Zeile des Vereins erneut ein.",
 };
@@ -30,6 +33,10 @@ export const ENTFERNT = texte("Der Verein ist aus der Aktion entfernt.");
 export const KENNUNG_GEAENDERT = texte("Die Kennung ist geändert.");
 export const EINGELADEN = texte("Eingeladen. Die Mail mit dem Link ist verschickt.");
 export const ALLE_EINGELADEN = texte("Alle noch nicht eingeladenen Vereine mit Ansprechperson sind eingeladen.");
+
+export const KAMPAGNENTYP_TEXT: Record<KampagnentypName, string> = {
+  geld_je_teilnahme: "Geld je Teilnahme",
+};
 
 export const ZUSTAND_TEXT: Record<Zustand, string> = {
   entwurf: "Entwurf",

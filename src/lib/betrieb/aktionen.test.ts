@@ -581,7 +581,35 @@ describe("Einladen je Aktion", () => {
     const eingeladen = (await eintraege(b.id, "eingeladen")).map((o) => o[2]);
     expect(eingeladen.sort()).toEqual([ids[schon], ids[offen1], ids[offen2]].sort());
     const zweites = await alleEinladen(b.d, { ...b.g, aktionId: aktion });
-    expect(zweites).toEqual({ art: "erledigt", mails: [] });
+    expect(zweites).toEqual({ art: "erledigt", mails: [], unvollstaendig: false });
+  });
+
+  it("bricht „alle einladen“ unterwegs ab, gehen die Mails der schon Eingeladenen trotzdem hinaus", async () => {
+    const b = await betreiber();
+    const aktion = await entwurf(b);
+    for (let i = 0; i < 3; i++) await vereinHinzufuegen(b.d, { ...b.g, aktionId: aktion, vereinId: await vereinMitPerson() });
+    // Der zweite Eintrag „eingeladen“ dieses Betreibers scheitert unerwartet.
+    await db.sql.unsafe(`
+      create function public.zweite_einladung_verweigern() returns trigger language plpgsql as $$
+      begin
+        if new.handlung = 'eingeladen' and exists (
+          select 1 from public.betreiber_protokoll p where p.betreiber_id = new.betreiber_id and p.handlung = 'eingeladen') then
+          raise exception 'kein zweiter Eintrag' using errcode = 'HTF99';
+        end if;
+        return new;
+      end $$;
+      create trigger zweite_einladung_verweigern before insert on public.betreiber_protokoll
+        for each row execute function public.zweite_einladung_verweigern();`);
+    try {
+      const r = await alleEinladen(b.d, { ...b.g, aktionId: aktion });
+      expect(r).toMatchObject({ art: "erledigt", unvollstaendig: true });
+      expect((r as { mails: unknown[] }).mails).toHaveLength(1);
+      expect(await eintraege(b.id, "eingeladen")).toHaveLength(1);
+    } finally {
+      await db.sql.unsafe(`
+        drop trigger zweite_einladung_verweigern on public.betreiber_protokoll;
+        drop function public.zweite_einladung_verweigern();`);
+    }
   });
 
   it("lädt einen zurückgezogenen Verein nicht im Rahmen der Aktion ein", async () => {
@@ -625,7 +653,8 @@ describe("Schutz jeder Handlung", () => {
     const aktion = await entwurf(b);
     const sp = (await db.sql`select sponsor_id from aktion where id = ${aktion}`)[0].sponsor_id as string;
     const verein = await vereinMitPerson();
-    const av = await legeAktionJeVereinAn(db.sql, aktion, await vereinMitPerson(), false);
+    const avVerein = await vereinMitPerson();
+    const av = await legeAktionJeVereinAn(db.sql, aktion, avVerein, false);
     const vorher = await zustand(aktion, sp);
     const ergebnisse = [
       await sponsorSpeichern(d, { ...g, sponsorId: "", name: "Sponsor Schutz" }),
@@ -635,6 +664,7 @@ describe("Schutz jeder Handlung", () => {
       await vereinHinzufuegen(d, { ...g, aktionId: aktion, vereinId: verein }),
       await vereinEntfernen(d, { ...g, aktionJeVereinId: av }),
       await kennungAendern(d, { ...g, aktionJeVereinId: av, kennung: `geaendert-${++nummer}` }),
+      await einladen(d, { ...g, vereinId: avVerein, aktionJeVereinId: av }),
       await alleEinladen(d, { ...g, aktionId: aktion }),
     ].map((r) => r.art);
     return { ergebnisse, unveraendert: async () => expect(await zustand(aktion, sp)).toEqual(vorher) };
@@ -685,7 +715,8 @@ describe("Schutz jeder Handlung", () => {
     const aktion = await entwurf(b);
     const sp = (await db.sql`select sponsor_id from aktion where id = ${aktion}`)[0].sponsor_id as string;
     const verein = await vereinMitPerson();
-    const av = await legeAktionJeVereinAn(db.sql, aktion, await vereinMitPerson(), false);
+    const avVerein = await vereinMitPerson();
+    const av = await legeAktionJeVereinAn(db.sql, aktion, avVerein, false);
     const vorher = {
       vereine: (await db.sql`select id, kennung from aktion_je_verein where aktion_id = ${aktion} order by id`).map((z) => ({ ...z })),
       aktionen: (await db.sql`select count(*)::int as n from aktion`)[0].n,
@@ -706,6 +737,7 @@ describe("Schutz jeder Handlung", () => {
         () => vereinEntfernen(b.d, { ...b.g, aktionJeVereinId: av }),
         () => kennungAendern(b.d, { ...b.g, aktionJeVereinId: av, kennung: `ohne-eintrag-${++nummer}` }),
         () => einladen(b.d, { ...b.g, vereinId: verein }),
+        () => einladen(b.d, { ...b.g, vereinId: avVerein, aktionJeVereinId: av }),
       ]) {
         await expect(aufruf()).rejects.toMatchObject({ code: "HTF99" });
       }

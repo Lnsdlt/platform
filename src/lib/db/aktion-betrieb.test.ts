@@ -166,6 +166,21 @@ async function gleichzeitig(...arbeiten: (() => Promise<unknown>)[]) {
   return ergebnisse;
 }
 
+describe("Neue Spalten", () => {
+  it("region, hoechstzahl_vereine und frist_freigabe_name_tage sind Pflicht und ohne Standardwert", async () => {
+    const spalten = await db.sql`
+      select column_name, column_default, is_nullable from information_schema.columns
+      where table_schema = 'public' and table_name = 'aktion'
+        and column_name in ('region', 'hoechstzahl_vereine', 'frist_freigabe_name_tage')
+      order by column_name`;
+    expect(spalten.map((z) => ({ ...z }))).toEqual([
+      { column_name: "frist_freigabe_name_tage", column_default: null, is_nullable: "NO" },
+      { column_name: "hoechstzahl_vereine", column_default: null, is_nullable: "NO" },
+      { column_name: "region", column_default: null, is_nullable: "NO" },
+    ]);
+  });
+});
+
 describe("Geld-Zeile", () => {
   it("Speichern ohne Geld-Zeile wird abgelehnt, das Speichern legt keine an", async () => {
     const b = await betreiber();

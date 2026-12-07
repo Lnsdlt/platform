@@ -1,5 +1,7 @@
+import { KAMPAGNENTYP_NAMEN } from "@/kampagnentypen";
 import type { AktionSeite, Auswahl, Textversion } from "@/lib/betrieb/aktionen";
 import { berlinAnzeige, centAlsEingabe } from "@/lib/betrieb/eingaben";
+import { KAMPAGNENTYP_TEXT } from "./texte";
 
 // Felder einer Aktion (Plan 4a, Abschnitt 4). Kein Feld hat einen Standardwert oder eine
 // Vorauswahl: Beim Anlegen ist alles leer, beim Ändern steht der gespeicherte Wert. Schlichtes
@@ -129,7 +131,11 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
             <option value="" disabled>
               Bitte wählen
             </option>
-            <option value="geld_je_teilnahme">Geld je Teilnahme</option>
+            {KAMPAGNENTYP_NAMEN.map((n) => (
+              <option key={n} value={n}>
+                {KAMPAGNENTYP_TEXT[n]}
+              </option>
+            ))}
           </select>
         </label>
         {/* Der Kampagnentyp bleibt beim Speichern. Ein gesperrtes Feld wird nicht mitgeschickt. */}

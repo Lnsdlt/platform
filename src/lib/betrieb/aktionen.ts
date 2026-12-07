@@ -4,7 +4,7 @@ import { KonfigurationsFehler } from "@/lib/konfiguration";
 import type { Mail } from "@/lib/mail/versand";
 import { SchriftzeichenFehler, pruefeSchriftzeichen } from "@/lib/material/zeichen";
 import { istTokenForm, neuesToken, vereinLinkPruefwert } from "@/lib/sicherheit/pruefwerte";
-import { kampagnentyp } from "@/kampagnentypen";
+import { istKampagnentyp, kampagnentyp } from "@/kampagnentypen";
 import { berlinZeit, euroInCent, ganzzahl } from "./eingaben";
 import { KENNUNG_FORM, kennungBilden } from "./kennung";
 import {
@@ -178,7 +178,7 @@ export function aktionsWerte(
   const sponsor = uuid(f.sponsor);
   const titel = text(f.titel, 200);
   const region = text(f.region, 100);
-  const typ = f.kampagnentyp === "geld_je_teilnahme" ? f.kampagnentyp : null;
+  const typ = istKampagnentyp(f.kampagnentyp) ? f.kampagnentyp : null;
   const hoechstzahl = ganzzahl(f.hoechstzahl, 1, 1000);
   const fristName = ganzzahl(f.fristFreigabeName, 0, GROESSTE_FRIST);
   const nachfrist = ganzzahl(f.nachfrist, 0, GROESSTE_FRIST);
@@ -252,6 +252,17 @@ export function aktionsWerte(
   };
 }
 
+/**
+ * Fehler, die nur bei den Hüllen der Aktion erwartet sind: Prüfregeln und Pflichtwerte der
+ * Aktion, unbekannte Einwilligungstexte, eine vergebene Kennung, der gesperrte Sponsorname.
+ */
+function aktionsFehler(code: string, constraint: string): Ablehnung | null {
+  if (code === "23505" && constraint === "aktion_je_verein_kennung_key") return "kennung_vergeben";
+  if (code === "23001") return "schon_freigeschaltet";
+  if (["23502", "23503"].includes(code) || code.startsWith("22")) return "eingabe_fehler";
+  return null;
+}
+
 // ---- Lesen ----
 
 /** Aktionen mit Zustand und die Auswahl für die Formulare, oder null ohne gültige Sitzung. */
@@ -304,7 +315,7 @@ export async function sponsorSpeichern(
   const r = await huelle(d, async (tx) => {
     const [{ x }] = await tx`select intern.betreiber_sponsor_speichern(${pw}, ${d.adressen}, ${id}, ${name}) as x`;
     return x as { sponsor_id: string } | null;
-  });
+  }, aktionsFehler);
   if ("ablehnung" in r) return { art: r.ablehnung! };
   return r.wert ? { art: "erledigt", sponsorId: r.wert.sponsor_id } : { art: "ungueltig" };
 }
@@ -320,7 +331,7 @@ export async function aktionAnlegen(
   const r = await huelle(d, async (tx) => {
     const [{ x }] = await tx`select intern.betreiber_aktion_anlegen(${pw}, ${d.adressen}, ${tx.json(w.werte as never)}) as x`;
     return x as { aktion_id: string } | null;
-  });
+  }, aktionsFehler);
   if ("ablehnung" in r) return { art: r.ablehnung! };
   return r.wert ? { art: "erledigt", aktionId: r.wert.aktion_id } : { art: "ungueltig" };
 }
@@ -340,7 +351,7 @@ export async function aktionSpeichern(
     const [{ x }] = await tx`
       select intern.betreiber_aktion_speichern(${pw}, ${d.adressen}, ${id}, ${tx.json(w.werte as never)}) as x`;
     return x;
-  });
+  }, aktionsFehler);
   if ("ablehnung" in r) return { art: r.ablehnung! };
   return r.wert ? { art: "erledigt" } : { art: "ungueltig" };
 }
@@ -375,7 +386,7 @@ export async function vereinHinzufuegen(
         select intern.betreiber_verein_hinzufuegen(${pw}, ${d.adressen}, ${aktion}, ${verein},
           ${kennungBilden(kurzname, zufall)}) as x`;
       return x as { uebernommen: boolean } | null;
-    });
+    }, aktionsFehler);
     if ("ablehnung" in r) {
       if (r.ablehnung === "kennung_vergeben") continue;
       return { art: r.ablehnung! };
@@ -397,7 +408,7 @@ export async function vereinEntfernen(
   const r = await huelle(d, async (tx) => {
     const [{ x }] = await tx`select intern.betreiber_verein_entfernen(${pw}, ${d.adressen}, ${id}) as x`;
     return x;
-  });
+  }, aktionsFehler);
   if ("ablehnung" in r) return { art: r.ablehnung! };
   return r.wert ? { art: "erledigt" } : { art: "ungueltig" };
 }
@@ -416,7 +427,7 @@ export async function kennungAendern(
   const r = await huelle(d, async (tx) => {
     const [{ x }] = await tx`select intern.betreiber_kennung_aendern(${pw}, ${d.adressen}, ${id}, ${neu}) as x`;
     return x;
-  });
+  }, aktionsFehler);
   if ("ablehnung" in r) return { art: r.ablehnung! };
   return r.wert ? { art: "erledigt" } : { art: "ungueltig" };
 }
@@ -429,7 +440,7 @@ export async function kennungAendern(
 export async function alleEinladen(
   d: VereinsAbhaengigkeiten,
   e: Grundlage & { aktionId: unknown },
-): Promise<Ergebnis<{ mails: Mail[] }>> {
+): Promise<Ergebnis<{ mails: Mail[]; unvollstaendig: boolean }>> {
   const pw = vorpruefung(d, e);
   if (typeof pw !== "string") return pw;
   const aktion = uuid(e.aktionId);
@@ -443,23 +454,31 @@ export async function alleEinladen(
     const gueltig = await aktionenLesen(d, e.token as string);
     return { art: gueltig ? "nicht_gefunden" : "ungueltig" };
   }
+  // Bricht ein späterer Verein ab, gehen die Mails der schon eingetragenen trotzdem hinaus:
+  // Sie haben einen Link und gelten als eingeladen (Abschnitt 3).
   const mails: Mail[] = [];
   for (const v of seite.vereine) {
     if (v.eingeladen || v.zurueckgezogen || !v.ansprechperson) continue;
     const linkToken = neuesToken();
-    const r = await huelle(d, async (tx) => {
-      const [{ x }] = await tx`
-        select intern.betreiber_einladen(${pw}, ${d.adressen}, ${v.verein_id},
-          ${vereinLinkPruefwert(d.sitzungSchluessel, linkToken)}, ${v.aktion_je_verein_id}) as x`;
-      return x as MailDaten | null;
-    });
+    let r: Awaited<ReturnType<typeof huelle<MailDaten | null>>>;
+    try {
+      r = await huelle(d, async (tx) => {
+        const [{ x }] = await tx`
+          select intern.betreiber_einladen(${pw}, ${d.adressen}, ${v.verein_id},
+            ${vereinLinkPruefwert(d.sitzungSchluessel, linkToken)}, ${v.aktion_je_verein_id}) as x`;
+        return x as MailDaten | null;
+      });
+    } catch (fehler) {
+      if (mails.length === 0) throw fehler;
+      return { art: "erledigt", mails, unvollstaendig: true };
+    }
     if ("ablehnung" in r) {
       // Ein Verein, der sich seit dem Lesen geändert hat, wird übersprungen.
       if (["keine_person", "schon_zurueckgezogen", "nicht_gefunden"].includes(r.ablehnung!)) continue;
-      return { art: r.ablehnung! };
+      return mails.length ? { art: "erledigt", mails, unvollstaendig: true } : { art: r.ablehnung! };
     }
-    if (!r.wert) return { art: "ungueltig" };
+    if (!r.wert) return mails.length ? { art: "erledigt", mails, unvollstaendig: true } : { art: "ungueltig" };
     mails.push(einladungsmail(d, r.wert, linkToken));
   }
-  return { art: "erledigt", mails };
+  return { art: "erledigt", mails, unvollstaendig: false };
 }
