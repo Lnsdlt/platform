@@ -2,7 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { betreiberSitzungPruefwert, sponsorLinkPruefwert } from "@/lib/betrieb/zugang";
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel } from "@/lib/sicherheit/schluessel";
-import { legeAktionAn, legeBetriebseinstellungAn, legeSponsorAn, legeTexteAn, type Texte } from "./testdaten";
+import {
+  freischaltenFuerTests,
+  legeAktionAn,
+  legeBetriebseinstellungAn,
+  legeSponsorAn,
+  legeTexteAn,
+  type Texte,
+} from "./testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
 import { imBetreiberzugang, imFristenzugang, imZugang, SPONSORROLLE } from "./vereinsvorgang";
 
@@ -394,12 +401,12 @@ describe("Freigeben", () => {
     expect(n).toBe(0);
   });
 
-  it("gibt es nur im Entwurf", async () => {
+  it("gibt es nur im Entwurf: Das Freischalten widerruft offene Anfragen", async () => {
     const aktion = await entwurf();
     const { token } = await anfragen(aktion);
     const pw = await stand(aktion);
-    await db.sql`select intern.aktion_freischalten(${aktion})`;
-    expect(await fehlercode(freigeben(token, pw))).toBe("HTF15");
+    await freischaltenFuerTests(db.sql, aktion);
+    expect(await fehlercode(freigeben(token, pw))).toBe("HTF21");
   });
 
   it("prüft den eingetippten Namen", async () => {

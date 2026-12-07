@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { Sql } from "postgres";
+import { AKTIONSSEITE_FASSUNG, MATERIAL_FASSUNG } from "../freigabe/fassungen.ts";
 
 // Erfundene Testdaten (Regel 2). Adressen nur unter beispiel.invalid.
 // Alle Funktionen schreiben über eine Verbindung mit vollen Rechten, nicht über die Anwendung.
@@ -91,11 +92,87 @@ export async function legeAktionAn(sql: Sql, e: AktionsEinstellungen): Promise<s
   await sql`
     insert into aktion_geld_je_teilnahme (aktion_id, betrag_cent, obergrenze_cent)
     values (${id}, ${e.betragCent ?? 300}, ${e.obergrenzeCent ?? 50_000})`;
-  if (e.freischalten ?? true) {
-    // Nur über die Freischalt-Funktion (Plan 3, B2). Sie übernimmt auch gültige Zusagen.
-    await sql`select intern.aktion_freischalten(${id})`;
-  }
+  if (e.freischalten ?? true) await freischaltenFuerTests(sql, id);
   return id;
+}
+
+/**
+ * Erfundene Freigabe des Sponsors für den aktuellen Stand (Plan 4a, Abschnitt 5), mit den
+ * Vorlagen aus intern.aktion_stand. Die Anfrage dazu ist schon verbraucht, ohne Name und Mail.
+ */
+export async function legeFreigabeAn(sql: Sql, aktionId: string): Promise<string> {
+  const [{ id }] = await sql`
+    with stand as (
+      select intern.aktion_stand(${aktionId}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG}) as s
+    ), anfrage as (
+      insert into sponsor_freigabe_anfrage (aktion_id, pruefwert, gueltig_bis, verbraucht_am, hinweis_version)
+      values (${aktionId}, ${testPruefwert()}, now() + interval '1 day', clock_timestamp(), 1)
+      returning id
+    ), freigabe as (
+      insert into sponsor_freigabe (
+        aktion_id, anfrage_id, name, stand_pruefwert, fassung_seite, fassung_material, datenschutzhinweis_version
+      )
+      select ${aktionId}, anfrage.id, 'Erika Beispiel', stand.s ->> 'pruefwert',
+             ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG}, 1
+      from anfrage, stand
+      returning id
+    ), vorlagen as (
+      insert into freigabe_vorlage (freigabe_id, kanal, tonlage, vorlage_id)
+      select freigabe.id, v.kanal, v.tonlage, v.vorlage_id
+      from freigabe, stand, jsonb_to_recordset(stand.s -> 'vorlagen') as v(vorlage_id uuid, kanal text, tonlage text)
+    )
+    select id from freigabe`;
+  return id;
+}
+
+/**
+ * Vorbereitung des Freischaltens in Tests (Plan 4a, Abschnitt 5, „Testhelfer“): Zählt kein
+ * Verein, legt sie einen erfundenen Hilfsverein ohne Zusage an, dann eine Freigabe des aktuellen
+ * Stands. Gleichzeitigkeitstests rufen sie vor dem eigentlichen Freischalten auf. Ergebnis: die
+ * Kennung der Freigabe.
+ */
+export async function bereiteFreischaltenVor(sql: Sql, aktionId: string): Promise<string> {
+  const [{ ohne }] = await sql`select intern.vereine_gezaehlt(${aktionId}) = 0 as ohne`;
+  if (ohne) {
+    const verein = await legeVereinAn(sql, `Hilfsverein ${zufall()}`);
+    await legeAktionJeVereinAn(sql, aktionId, verein, false);
+  }
+  return legeFreigabeAn(sql, aktionId);
+}
+
+/** intern.aktion_freischalten mit den aktuellen Fassungen, ohne Vorbereitung. */
+export function rufeFreischaltenAuf(sql: Sql, aktionId: string) {
+  return sql`
+    select intern.aktion_freischalten(${aktionId}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG}) as e`;
+}
+
+/**
+ * Freischalten für Tests: vorbereiten, dann vor dem Ende über intern.aktion_freischalten, die
+ * auch gültige Zusagen übernimmt. Eine schon beendete Aktion lässt sich so nicht mehr
+ * freischalten: Dann setzt der Helfer Status und Freigabe direkt über den Verwaltungszugang der
+ * Tests (wie legeBeendeteAktionAn im Plan). Keine Rolle der Anwendung kann diesen Weg gehen.
+ */
+export async function freischaltenFuerTests(sql: Sql, aktionId: string): Promise<void> {
+  const freigabe = await bereiteFreischaltenVor(sql, aktionId);
+  const [{ beendet }] = await sql`select ende <= now() as beendet from aktion where id = ${aktionId}`;
+  if (!beendet) {
+    await rufeFreischaltenAuf(sql, aktionId);
+    return;
+  }
+  await inTransaktion(sql, async (t) => {
+    await t`select set_config('hometurf.freischaltung', 'an', true)`;
+    await t`update aktion set status = 'freigeschaltet', sponsor_freigabe_id = ${freigabe} where id = ${aktionId}`;
+    await t`select set_config('hometurf.freischaltung', 'aus', true)`;
+  });
+}
+
+/** In einer Transaktion. Eine Transaktion von postgres.js hat kein begin, sie wird direkt genutzt. */
+async function inTransaktion(sql: Sql, f: (t: Sql) => Promise<void>): Promise<void> {
+  if (typeof (sql as Partial<Sql>).begin === "function") {
+    await sql.begin((tx) => f(tx as unknown as Sql));
+    return;
+  }
+  await f(sql);
 }
 
 export async function legeAktionJeVereinAn(

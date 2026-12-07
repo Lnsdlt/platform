@@ -48,6 +48,7 @@ const AUSNAHMEN_MATERIAL: Record<string, string> = {
   "src/lib/verein/ansprechperson.ts": "Verwaltung der Ansprechperson",
   "src/lib/mail/vereinsmail.ts": "Mails an Vereine, nicht Teil des Materials",
   "src/lib/db/testdaten.ts": "Erfundene Testdaten für lokale Skripte",
+  "src/lib/freigabe/fassungen.ts": "Nummern der Fassungen, erreicht über die Testdaten",
 };
 
 /** Layouts auf dem Pfad zu einer Seite, gefunden über die Ordner, nicht über Importe. */

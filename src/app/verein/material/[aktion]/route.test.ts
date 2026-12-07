@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_LOKALPASSWORT, APP_ROLLE } from "@/lib/db/supabase-nachbau";
 import {
+  freischaltenFuerTests,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
@@ -80,7 +81,7 @@ async function aktion(verein: string, o: { freischalten?: boolean; zugesagt?: bo
     freischalten: false,
   });
   const av = await legeAktionJeVereinAn(db.sql, a, verein, o.zugesagt ?? true);
-  if (o.freischalten ?? true) await db.sql`select intern.aktion_freischalten(${a})`;
+  if (o.freischalten ?? true) await freischaltenFuerTests(db.sql, a);
   return av;
 }
 

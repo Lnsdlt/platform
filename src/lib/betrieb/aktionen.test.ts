@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  freischaltenFuerTests,
   legeAktionAn,
   legeAktionJeVereinAn,
   legeAnsprechpersonAn,
@@ -327,7 +328,7 @@ describe("Aktion anlegen und speichern", () => {
     expect(a).toEqual({ region: "Odenwald", betrag_cent: 400 });
     expect(await eintraege(b.id, "aktion_geaendert")).toEqual([[aktion], [aktion]]);
 
-    await db.sql`select intern.aktion_freischalten(${aktion})`;
+    await freischaltenFuerTests(db.sql, aktion);
     expect(await aktionSpeichern(b.d, { ...b.g, aktionId: aktion, ...felder(sponsor_id) })).toEqual({
       art: "schon_freigeschaltet",
     });
@@ -389,7 +390,8 @@ describe("Vereine einer Aktion", () => {
 
   it("nach der Freischaltung: bis zur Höchstzahl, mit Übernahme, nicht nach dem Ende", async () => {
     const b = await betreiber();
-    const aktion = await laufend(2);
+    // Höchstzahl 3: Der Hilfsverein des Testhelfers zählt mit (Plan 4a, Abschnitt 5).
+    const aktion = await laufend(3);
     // Verein mit gültiger Zusage aus einer früheren freigeschalteten Aktion: wird übernommen.
     const mitZusage = await vereinMitPerson();
     const frueher = await laufend();
@@ -515,7 +517,7 @@ describe("Kennung ändern", () => {
     expect(await kennungAendern(b.d, { ...b.g, aktionJeVereinId: av, kennung: vergeben })).toEqual({
       art: "kennung_vergeben",
     });
-    await db.sql`select intern.aktion_freischalten(${aktion})`;
+    await freischaltenFuerTests(db.sql, aktion);
     expect(await kennungAendern(b.d, { ...b.g, aktionJeVereinId: av, kennung: `spaeter-${nummer}` })).toEqual({
       art: "schon_freigeschaltet",
     });

@@ -22,6 +22,10 @@ export function fehlerMeldung(fehler: unknown): string {
   if (code === "HTF02") return "Die Aktion ist schon freigeschaltet.";
   if (code === "HTF03") return "Ohne Betrag und Obergrenze lässt sich die Aktion nicht freischalten.";
   if (code === "HTF04") return "Der Sponsor der Aktion hat sich gerade geändert. Bitte neu versuchen.";
+  if (code === "HTF16") return "Die Aktion ist beendet.";
+  if (code === "HTF17") return "Die Aktion hat mehr Vereine als die Höchstzahl.";
+  if (code === "HTF24") return "Ohne Verein lässt sich die Aktion nicht freischalten.";
+  if (code === "HTF25") return "Ohne gültige Freigabe des Sponsors lässt sich die Aktion nicht freischalten.";
   // Eigener Code von intern.betreiber_zuruecksetzen.
   if (code === "HTF05") return "Zu dieser Adresse gibt es keinen Betreiber.";
   if (code !== null) return `Fehler: ${code}`;
