@@ -153,7 +153,7 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
         wert={a?.frist_unbestaetigt_tage}
         min={1}
       />
-      <Zahl name="pruefFrist" text="Prüffrist nach dem Ende in Tagen" wert={a?.pruef_frist_tage} min={0} />
+      <Zahl name="pruefFrist" text="Prüffrist nach dem Ende in Tagen" wert={a?.pruef_frist_tage} min={1} />
       <Zahl
         name="loeschfristOhneWerbung"
         text="Löschfrist ohne Werbe-Einwilligung in Tagen"

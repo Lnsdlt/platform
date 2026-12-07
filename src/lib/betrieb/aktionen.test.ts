@@ -154,6 +154,16 @@ async function laufend(hoechstzahlVereine = 30) {
 describe("aktionsWerte", () => {
   const sp = "00000000-0000-4000-8000-000000000000";
 
+  it("prüft die Fristen wie die CHECK-Bedingungen auf aktion [H1]", () => {
+    const fr = (pruefFrist: string, nachfrist: string, loeschfristOhneWerbung: string) =>
+      aktionsWerte(felder(sp, { pruefFrist, nachfrist, loeschfristOhneWerbung })).art;
+    expect(fr("2", "47", "30")).toBe("fristen_fehler");
+    expect(fr("2", "46", "30")).toBe("ok");
+    expect(fr("0", "0", "30")).toBe("fristen_fehler");
+    expect(fr("31", "48", "30")).toBe("fristen_fehler");
+    expect(fr("30", "48", "30")).toBe("ok");
+  });
+
   it("rechnet Beträge ohne Gleitkomma in Cent und Zeiten aus Berlin um", () => {
     const w = aktionsWerte(felder(sp, { betrag: "3,5", obergrenze: "1500,25" }));
     expect(w).toMatchObject({
@@ -643,7 +653,7 @@ describe("Liste erlaubter Felder", () => {
     );
     expect(Object.keys(seite!.vereine[0]).sort()).toEqual(
       [
-        "aktion_je_verein_id", "ansprechperson", "auffaellig", "eingeladen", "kennung", "letzte_teilnahme", "name", "teilnahmen",
+        "abrechnung", "aktion_je_verein_id", "ansprechperson", "auffaellig", "eingeladen", "kennung", "letzte_teilnahme", "name", "teilnahmen",
         "teilnahmen_7_tage", "verein_id", "zugesagt", "zurueckgezogen",
       ].sort(),
     );

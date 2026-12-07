@@ -25,6 +25,8 @@ import {
 // Hier gilt das für jede Tabelle in public. Kommt eine Tabelle dazu, schlägt der erste
 // Test fehl, bis sie hier eingetragen und ihre Trennung geprüft ist.
 const ALLE_TABELLEN = [
+  "abrechnung",
+  "abrechnung_verein",
   "adress_pruefwert",
   "aktion",
   "aktion_geld_je_teilnahme",
@@ -410,6 +412,7 @@ describe("Mandantentrennung", () => {
       "bestaetigungslink_verein",
       "betreiber_abgleichen",
       "betreiber_abmelden",
+      "betreiber_abrechnung_einfrieren",
       "betreiber_aktion",
       "betreiber_aktion_anlegen",
       "betreiber_aktion_freischalten",

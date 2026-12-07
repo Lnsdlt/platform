@@ -13,6 +13,7 @@ import {
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
 import { adressPruefwert, tokenPruefwert } from "@/lib/sicherheit/pruefwerte";
 import { fristenAbarbeiten } from "./fristen";
+import { imFristenzugang } from "@/lib/db/vereinsvorgang";
 import { loeschen } from "./links";
 import { anmelden } from "@/lib/anmeldung/anmelden";
 import { abh, eingabe, melde, naechste, S, seite as seiteMit } from "./testhilfe";
@@ -190,14 +191,16 @@ describe("Frist für unbestätigte Anmeldungen", () => {
 });
 
 describe("Löschfrist für Fans ohne Werbe-Einwilligung [P9]", () => {
-  // Prüffrist länger als die Löschfrist, damit die Nachweise hier noch zu sehen sind.
-  const fristen = { pruefFristTage: 90, loeschfristOhneWerbungTage: 30 };
+  // Die Löschfrist ist nie kürzer als die Prüffrist (Plan 4b, Abschnitt 1, [H1]). Damit die
+  // Nachweise hier noch zu sehen sind, läuft nur der Teil fans, nicht danach der Teil pruefung.
+  const fristen = { pruefFristTage: 30, loeschfristOhneWerbungTage: 30 };
+  const nurFans = () => imFristenzugang(db.appSql, (tx) => tx`select intern.fristen('fans')`);
 
   it("entfernt Name und Adresse nach der Frist, Teilnahme und Nachweis mit Prüfwert bleiben", async () => {
     const aktion = await aktionBeendetVor(31, fristen);
     const ohne = await fanMitTeilnahme(aktion, { werbung: "keine" });
     const abgemeldet = await fanMitTeilnahme(aktion, { werbung: "widerrufen" });
-    await fristenAbarbeiten(abh(db));
+    await nurFans();
     for (const d of [ohne, abgemeldet]) {
       expect(await gibtFan(d.fan)).toBe(false);
       const t = await teilnahme(d.teilnahme);
@@ -224,7 +227,7 @@ describe("Löschfrist für Fans ohne Werbe-Einwilligung [P9]", () => {
       fan: { id: teils.fan, email: teils.email },
       angemeldetVorTagen: 1,
     });
-    await fristenAbarbeiten(abh(db));
+    await nurFans();
     expect(await gibtFan(mitWerbung.fan)).toBe(true);
     expect(await gibtFan(nochNicht.fan)).toBe(true);
     expect(await gibtFan(teils.fan)).toBe(true);
@@ -257,10 +260,13 @@ describe("Prüffrist", () => {
     expect(await gibtFan(bleibt.fan)).toBe(true);
   });
 
-  it("wartet die Prüffrist ab und mindestens bis Ende plus Nachfrist (Regel 15)", async () => {
+  // Dass die Prüffrist erst nach Ende plus Nachfrist endet, sichert seit Plan 4b die CHECK-Bedingung
+  // auf aktion [H1]; getrennt prüfen lässt sich der Fall Nachfrist nicht mehr.
+  it("wartet die Prüffrist ab (Regel 15)", async () => {
     const nochNicht = await fanMitTeilnahme(await aktionBeendetVor(13, { pruefFristTage: 14 }), { werbung: "aktiv" });
+    // Kürzeste erlaubte Prüffrist bei 48 Stunden Nachfrist: 3 Tage (Prüffrist × 24 > Nachfrist + 1).
     const inNachfrist = await fanMitTeilnahme(
-      await aktionBeendetVor(1, { pruefFristTage: 0, nachfristStunden: 48 }),
+      await aktionBeendetVor(1, { pruefFristTage: 3, nachfristStunden: 48 }),
       { werbung: "aktiv" },
     );
     await fristenAbarbeiten(abh(db));
@@ -277,7 +283,7 @@ describe("Gleichzeitig mit Löschen", () => {
     // unbestätigter Teilnahme. Fristen und Löschen laufen gleichzeitig, mehrmals.
     for (let runde = 0; runde < 5; runde++) {
       const email = `gleichzeitig-${naechste()}@beispiel.invalid`;
-      const alt = await fanMitTeilnahme(await aktionBeendetVor(31, { pruefFristTage: 90 }), { email });
+      const alt = await fanMitTeilnahme(await aktionBeendetVor(31, { pruefFristTage: 30, loeschfristOhneWerbungTage: 30 }), { email });
       const offen = await fanMitTeilnahme(await aktionBeendetVor(-10), { email, bestaetigt: false, angemeldetVorTagen: 8 });
       // Löschlink mit bekanntem Token für den zweiten Fan.
       const klartext = randomBytes(32).toString("base64url");

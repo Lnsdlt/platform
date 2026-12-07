@@ -179,6 +179,9 @@ describe("Geldzähler (Regel 10, Regel 14)", () => {
       select table_name || '.' || column_name as spalte from information_schema.columns
       where table_schema = 'public' and column_name like '%cent%' order by 1`;
     expect(cent.map((z) => z.spalte)).toEqual([
+      // Eingefrorene Auszahlungsgrundlage (Plan 4b, Abschnitt 5): einmal aus den Datensätzen
+      // gerechnet und nur angefügt (Regel 12), kein hochgezählter Stand.
+      "abrechnung_verein.grundbetrag_cent",
       "aktion_geld_je_teilnahme.betrag_cent",
       "aktion_geld_je_teilnahme.obergrenze_cent",
       // Unveränderliche Momentaufnahme der Einstellung in der Zusage (Plan 3, B1), kein Stand.

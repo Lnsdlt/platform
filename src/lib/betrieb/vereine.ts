@@ -79,7 +79,9 @@ export type Ablehnung =
   | "ohne_verein"
   | "ohne_freigabe"
   | "zu_frueh"
-  | "passt_nicht";
+  | "passt_nicht"
+  | "schon_eingefroren"
+  | "einfrieren_zu_frueh";
 
 export type Ergebnis<T = unknown> = ({ art: "erledigt" } & T) | { art: Ablehnung };
 
