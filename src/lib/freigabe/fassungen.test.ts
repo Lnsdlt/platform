@@ -22,7 +22,7 @@ const AKTIONSSEITE: Record<number, string> = {
   4: "e6e029f8a671a34f44d6e41c6d18a2e50ff5433d0ba23fdc38aaf8c3ea580649",
   5: "d9286099f20c77cc2aee9e46ee589c60dcec9189fe3192f9b6eb0797769bc75c",
   6: "77f743dca8bc73ea953f0e374da6eed298f2eb3b2cd040edef00f2c5b6293e90",
-  7: "320664a396dc6e31f99b2e335a6006e10c20e1ad8dc7bf48fa2f75bb163ed138",
+  7: "061da8bc573fec6e7ea1312b5e81559f23b95f208d4d3b4733ab9d6cf9e04628",
 };
 const MATERIAL: Record<number, string> = {
   1: "59649fd7c0660d6b9d1789bcb7c7e2343fb2ce5e91949588472e9ad916c7f4c9",

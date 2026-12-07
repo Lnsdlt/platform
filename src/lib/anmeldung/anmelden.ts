@@ -105,7 +105,8 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
     hoechstalterMinuten: seite.zeiten.hoechstalter_minuten as number,
   };
   // Bei echter Signatur ein offener Hinweis: Menschen sollen merken, dass nichts passiert ist.
-  // Ein Bot erfährt dabei nur, was die Marke selbst schon zeigt.
+  // Ein Bot kann so die Mindestzeit ausprobieren. Das ist bewusst in Kauf genommen (Plan 5-C),
+  // Falle, Ratenbegrenzung und Bestätigung per Mail bleiben.
   const marke = formularMarkeStand(d.schluessel, e.marke, e.kennung, zeiten, new Date());
   if (marke === "zu_schnell" || marke === "abgelaufen") return { art: marke };
   if (marke !== "gueltig") return NEUTRAL;

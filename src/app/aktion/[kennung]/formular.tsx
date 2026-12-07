@@ -9,8 +9,14 @@ import { absaetze, ANTWORT_TEXT, datenschutzSatz, FELD_TEXT, verlosungSatz } fro
 type Aktion = (vorher: FormularAntwort | null, formData: FormData) => Promise<FormularAntwort>;
 type Erneuern = () => Promise<string | null>;
 
-/** Abstand, in dem die Seite still eine neue Formularmarke holt (5-C). Kürzer als das Höchstalter. */
-export const MARKE_ERNEUERN_MS = 5 * 60_000;
+/** Abstand, in dem die offene Seite still eine neue Formularmarke holt (5-C). Kürzer als das Höchstalter. */
+const MARKE_ERNEUERN_MS = 5 * 60_000;
+/**
+ * Beim Zurückkehren in einen ruhenden Tab erst nach dieser Zeit: Eine frische Marke lässt die
+ * Mindestzeit neu beginnen, und wer zurückkommt, tippt oft sofort. Ist die Marke doch abgelaufen,
+ * kommt der Hinweis und die Seite holt eine neue.
+ */
+const MARKE_RUHE_MS = 30 * 60_000;
 
 /** Platzhalter für die Vorschau: Sie hat keine Aktion, das Formular sendet nie etwas ab. */
 async function keineAktion(): Promise<FormularAntwort> {
@@ -161,14 +167,17 @@ function Text({ text }: { text: string }) {
 
 /**
  * Formularmarke, still erneuert (Plan Bauschritt 5, 5-C): in festem Abstand, beim Zurückkehren
- * in einen ruhenden Tab und nach der Antwort "abgelaufen". Nach "zu_schnell" bleibt sie, damit
+ * in einen lange ruhenden Tab und nach der Antwort "abgelaufen". Nach "zu_schnell" bleibt sie, damit
  * die Wartezeit nicht neu beginnt. Ohne erneuern (Vorschau) bleibt die Marke der Seite.
  */
 function useErneuerteMarke(start: string, erneuern: Erneuern | undefined, antwort: FormularAntwort | null): string {
   const [marke, setMarke] = useState(start);
 
+  // Nach einer abschließenden Antwort ist das Formular weg, dann wird nichts mehr geholt.
+  const fertig = antwort?.art === "angenommen" || antwort?.art === "nicht_offen" || antwort?.art === "gesperrt";
+
   useEffect(() => {
-    if (!erneuern) return;
+    if (!erneuern || fertig) return;
     let geholt = Date.now();
     let aktiv = true;
     const holen = () => {
@@ -180,7 +189,7 @@ function useErneuerteMarke(start: string, erneuern: Erneuern | undefined, antwor
     const takt = window.setInterval(holen, MARKE_ERNEUERN_MS);
     // Timer ruhen in Tabs im Hintergrund und bei schlafendem Gerät.
     const sichtbar = () => {
-      if (document.visibilityState === "visible" && Date.now() - geholt >= MARKE_ERNEUERN_MS) holen();
+      if (document.visibilityState === "visible" && Date.now() - geholt >= MARKE_RUHE_MS) holen();
     };
     document.addEventListener("visibilitychange", sichtbar);
     return () => {
@@ -188,7 +197,7 @@ function useErneuerteMarke(start: string, erneuern: Erneuern | undefined, antwor
       window.clearInterval(takt);
       document.removeEventListener("visibilitychange", sichtbar);
     };
-  }, [erneuern]);
+  }, [erneuern, fertig]);
 
   useEffect(() => {
     if (!erneuern || antwort?.art !== "abgelaufen") return;
