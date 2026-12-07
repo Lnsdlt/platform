@@ -277,6 +277,28 @@ describe("Prüffrist", () => {
   });
 });
 
+describe("Prüffrist ohne Abrechnung (Plan 4b, C1b)", () => {
+  it("löscht die Prüfmerkmale erst, wenn die Aktion eine Abrechnung hat", async () => {
+    const aktion = await aktionBeendetVor(15, { pruefFristTage: 14, loeschfristOhneWerbungTage: 30 });
+    const d = await fanMitTeilnahme(aktion, { werbung: "aktiv" });
+    // Nachweis eines gelöschten Fans: die dritte Löschstelle des Teils pruefung.
+    const geloescht = await fanMitTeilnahme(aktion);
+    await db.sql`update einwilligung_ereignis set fan_id = null where fan_id = ${geloescht.fan}`;
+    await db.sql`delete from fan where id = ${geloescht.fan}`;
+    const nurPruefung = () => imFristenzugang(db.appSql, (tx) => tx`select intern.fristen('pruefung')`);
+    await nurPruefung();
+    expect(await db.sql`select 1 from adress_pruefwert where teilnahme_id = ${d.teilnahme}`).toHaveLength(1);
+    expect((await teilnahme(d.teilnahme)).pruef_domain).toBe("beispiel.invalid");
+    expect((await ereignisseZu(geloescht.teilnahme)).length).toBeGreaterThan(0);
+    await db.sql`select intern.abrechnung_einfrieren(${aktion}, 'automatisch', null)`;
+    await nurPruefung();
+    expect(await db.sql`select 1 from adress_pruefwert where teilnahme_id = ${d.teilnahme}`).toHaveLength(0);
+    expect((await teilnahme(d.teilnahme)).pruef_domain).toBeNull();
+    expect(await ereignisseZu(geloescht.teilnahme)).toHaveLength(0);
+    expect((await ereignisseZu(d.teilnahme)).length).toBeGreaterThan(0);
+  });
+});
+
 describe("Gleichzeitig mit Löschen", () => {
   it("verklemmt sich nicht mit einer Löschung über mehrere Vereine", async () => {
     // Zwei Fans derselben Adresse: einer fällig für die Löschfrist, einer mit abgelaufener

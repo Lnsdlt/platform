@@ -1,9 +1,5 @@
 import type { ProtokollEintrag } from "@/lib/betrieb/zugang";
-import { HANDLUNG_TEXT } from "./texte";
-
-export function zeitpunkt(datum: Date): string {
-  return datum.toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "medium" });
-}
+import { HANDLUNG_TEXT, zeitpunkt } from "./texte";
 
 /** Einträge des Betriebsprotokolls als schlichte Tabelle. Zeigt nur Ids, keine Adressen. */
 export function ProtokollTabelle({ eintraege }: { eintraege: ProtokollEintrag[] }) {

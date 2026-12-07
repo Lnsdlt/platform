@@ -13,6 +13,8 @@ import {
   type Texte,
 } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
+import { fristenAbarbeiten } from "@/lib/fan/fristen";
+import { imFristenzugang } from "@/lib/db/vereinsvorgang";
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schluessel";
 import { abrechnungEinfrieren } from "./abrechnung";
@@ -300,6 +302,83 @@ describe("Einfrieren", () => {
     const nachher = await aktionLesen(b.d, b.token, aktion);
     expect(nachher!.abrechnung).toMatchObject({ art: "hand" });
     expect(zeile(nachher).abrechnung).toEqual({ gezaehlt: 1, gestrichen: 0, grundbetrag_cent: 300 });
+  });
+});
+
+describe("Täglicher Lauf, Teil abrechnung (C1b)", () => {
+  /** Aktion, deren Prüffrist vor einer Stunde endete: Ende vor 3 Tagen plus Stunde, Prüffrist 3 Tage. */
+  async function faellig() {
+    return beendet({ ende: new Date(Date.now() - 3 * TAG - STUNDE), pruefFristTage: 3, loeschfristOhneWerbungTage: 3 });
+  }
+  async function abrechnungVon(aktion: string) {
+    const [r] = await db.sql`select art, betreiber_id from abrechnung where aktion_id = ${aktion}`;
+    return r;
+  }
+
+  it("friert nach dem Ende der Prüffrist ein, als erster Teil vor dem Löschen", async () => {
+    const aktion = await faellig();
+    const a = await verein(aktion);
+    const t = await teilnahme(a.av, a.v, new Date(Date.now() - 4 * TAG));
+    await db.sql`update teilnahme set pruef_domain = 'beispiel.invalid', pruef_ip_wert = 'erfunden' where id = ${t}`;
+    // Noch in der Prüffrist: nichts.
+    const vorher = await beendet({ ende: new Date(Date.now() - 2 * TAG), pruefFristTage: 3, loeschfristOhneWerbungTage: 3 });
+    const bericht = await fristenAbarbeiten({ sql: db.appSql });
+    expect(bericht.abrechnung).toBeGreaterThanOrEqual(1);
+    expect(await abrechnungVon(aktion)).toEqual({ art: "automatisch", betreiber_id: null });
+    expect(await abrechnungVon(vorher)).toBeUndefined();
+    expect(await zeilen(aktion)).toEqual([expect.objectContaining({ av: a.av, gezaehlt: 1, gestrichen: 0, cent: 300 })]);
+    // Im selben Lauf danach: pruefung leert die Merkmale, die Teilnahme bleibt gezählt.
+    const [z] = await db.sql`select pruef_domain, pruef_ip_wert, bestaetigt_am from teilnahme where id = ${t}`;
+    expect([z.pruef_domain, z.pruef_ip_wert]).toEqual([null, null]);
+    expect(z.bestaetigt_am).not.toBeNull();
+    // Schlüssel des Berichts: abrechnung zuerst.
+    expect(Object.keys(bericht)[0]).toBe("abrechnung");
+    // Ein zweiter Lauf friert nichts mehr ein.
+    await fristenAbarbeiten({ sql: db.appSql });
+    const [{ n }] = await db.sql`select count(*)::int as n from abrechnung where aktion_id = ${aktion}`;
+    expect(n).toBe(1);
+  });
+
+  it("eine scheiternde Aktion hält den Lauf nicht auf und bleibt ohne Abrechnung", async () => {
+    // Der Lauf geht nach Kennung vor: die kleinste und die größte scheitern, die mittlere nicht.
+    // So liegt die gute Aktion sicher hinter einer gescheiterten.
+    const [erste, gut, letzte] = (await Promise.all([faellig(), faellig(), faellig()])).sort();
+    const merkmal = async (aktion: string) => {
+      const a = await verein(aktion);
+      const t = await teilnahme(a.av, a.v, new Date(Date.now() - 4 * TAG));
+      // IP-Prüfwert statt Domain: Die Domain entfernt schon das Löschen des Fans nach der Löschfrist.
+      await db.sql`update teilnahme set pruef_ip_wert = 'erfunden' where id = ${t}`;
+      return t;
+    };
+    const tKaputt = await merkmal(erste);
+    const tGut = await merkmal(gut);
+    // Nur in der Testdatenbank: Betrag und Obergrenze fehlen, das Einfrieren scheitert.
+    await db.sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`delete from aktion_geld_je_teilnahme where aktion_id in (${erste}, ${letzte})`;
+    });
+    // Der ganze Lauf: Er endet ohne Fehler, und die Teile nach abrechnung laufen weiter.
+    const bericht = await fristenAbarbeiten({ sql: db.appSql });
+    expect(bericht.abrechnung).toBeGreaterThanOrEqual(1);
+    expect(await abrechnungVon(erste)).toBeUndefined();
+    expect(await abrechnungVon(letzte)).toBeUndefined();
+    expect(await abrechnungVon(gut)).toMatchObject({ art: "automatisch" });
+    // Ohne Abrechnung bleiben die Prüfmerkmale; mit ihr löscht sie der Teil pruefung im selben Lauf.
+    const ip = async (t: string) => (await db.sql`select pruef_ip_wert from teilnahme where id = ${t}`)[0].pruef_ip_wert;
+    expect(await ip(tKaputt)).toBe("erfunden");
+    expect(await ip(tGut)).toBeNull();
+  });
+
+  it("lässt Entwürfe und schon eingefrorene Aktionen in Ruhe", async () => {
+    const b = await betreiber();
+    const entwurf = await beendet({
+      ende: new Date(Date.now() - 3 * TAG - STUNDE), pruefFristTage: 3, loeschfristOhneWerbungTage: 3, freischalten: false,
+    });
+    const hand = await faellig();
+    await db.sql`select intern.abrechnung_einfrieren(${hand}, 'hand', ${b.id})`;
+    await imFristenzugang(db.appSql, (tx) => tx`select intern.fristen('abrechnung')`);
+    expect(await abrechnungVon(entwurf)).toBeUndefined();
+    expect(await abrechnungVon(hand)).toEqual({ art: "hand", betreiber_id: b.id });
   });
 });
 

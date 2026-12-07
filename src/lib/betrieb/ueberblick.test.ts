@@ -14,7 +14,7 @@ import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schluessel";
 import { aktionLesen, type AktionSeite } from "./aktionen";
-import { aktionUeberblick, sortierungLesen, vereinsZeilen, type StartAktion } from "./ueberblick";
+import { aktionUeberblick, pruefWarnung, sortierungLesen, vereinsZeilen, type StartAktion } from "./ueberblick";
 import { betreiberSitzungPruefwert, betriebsStartseite, type BetriebsAbhaengigkeiten } from "./zugang";
 
 // Überblick während der Laufzeit (Plan 4b, Abschnitt 3, Zeile A) gegen eine echte
@@ -27,6 +27,7 @@ const S: Schluessel = {
 };
 const BS = leseBetreiberSchluessel({ BETREIBER_SCHLUESSEL: "test-betreiber-schluessel-nur-fuer-tests-00005" }, "test", []);
 const TAG = 24 * 3600 * 1000;
+const STUNDE = 3600 * 1000;
 
 let db: Testdatenbank;
 let texte: Texte;
@@ -184,6 +185,56 @@ describe("Startseite", () => {
         "pruef_frist_tage", "teilnahmen", "titel",
       ].sort(),
     );
+  });
+
+  it("zeigt Aktionen mit Abrechnung nicht mehr", async () => {
+    const b = await betreiber();
+    const sponsor = await legeSponsorAn(db.sql);
+    const aktion = await legeAktionAn(db.sql, {
+      sponsorId: sponsor, texte, beginn: new Date(Date.now() - 10 * TAG), ende: new Date(Date.now() - 3 * TAG), nachfristStunden: 24,
+    });
+    expect((await betriebsStartseite(b.d, b.token))!.aktionen.some((x) => x.id === aktion)).toBe(true);
+    await db.sql`select intern.abrechnung_einfrieren(${aktion}, 'automatisch', null)`;
+    expect((await betriebsStartseite(b.d, b.token))!.aktionen.some((x) => x.id === aktion)).toBe(false);
+  });
+});
+
+describe("Warnung zur Prüffrist", () => {
+  it("genau ab 7 Tagen vor dem Ende der Prüffrist, danach fällig bis zum nächsten Lauf, dann gescheitert", () => {
+    const a = { ende: "2027-04-30T16:00:00Z", pruef_frist_tage: 14 };
+    const pruefEnde = Date.parse("2027-05-14T16:00:00Z");
+    const laufVorher = new Date(pruefEnde - 1);
+    expect(pruefWarnung(a, new Date(pruefEnde - 7 * TAG - 1), laufVorher)).toBeNull();
+    expect(pruefWarnung(a, new Date(pruefEnde - 7 * TAG), laufVorher)).toBe("bald");
+    expect(pruefWarnung(a, new Date(pruefEnde - 1), laufVorher)).toBe("bald");
+    // Nach dem Ende, aber noch kein Lauf danach: kein Fehler, nur fällig.
+    expect(pruefWarnung(a, new Date(pruefEnde), laufVorher)).toBe("faellig");
+    expect(pruefWarnung(a, new Date(pruefEnde + TAG), null)).toBe("faellig");
+    // Ein Lauf, eingetragen kurz nach dem Ende, kann vor dem Ende begonnen haben: noch fällig.
+    expect(pruefWarnung(a, new Date(pruefEnde + TAG), new Date(pruefEnde + STUNDE - 1))).toBe("faellig");
+    // Ab einer Stunde danach hätte er einfrieren müssen.
+    expect(pruefWarnung(a, new Date(pruefEnde + TAG), new Date(pruefEnde + STUNDE))).toBe("vorbei");
+  });
+
+  it("rechnet wie intern.pruef_ende in Tagen zu 24 Stunden, auch über die Zeitumstellung", async () => {
+    // Ende vor der Umstellung auf Winterzeit, Prüffrist darüber hinweg.
+    const sponsor = await legeSponsorAn(db.sql);
+    const ende = new Date("2027-10-20T16:00:00Z");
+    const aktion = await legeAktionAn(db.sql, {
+      sponsorId: sponsor, texte, beginn: new Date("2027-10-01T08:00:00Z"), ende, pruefFristTage: 14, freischalten: false,
+    });
+    const [{ pe }] = await db.sql`select intern.pruef_ende(${aktion}) as pe`;
+    // Gleiches Ergebnis in jeder Zeitzone der Sitzung.
+    for (const zone of ["Europe/Berlin", "America/New_York"]) {
+      const [{ z }] = await db.sql.begin(async (tx) => {
+        await tx`select set_config('timezone', ${zone}, true)`;
+        return tx`select intern.pruef_ende(${aktion}) as z`;
+      });
+      expect(z.getTime()).toBe(pe.getTime());
+    }
+    expect(pe.getTime()).toBe(ende.getTime() + 14 * TAG);
+    expect(pruefWarnung({ ende: ende.toISOString(), pruef_frist_tage: 14 }, pe, null)).toBe("faellig");
+    expect(pruefWarnung({ ende: ende.toISOString(), pruef_frist_tage: 14 }, new Date(pe.getTime() - 1), null)).toBe("bald");
   });
 });
 

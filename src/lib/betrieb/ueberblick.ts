@@ -46,7 +46,7 @@ export function aktionUeberblick(a: StartAktion, jetzt: Date): AktionUeberblick 
   const fristen: [FristArt, number][] = [
     ["ende", ende],
     ["nachfrist", ende + a.nachfrist_stunden * 3600 * 1000],
-    ["pruefung", ende + a.pruef_frist_tage * TAG],
+    ["pruefung", pruefEndeVon(a).getTime()],
   ];
   const naechste = fristen.find(([, t]) => jetzt.getTime() < t);
   return {
@@ -54,6 +54,39 @@ export function aktionUeberblick(a: StartAktion, jetzt: Date): AktionUeberblick 
     betragCent: a.teilnahmen.reduce((summe, n) => summe + erreicht(a, n).cent, 0),
     naechsteFrist: naechste ? { art: naechste[0], zeitpunkt: new Date(naechste[1]) } : null,
   };
+}
+
+/** Ende der Prüffrist wie intern.pruef_ende: Ende plus Tage zu 24 Stunden. */
+export function pruefEndeVon(a: Pick<StartAktion, "ende" | "pruef_frist_tage">): Date {
+  return new Date(new Date(a.ende).getTime() + a.pruef_frist_tage * TAG);
+}
+
+/** Tage vor dem Ende der Prüffrist, ab denen die Startseite warnt (Plan 4b, Abschnitt 1, B3). */
+export const WARNUNG_TAGE = 7;
+
+export type PruefWarnung = "bald" | "faellig" | "vorbei";
+
+/** Abstand nach dem Ende der Prüffrist, ab dem ein Lauf sicher nach dem Ende begonnen hat. */
+const LAUF_ABSTAND = 60 * 60 * 1000;
+
+/**
+ * Warnung zur Prüffrist einer Aktion ohne Abrechnung (die Startseite zeigt nur solche): "bald" ab
+ * 7 Tagen vor dem Ende der Prüffrist; danach "faellig", bis ein Lauf der Fristen mindestens eine
+ * Stunde nach dem Ende der Prüffrist eingetragen wurde, und erst dann "vorbei", weil das Einfrieren
+ * im Lauf gescheitert ist. Der Abstand deckt die Dauer des Laufs: Eingetragen wird er am Ende,
+ * eingefroren am Anfang. Sonst null.
+ */
+export function pruefWarnung(
+  a: Pick<StartAktion, "ende" | "pruef_frist_tage">,
+  jetzt: Date,
+  letzterFristenlauf: Date | null,
+): PruefWarnung | null {
+  const pruefEnde = pruefEndeVon(a).getTime();
+  if (jetzt.getTime() >= pruefEnde) {
+    return letzterFristenlauf && letzterFristenlauf.getTime() >= pruefEnde + LAUF_ABSTAND ? "vorbei" : "faellig";
+  }
+  if (jetzt.getTime() >= pruefEnde - WARNUNG_TAGE * TAG) return "bald";
+  return null;
 }
 
 export const SORTIERUNGEN = ["name", "teilnahmen", "letzte", "sieben_tage"] as const;

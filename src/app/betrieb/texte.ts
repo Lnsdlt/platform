@@ -1,6 +1,7 @@
 // Texte und Feldnamen des Betreiberbereichs (Plan 4a, Abschnitt 10). Schlichtes HTML ohne eigene
 // Gestaltung. Fehlermeldungen nennen nie Personendaten.
 
+import type { PruefWarnung } from "@/lib/betrieb/ueberblick";
 import { FRISTEN_WARNUNG_STUNDEN } from "@/lib/fristen/warnung";
 
 export type LoginAntwort =
@@ -106,3 +107,16 @@ export const FRISTEN_TEXT = {
   keinLauf: "Es gab noch keinen Lauf der Fristen.",
   warnung: `Der tägliche Lauf der Fristen fehlt seit mehr als ${FRISTEN_WARNUNG_STUNDEN} Stunden. Bitte die Zeitpläne in Vercel und die Logs von /api/fristen prüfen.`,
 };
+
+/** Zeitpunkt für Anzeigen im Betreiberbereich, immer nach Europe/Berlin. */
+export function zeitpunkt(datum: Date): string {
+  return datum.toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "medium" });
+}
+
+/** Text der Warnung zur Prüffrist auf der Startseite (Plan 4b, Abschnitt 1), Zeitpunkt nach Europe/Berlin. */
+export function pruefWarnungText(w: PruefWarnung, pruefEnde: Date): string {
+  const z = zeitpunkt(pruefEnde);
+  if (w === "bald") return `Die Prüffrist endet am ${z}. Danach friert der tägliche Lauf die Abrechnung ein.`;
+  if (w === "faellig") return `Die Prüffrist endete am ${z}. Der nächste tägliche Lauf friert die Abrechnung ein.`;
+  return `Die Prüffrist endete am ${z}, aber die Abrechnung ist nicht eingefroren; der tägliche Lauf ist damit gescheitert. Bitte die Ursache beheben und von Hand einfrieren. Bis dahin bleiben die Prüfmerkmale liegen.`;
+}

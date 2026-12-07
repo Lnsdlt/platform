@@ -45,7 +45,7 @@ Die Reihenfolge ist fest. Die Plattform setzt sie durch, weil der nächtliche La
 | Prüfung | `ende + nachfrist_stunden + 1 Stunde` | Streichen und Aufheben, Einfrieren | Auslosen |
 | Abgerechnet | Einfrieren (Stichtag), spätestens im ersten nächtlichen Lauf nach dem Ende der Prüffrist | Korrekturen, Vermerke zur Auszahlung, Auslosen bis zur Löschfrist, Bericht | Streichen und Aufheben |
 
-- **Ende der Prüffrist** heißt überall `intern.pruef_ende(aktion)` = `ende + pruef_frist_tage`. Eine Hilfsfunktion, damit es genau eine Definition gibt. Die zwei Bedingungen `now() >= …` im bestehenden Teil `pruefung` (Ende plus Prüffrist, Ende plus Nachfrist) ergeben wegen der CHECK-Bedingung unten denselben Zeitpunkt.
+- **Ende der Prüffrist** heißt überall `intern.pruef_ende(aktion)` = `ende + pruef_frist_tage × 24 Stunden`. Eine Hilfsfunktion, damit es genau eine Definition gibt. Die zwei Bedingungen `now() >= …` im bestehenden Teil `pruefung` (Ende plus Prüffrist, Ende plus Nachfrist) ergeben wegen der CHECK-Bedingung unten denselben Zeitpunkt.
 - **Bedingungen an die Aktion (C1), als CHECK auf `aktion`, damit sie für jeden Weg gelten:**
   - `pruef_frist_tage × 24 > nachfrist_stunden + 1` **[H1]**. Sonst gäbe es kein Fenster zum Prüfen, und das Netz könnte vor dem Ende der Nachfrist einfrieren.
   - `loeschfrist_ohne_werbung_tage ≥ pruef_frist_tage`, immer **[H1]**. Sonst löscht der Teil `fans` vor dem Einfrieren die Fans ohne Werbe-Einwilligung und `intern.fan_entfernen` leert dabei ihre Domains. Die Prüfansicht verlöre die Domain-Anzeige; die übrigen Merkmale bleiben.
@@ -56,7 +56,7 @@ Die Reihenfolge ist fest. Die Plattform setzt sie durch, weil der nächtliche La
 - **Bekannte Grenze:** `abrechnung` läuft vor `fans`. Nur wenn `pruef_ende` genau zwischen beide Teile fällt und die Löschfrist gleich der Prüffrist ist, kann `fans` zuerst löschen. Das betrifft nur die Domain-Anzeige.
 - **Verlosung nach dem Einfrieren:** Ausgelost wird unter den endgültigen Teilnahmen, solange `ende + loeschfrist_ohne_werbung_tage` nicht vorbei ist. Danach lehnt „Auslosen“ mit eigenem Fehlercode ab, statt still mit kleinerem Topf zu ziehen; sonst wären nur noch Fans mit Werbe-Einwilligung im Topf, also faktisch eine Kopplung (Abschnitt 9). Die Startseite warnt 7 Tage vorher.
 - **Bei Verlosung (E):** Die CHECK-Bedingung verschärft sich zu `loeschfrist_ohne_werbung_tage ≥ pruef_frist_tage + 14`. Weil das Netz erst im ersten Lauf nach `pruef_ende` einfriert, bleiben mindestens etwa 13 Tage zum Auslosen **[H1]**. Für `frist_gewinner_tage` gibt es keine Bedingung: Ist sie zu kurz, bekommt ein später Nachrücker keine Mail mehr (Abschnitt 9).
-- **Zeit:** `beginn` und `ende` sind Zeitpunkte, die der Betreiber in Europe/Berlin eingibt (4a). Fristen in Tagen rechnen wie alle bestehenden Fristen mit `make_interval` in der Zeitzone der Sitzung, also UTC, ein Tag sind 24 Stunden. Die Anzeige erfolgt in Europe/Berlin.
+- **Zeit:** `beginn` und `ende` sind Zeitpunkte, die der Betreiber in Europe/Berlin eingibt (4a). Das Ende der Prüffrist rechnet `intern.pruef_ende` in Stunden (24 × Tage), unabhängig von der Zeitzone der Sitzung; der Teil `pruefung` nutzt diese Funktion. Die übrigen bestehenden Fristen in Tagen (etwa die Löschfrist) rechnen weiter mit `make_interval(days => …)` in der Zeitzone der Sitzung. Diese muss deshalb UTC bleiben, sonst weichen sie über die Zeitumstellung um bis zu eine Stunde ab. Die Anzeige erfolgt in Europe/Berlin.
 
 ## 2. Datenmodell und Rechte
 
