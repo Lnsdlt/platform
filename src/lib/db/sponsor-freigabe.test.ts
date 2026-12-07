@@ -353,6 +353,22 @@ describe("Freigeben", () => {
     expect(await fehlercode(freigeben(token, pw))).toBe("HTF21");
   });
 
+  it("gibt es nur im Entwurf: eine noch offene Anfrage zu einer freigeschalteten Aktion gibt HTF15", async () => {
+    // Der direkte Weg des Testhelfers für beendete Aktionen widerruft keine Anfragen.
+    const aktion = await legeAktionAn(db.sql, {
+      sponsorId: await legeSponsorAn(db.sql, `Beispiel Sponsor ${++nummer}`),
+      texte,
+      beginn: new Date(Date.now() - TAG),
+      ende: new Date(Date.now() + 2000),
+      freischalten: false,
+    });
+    const { token } = await anfragen(aktion);
+    const pw = await stand(aktion);
+    await warte(2100);
+    await freischaltenFuerTests(db.sql, aktion);
+    expect(await fehlercode(freigeben(token, pw))).toBe("HTF15");
+  });
+
   it("lehnt unbekannte, widerrufene und abgelaufene Links ab", async () => {
     const aktion = await entwurf();
     const pw = await stand(aktion);

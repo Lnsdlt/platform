@@ -10,8 +10,8 @@
 -- Übernahme, "start" je weiterer gültigen Zusage. Sie gibt nur noch Kennungen zurück, keine
 -- Mail-Daten.
 --
--- Sperrreihenfolge wie bisher: zusagetext, sponsor, Geld-Zeile, aktion, danach aktion_je_verein
--- und Anfragen. intern.sponsor_freigeben sperrt sponsor, Geld-Zeile und aktion in derselben
+-- Sperrreihenfolge wie bisher: zusagetext, sponsor, Geld-Zeile, aktion, danach die offenen
+-- Anfragen und aktion_je_verein. intern.sponsor_freigeben sperrt sponsor, Geld-Zeile und aktion in derselben
 -- Reihenfolge, die Anfrage danach. Kein Zyklus.
 
 drop function intern.aktion_freischalten(uuid);
@@ -29,6 +29,7 @@ declare
   v_text public.zusagetext%rowtype;
   v_zahl integer;
   v_freigabe uuid;
+  v_stand text;
   v_av record;
   v_eine jsonb;
   v_uebernommen jsonb := '[]'::jsonb;
@@ -65,10 +66,10 @@ begin
   if v_zahl > v_aktion.hoechstzahl_vereine then
     raise exception 'Die Aktion hat mehr Vereine als die Höchstzahl.' using errcode = 'HTF17';
   end if;
-  -- Die jüngste Freigabe genau dieses Stands.
+  -- Die jüngste Freigabe genau dieses Stands, einmal unter der Sperre berechnet.
+  v_stand := intern.aktion_stand(p_aktion, p_fassung_seite, p_fassung_material) ->> 'pruefwert';
   select f.id into v_freigabe from public.sponsor_freigabe f
-    where f.aktion_id = p_aktion
-      and f.stand_pruefwert = intern.aktion_stand(p_aktion, p_fassung_seite, p_fassung_material) ->> 'pruefwert'
+    where f.aktion_id = p_aktion and f.stand_pruefwert = v_stand
     order by f.zeitpunkt desc, f.id desc limit 1;
   if v_freigabe is null then
     raise exception 'Ohne gültige Freigabe des Sponsors lässt sich die Aktion nicht freischalten.' using errcode = 'HTF25';

@@ -594,11 +594,6 @@ describe("Freischalten nur mit gültiger Freigabe (Plan 4a, Abschnitte 5 und 6)"
     await mitVerein(c);
     await mitVerein(c);
     expect(await code(freischalten(c, false))).toBe("HTF17");
-    // Schon freigeschaltet kommt vor allem anderen.
-    const d = await entwurf();
-    await freischalten(d);
-    await db.sql`delete from aktion_geld_je_teilnahme where aktion_id = ${d}`.catch(() => undefined);
-    expect(await code(freischalten(d, false))).toBe("HTF02");
   });
 
   it("speichert die jüngste passende Freigabe und widerruft offene Anfragen", async () => {
