@@ -1,25 +1,46 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
-import type { HandlungsAntwort } from "./texte";
+import { startTransition, useActionState, useEffect, useRef, type ReactNode } from "react";
 
-type Aktion = (vorher: HandlungsAntwort | null, formData: FormData) => Promise<HandlungsAntwort>;
+type Aktion<A extends string> = (vorher: A | null, formData: FormData) => Promise<A>;
 
-/** Formular einer Handlung mit Ergebnistext. Schlichtes HTML ohne eigene Gestaltung. */
-export function Formular({
+/**
+ * Formular einer Handlung mit Ergebnistext. Schlichtes HTML ohne eigene Gestaltung. Mit
+ * `behalten` bleiben die Eingaben bei einer Ablehnung stehen (React leert ein Formular nach
+ * jeder Server Action) und werden nur nach Erfolg zurückgesetzt, für lange Formulare.
+ */
+export function Formular<A extends string>({
   aktion,
   knopf,
   texte,
+  behalten = false,
   children,
 }: {
-  aktion: Aktion;
+  aktion: Aktion<A>;
   knopf: string;
-  texte: Record<HandlungsAntwort, string>;
+  texte: Record<A, string>;
+  behalten?: boolean;
   children?: ReactNode;
 }) {
-  const [antwort, absenden, laeuft] = useActionState(aktion, null);
+  const [antwort, absenden, laeuft] = useActionState<A | null, FormData>(aktion, null);
+  const formular = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (behalten && antwort === "erledigt") formular.current?.reset();
+  }, [behalten, antwort]);
   return (
-    <form action={absenden}>
+    <form
+      ref={formular}
+      action={absenden}
+      onSubmit={
+        behalten
+          ? (e) => {
+              e.preventDefault();
+              const daten = new FormData(e.currentTarget);
+              startTransition(() => absenden(daten));
+            }
+          : undefined
+      }
+    >
       {children}
       {antwort && <p role={antwort === "erledigt" ? "status" : "alert"}>{texte[antwort]}</p>}
       <p>

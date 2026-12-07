@@ -5,9 +5,9 @@ import { ladeAktionsseite, type Aktionsseite } from "@/lib/aktion/aktionsseite";
 import { fanVorgaengeGesperrt, serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { anmeldenAktion } from "./aktionen";
-import { AnmeldeFormular } from "./formular";
+import { Laeuft } from "./ansicht";
 import { Stand } from "./stand";
-import { abschluss, ANTWORT_TEXT, einleitung, vorlaeufig, zeitpunkt, ZURUECKGEZOGEN_TEXT } from "./texte";
+import { abschluss, ANTWORT_TEXT, vorlaeufig, zeitpunkt, ZURUECKGEZOGEN_TEXT } from "./texte";
 
 // Schlichtes HTML ohne eigene Gestaltung [P4]. Der Geldzähler wird bei jedem Aufruf aus den
 // Teilnahmen berechnet (Regel 10), nichts davon wird zwischengespeichert.
@@ -51,17 +51,7 @@ async function Inhalt({ params }: { params: Promise<{ kennung: string }> }) {
         </>
       );
     case "laeuft":
-      return (
-        <>
-          <h1>{z.kopf.titel}</h1>
-          <p>
-            {einleitung(z.kopf, z.stand)} Mach mit bis {zeitpunkt(z.ende)}.
-          </p>
-          <Stand stand={z.stand} verein={z.kopf.verein} einladen />
-          <h2>Mitmachen</h2>
-          <AnmeldeFormular formular={z.formular} aktion={anmeldenAktion.bind(null, kennung)} />
-        </>
-      );
+      return <Laeuft seite={z} aktion={anmeldenAktion.bind(null, kennung)} />;
     case "beendet":
       return (
         <>

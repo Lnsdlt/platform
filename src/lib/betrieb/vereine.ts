@@ -67,7 +67,14 @@ export type Ablehnung =
   | "keine_person"
   | "nicht_gefunden"
   | "schon_zurueckgezogen"
-  | "zu_spaet";
+  | "zu_spaet"
+  | "schon_freigeschaltet"
+  | "sponsor_geaendert"
+  | "beendet"
+  | "hoechstzahl"
+  | "schon_dabei"
+  | "abhaengig"
+  | "kennung_vergeben";
 
 export type Ergebnis<T = unknown> = ({ art: "erledigt" } & T) | { art: Ablehnung };
 
@@ -85,7 +92,7 @@ function adresse(wert: unknown): string | null {
   return adresseInForm(a) ? a : null;
 }
 
-function kennung(wert: unknown): string | null {
+export function kennung(wert: unknown): string | null {
   return typeof wert === "string" && UUID.test(wert) ? wert : null;
 }
 
@@ -119,12 +126,12 @@ function vereinsnamen(e: { name: unknown; kurzname: unknown }): { name: string; 
 
 // ---- Ablauf ----
 
-interface Grundlage {
+export interface Grundlage {
   token: unknown;
   origin: string | null;
 }
 
-function vorpruefung(d: BetriebsAbhaengigkeiten, e: Grundlage): { art: Ablehnung } | string {
+export function vorpruefung(d: BetriebsAbhaengigkeiten, e: Grundlage): { art: Ablehnung } | string {
   if (istGesperrt(d.umgebung)) return { art: "gesperrt" };
   if (!herkunftErlaubt(e.origin, d.basisUrl)) return { art: "abgelehnt" };
   if (!istTokenForm(e.token)) return { art: "ungueltig" };
@@ -139,35 +146,53 @@ function ablehnungAus(fehler: unknown): Ablehnung | null {
   if (code === "HTF06") return "betreiber_adresse";
   if (code === "HTF07") return "keine_person";
   if (code === "HTF09") return "schon_aktiv";
-  if (code === "HTF08" || code === "HTF10" || code === "HTF11" || code === "P0002") return "nicht_gefunden";
+  if (["HTF01", "HTF08", "HTF10", "HTF11", "HTF20", "P0002"].includes(code)) return "nicht_gefunden";
   if (code === "HTF12") return "schon_zurueckgezogen";
   if (code === "HTF13") return "zu_spaet";
+  if (code === "HTF14") return "sponsor_geaendert";
+  if (code === "HTF15") return "schon_freigeschaltet";
+  if (code === "HTF16") return "beendet";
+  if (code === "HTF17") return "hoechstzahl";
+  if (code === "HTF18") return "abhaengig";
+  if (code === "HTF19") return "schon_dabei";
+  if (code === "HTF03") return "eingabe_fehler";
   if (code === "23505" && constraint === "ansprechperson_aktiv_je_mail") return "adresse_vergeben";
   if (code === "23505" && constraint === "ansprechperson_aktiv_je_verein") return "schon_aktiv";
   if (code === "23514") return "eingabe_fehler";
   return null;
 }
 
-async function huelle<T>(d: BetriebsAbhaengigkeiten, arbeit: (tx: TransactionSql) => Promise<T>) {
+/**
+ * Führt eine Hülle aus. Erwartete Fehler werden zur Ablehnung, alles andere wirft weiter.
+ * `zusatz` ordnet Fehler zu, die nur bei bestimmten Hüllen erwartet sind.
+ */
+export async function huelle<T>(
+  d: BetriebsAbhaengigkeiten,
+  arbeit: (tx: TransactionSql) => Promise<T>,
+  zusatz?: (code: string, constraint: string) => Ablehnung | null,
+) {
   try {
     return { wert: await imBetreiberzugang(d.sql, arbeit) };
   } catch (fehler) {
-    const ablehnung = ablehnungAus(fehler);
+    const f = fehler as { code?: unknown; constraint_name?: unknown };
+    const ablehnung = ablehnungAus(fehler) ?? zusatz?.(String(f?.code ?? ""), String(f?.constraint_name ?? ""));
     if (ablehnung) return { ablehnung };
     throw fehler;
   }
 }
 
-interface MailDaten {
+export interface MailDaten {
   ansprechperson_id: string;
   email: string;
   verein: string;
   gueltig_stunden: number;
   hinweis_version: number;
   hinweis_text: string;
+  /** Nur bei einer Einladung im Rahmen einer Aktion. */
+  aktion?: { titel: string; sponsor: string };
 }
 
-function einladungsmail(d: VereinsAbhaengigkeiten, m: MailDaten, token: string): Mail {
+export function einladungsmail(d: VereinsAbhaengigkeiten, m: MailDaten, token: string): Mail {
   return baueEinladungsmail({
     an: m.email,
     verein: m.verein,
@@ -175,6 +200,7 @@ function einladungsmail(d: VereinsAbhaengigkeiten, m: MailDaten, token: string):
     token,
     gueltigStunden: m.gueltig_stunden,
     datenschutzhinweis: { version: m.hinweis_version, text: m.hinweis_text },
+    aktion: m.aktion,
   });
 }
 
@@ -252,17 +278,20 @@ export async function vereinAendern(
 /** Einladen per Knopf. Die Mail geht erst nach der Antwort, das Token steht nur in ihr. */
 export async function einladen(
   d: VereinsAbhaengigkeiten,
-  e: Grundlage & { vereinId: unknown },
+  e: Grundlage & { vereinId: unknown; aktionJeVereinId?: unknown },
 ): Promise<Ergebnis<{ mail: Mail }>> {
   const pw = vorpruefung(d, e);
   if (typeof pw !== "string") return pw;
   const id = kennung(e.vereinId);
   if (!id) return { art: "nicht_gefunden" };
+  // Ohne Angabe die Einladung ohne Aktion (Seite des Vereins), sonst im Rahmen der Aktion.
+  const av = e.aktionJeVereinId === undefined || e.aktionJeVereinId === "" ? null : kennung(e.aktionJeVereinId);
+  if (av === null && e.aktionJeVereinId !== undefined && e.aktionJeVereinId !== "") return { art: "nicht_gefunden" };
   const linkToken = neuesToken();
   const r = await huelle(d, async (tx) => {
     const [{ x }] = await tx`
       select intern.betreiber_einladen(${pw}, ${d.adressen}, ${id},
-        ${vereinLinkPruefwert(d.sitzungSchluessel, linkToken)}) as x`;
+        ${vereinLinkPruefwert(d.sitzungSchluessel, linkToken)}, ${av}) as x`;
     return x as MailDaten | null;
   });
   if ("ablehnung" in r) return { art: r.ablehnung! };
