@@ -191,14 +191,6 @@ describe("Vorschau für den Sponsor", () => {
     expect(await fehlercode(freigeben(ta.token, await stand(b)))).toBe("HTF22");
   });
 
-  it("die Kennung der Vorschau wird nie an einen Verein vergeben", async () => {
-    const aktion = await entwurf();
-    const verein = await legeVereinAn(db.sql, "TSV Beispiel Muster");
-    expect(
-      await fehlercode(db.sql`
-        insert into aktion_je_verein (aktion_id, verein_id, kennung) values (${aktion}, ${verein}, 'muster-vorschau')`),
-    ).toBe("23514");
-  });
 
   it("nur sponsor_zugang darf die Vorschau aufrufen", async () => {
     for (const rolle of ["anon", "authenticated", "betreiber_zugang", "fristen_zugang"]) {

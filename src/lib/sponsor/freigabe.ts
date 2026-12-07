@@ -58,7 +58,7 @@ export interface SponsorVorschau {
   /** Die Bestätigungsmail mit Musterwerten. */
   mail: { absender: string; betreff: string; text: string };
   /** Alle Vorlagen je Kanal und Tonlage mit eingesetzten Werten und der Kennzeichnung. */
-  kanaele: { kanal: Kanal; name: string; kennzeichnung: string; texte: { tonlage: Tonlage; version: number; text: string }[] }[];
+  kanaele: { kanal: Kanal; name: string; texte: { tonlage: Tonlage; version: number; text: string }[] }[];
   /** Aushang je Tonlage und Bild als Daten-URL. Das Token steht nie in einer Bild-URL. */
   bilder: { aushang: { tonlage: Tonlage; datenUrl: string }[]; bild: string };
   hinweis: { version: number; text: string };
@@ -120,8 +120,8 @@ async function vorpruefen(d: SponsorAbhaengigkeiten, e: SponsorEingabe): Promise
   return sponsorLinkPruefwert(d.betreiberSchluessel, e.token);
 }
 
-/** Baut die Vorschau aus den Rohdaten der Datenbank. Ohne Datenbank, damit sie testbar bleibt. */
-export async function vorschauAufbereiten(roh: VorschauRoh, basisUrl: string): Promise<SponsorVorschau> {
+/** Baut die Vorschau aus den Rohdaten der Datenbank. */
+async function vorschauAufbereiten(roh: VorschauRoh, basisUrl: string): Promise<SponsorVorschau> {
   const typ = kampagnentyp(roh.aktion.kampagnentyp);
   // Bisher gibt es nur diesen Typ. Ein zweiter bringt eigene Eckdaten und einen eigenen Stand.
   if (typ !== geldJeTeilnahme) throw new KonfigurationsFehler("Kampagnentyp ohne Vorschau.");
@@ -217,7 +217,6 @@ export async function vorschauAufbereiten(roh: VorschauRoh, basisUrl: string): P
   const kanaele = paket.kanaele.map((k) => ({
     kanal: k.kanal,
     name: KANAL_NAME[k.kanal],
-    kennzeichnung: k.kennzeichnung.text,
     texte: k.vorschlaege.map((v) => ({ tonlage: v.tonlage, version: v.version, text: v.text })),
   }));
   const aushang = await Promise.all(

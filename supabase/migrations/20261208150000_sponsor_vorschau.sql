@@ -6,9 +6,8 @@
 -- Ansehen verbraucht den Link nicht. Keine Vereinsnamen, keine Zahlen zu Teilnahmen, keine
 -- Personendaten der Anfrage.
 
--- Link und QR-Code der Vorschau nutzen diese Kennung. Sie wird nie an einen Verein vergeben.
-alter table public.aktion_je_verein
-  add constraint aktion_je_verein_keine_musterkennung check (kennung <> 'muster-vorschau');
+-- Link und QR-Code der Vorschau nutzen die Kennung 'muster-vorschau'. Dass sie nie an einen
+-- Verein vergeben wird, sichert seit C1 die Bedingung aktion_je_verein_kennung_nicht_muster.
 
 -- Ergebnis: null, wenn der Link nicht gilt (unbekannt, verbraucht, widerrufen, abgelaufen) oder
 -- die Aktion nicht mehr im Entwurf ist. STABLE: Alle Abfragen sehen denselben Stand, Vorschau und
@@ -31,7 +30,7 @@ begin
     return null;
   end if;
   select a.* into v_aktion from public.aktion a where a.id = v_anfrage.aktion_id;
-  if v_aktion.status <> 'entwurf' then
+  if not found or v_aktion.status is distinct from 'entwurf' then
     return null;
   end if;
   v_stand := intern.aktion_stand(v_aktion.id, p_fassung_seite, p_fassung_material);

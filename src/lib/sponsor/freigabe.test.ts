@@ -85,6 +85,8 @@ describe("Vorschau laden", () => {
       expect.arrayContaining(["Titel", "Sponsor", "Beginn", "Ende", "Werbe-Einwilligung", "Altersabfrage"]),
     );
     expect(v.eckdaten.find((e) => e.name === "Sponsor")!.wert).toBe(v.sponsor);
+    // Höchstsumme wie im Stand der Datenbank: 30 Vereine je 500,00 €.
+    expect(v.eckdaten.find((e) => e.name === "Höchstsumme über alle Vereine")!.wert).toBe("15.000,00 €");
     expect(v.seite.kopf.verein).toBe(MUSTER_VEREIN);
     expect(v.seite.formular.marke).toBe("");
     expect(v.danach.kennung).toBe(MUSTER_KENNUNG);

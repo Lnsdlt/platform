@@ -108,7 +108,7 @@ function Vorschau({ v }: { v: SponsorVorschau }) {
     <>
       <p>
         Hier siehst du die Aktion „{v.titel}“ für {v.sponsor} so, wie Fans und Vereine sie sehen werden. Statt eines
-        echten Vereins steht hier der „Musterverein“, Zahlen und Namen sind erfunden. Der Link gilt bis{" "}
+        echten Vereins steht hier der „Musterverein“, Zahlen und Namen sind erfunden. Links in der Vorschau führen nirgendwohin. Der Link gilt bis{" "}
         {v.gueltigBis.toLocaleString("de-DE", {
           timeZone: "Europe/Berlin",
           day: "2-digit",
