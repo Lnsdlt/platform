@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { legeAktionAn, legeBetriebseinstellungAn, legeSponsorAn, legeTexteAn, type Texte } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
 import { imZugang, SPONSORROLLE } from "@/lib/db/vereinsvorgang";
+import { protokolliereFehler } from "@/lib/server/fehler";
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schluessel";
 import {
@@ -117,7 +118,7 @@ describe("Freigabe anfragen", () => {
     ).toEqual({ art: "nicht_gefunden" });
   });
 
-  it("prüft Sperre, Herkunft und Sitzung und loggt keine Personendaten", async () => {
+  it("prüft Sperre, Herkunft und Sitzung und legt dann nichts an", async () => {
     const b = await betreiber();
     const aktionId = await entwurf();
     const fehler = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -144,6 +145,30 @@ describe("Freigabe anfragen", () => {
       expect(logs).not.toContain("sponsor.invalid");
     } finally {
       fehler.mockRestore();
+    }
+  });
+});
+
+describe("Keine Personendaten des Sponsors im Log", () => {
+  it("ein echter Datenbankfehler mit Name und Mail im Detail landet nur als Code im Log", async () => {
+    const aktionId = await entwurf();
+    let fehler: unknown;
+    try {
+      // Verletzt die Prüfregel der Mail. Postgres nennt die ganze Zeile im Detail.
+      await db.sql`
+        insert into sponsor_freigabe_anfrage (aktion_id, name, mail, pruefwert, gueltig_bis, hinweis_version)
+        values (${aktionId}, 'Erika Beispiel', 'erika sponsor.invalid', 'pw', now() + interval '1 day', 1)`;
+    } catch (f) {
+      fehler = f;
+    }
+    expect(JSON.stringify(fehler)).toContain("Erika Beispiel");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      // So loggen die Server Actions (src/app/betrieb/handlung.ts) jeden unerwarteten Fehler.
+      protokolliereFehler("betrieb_freigabe_anfragen", fehler);
+      expect(log.mock.calls).toEqual([["Fehler in betrieb_freigabe_anfragen: 23514"]]);
+    } finally {
+      log.mockRestore();
     }
   });
 });

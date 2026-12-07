@@ -44,7 +44,7 @@ async function warteAufSperren(anzahl: number): Promise<void> {
   throw new Error(`Weniger als ${anzahl} Verbindungen warten auf eine Sperre.`);
 }
 
-async function betreiber() {
+async function betreiber(art: "sitzung" | "vorsitzung" = "sitzung") {
   const mail = `betrieb-${++nummer}@beispiel.invalid`;
   const [{ id }] = await db.sql`
     insert into betreiber (mail, totp_schluessel, eingerichtet_am) values (${mail}, 'v1.erfunden', now())
@@ -52,7 +52,7 @@ async function betreiber() {
   const token = neuesToken();
   await db.sql`
     insert into betreiber_sitzung (pruefwert, betreiber_id, art, laeuft_ab)
-    values (${betreiberSitzungPruefwert(BS, token)}, ${id}, 'sitzung', now() + interval '1 hour')`;
+    values (${betreiberSitzungPruefwert(BS, token)}, ${id}, ${art}, now() + interval '1 hour')`;
   return { id: id as string, pw: betreiberSitzungPruefwert(BS, token), adressen: [mail] };
 }
 type Betreiber = Awaited<ReturnType<typeof betreiber>>;
@@ -63,8 +63,12 @@ beforeAll(async () => {
 });
 
 async function huelle(name: string, ...rest: unknown[]) {
+  return huelleAls(B, name, ...rest);
+}
+
+async function huelleAls(b: Betreiber, name: string, ...rest: unknown[]) {
   return imBetreiberzugang(db.appSql, async (tx) => {
-    const werte = [B.pw, B.adressen, ...rest] as never[];
+    const werte = [b.pw, b.adressen, ...rest] as never[];
     const platz = werte.map((_, i) => `$${i + 1}`).join(", ");
     const [{ x }] = await tx.unsafe(`select intern.${name}(${platz}) as x`, werte);
     return x as Record<string, unknown> | null;
@@ -186,6 +190,46 @@ describe("Freigabe anfragen", () => {
     expect(await fehlercode(anfragen("00000000-0000-4000-8000-000000000000"))).toBe("HTF01");
   });
 
+  it("nach einer abgelaufenen und von den Fristen geleerten Anfrage gehen Widerrufen und eine neue Anfrage", async () => {
+    const abgelaufen = async (aktion: string) => {
+      const [{ id }] = await db.sql`
+        insert into sponsor_freigabe_anfrage (aktion_id, name, mail, pruefwert, erstellt_am, gueltig_bis, hinweis_version)
+        values (${aktion}, 'Erika', 'e@sponsor.invalid', ${sponsorLinkPruefwert(BS, neuesToken())},
+          now() - interval '15 days', now() - interval '1 day', 1)
+        returning id`;
+      return id as string;
+    };
+    const lauf = () => imFristenzugang(db.appSql, (tx) => tx`select intern.fristen('sponsor')`);
+    // Widerrufen einer geleerten Anfrage.
+    const a = await entwurf();
+    const alt = await abgelaufen(a);
+    await lauf();
+    expect((await anfrage(alt)).name).toBeNull();
+    expect(await huelle("betreiber_freigabe_widerrufen", alt)).toEqual({ widerrufen: true });
+    // Neue Anfrage widerruft die geleerte, ohne vorherigen Widerruf.
+    const b = await entwurf();
+    const alt2 = await abgelaufen(b);
+    await lauf();
+    const neu = await anfragen(b);
+    expect((await anfrage(alt2)).widerrufen_am).not.toBeNull();
+    await freigeben(neu.token, await stand(b));
+  });
+
+  it("die Hüllen verlangen den zweiten Faktor: mit Vorsitzung geschieht nichts", async () => {
+    const aktion = await entwurf();
+    const vor = await betreiber("vorsitzung");
+    const { anfrageId, token } = await anfragen(aktion);
+    const { freigabe_id } = await freigeben(token, await stand(aktion));
+    const vorher = (await db.sql`select count(*)::int as n from betreiber_protokoll`)[0].n;
+    expect(await huelleAls(vor, "betreiber_freigabe_anfragen", aktion, "Erika", "e@sponsor.invalid", "pw-vor")).toBeNull();
+    expect(await huelleAls(vor, "betreiber_freigabe_widerrufen", anfrageId)).toBeNull();
+    expect(await huelleAls(vor, "betreiber_freigabe_name_entfernen", freigabe_id)).toBeNull();
+    expect(await huelleAls(vor, "betreiber_freigabe_auskunft", anfrageId)).toBeNull();
+    expect(await huelleAls(vor, "betreiber_freigaben", aktion, FS, FM)).toBeNull();
+    expect((await db.sql`select count(*)::int as n from betreiber_protokoll`)[0].n).toBe(vorher);
+    expect((await db.sql`select name from sponsor_freigabe where id = ${freigabe_id}`)[0].name).toBe("Erika Beispiel");
+  });
+
   it("zwei gleichzeitige Anfragen laufen nacheinander, danach ist genau eine offen", async () => {
     const aktion = await entwurf();
     await Promise.all([anfragen(aktion), anfragen(aktion)]);
@@ -224,7 +268,7 @@ describe("Schutz der Tabellen", () => {
     }
     // Name ohne Mail zu entfernen verletzt die Prüfregel.
     expect(await fehlercode(db.sql`update sponsor_freigabe_anfrage set name = null where id = ${anfrageId}`)).toBe("23514");
-    await db.sql`update sponsor_freigabe_anfrage set widerrufen_am = now(), name = null, mail = null, daten_entfernt_am = now()
+    await db.sql`update sponsor_freigabe_anfrage set widerrufen_am = now(), name = null, mail = null
       where id = ${anfrageId}`;
     expect(await fehlercode(db.sql`update sponsor_freigabe_anfrage set widerrufen_am = now() where id = ${anfrageId}`)).toBe("23001");
     expect(await fehlercode(db.sql`update sponsor_freigabe_anfrage set verbraucht_am = now() where id = ${anfrageId}`)).toBe("23514");
@@ -287,6 +331,8 @@ describe("Freigeben", () => {
       fassung_material: FM,
       datenschutzhinweis_version: 1,
     });
+    // Die Version stammt aus der Anfrage, also aus der Mail.
+    expect((await anfrage(anfrageId)).hinweis_version).toBe(1);
     const vorlagen = await db.sql`
       select fv.vorlage_id, v.kanal, v.tonlage from freigabe_vorlage fv join vorlage v on v.id = fv.vorlage_id
       where fv.freigabe_id = ${freigabe_id} order by v.kanal, v.tonlage`;
@@ -309,9 +355,9 @@ describe("Freigeben", () => {
     expect(await fehlercode(freigeben(w.token, pw))).toBe("HTF21");
     const token = neuesToken();
     await db.sql`
-      insert into sponsor_freigabe_anfrage (aktion_id, name, mail, pruefwert, erstellt_am, gueltig_bis)
+      insert into sponsor_freigabe_anfrage (aktion_id, name, mail, pruefwert, erstellt_am, gueltig_bis, hinweis_version)
       values (${aktion}, 'Erika', 'e@sponsor.invalid', ${sponsorLinkPruefwert(BS, token)}, now() - interval '15 days',
-        now() - interval '1 day')`;
+        now() - interval '1 day', 1)`;
     expect(await fehlercode(freigeben(token, pw))).toBe("HTF21");
   });
 
@@ -360,7 +406,7 @@ describe("Freigeben", () => {
     const aktion = await entwurf();
     const { token } = await anfragen(aktion);
     const pw = await stand(aktion);
-    for (const name of ["", " Erika", "Erika\u0007", "x".repeat(201)]) {
+    for (const name of ["", " Erika", "Erika\u0007", "Erika\u200b", "Erika\u202e", "x".repeat(201)]) {
       expect(await fehlercode(freigeben(token, pw, name))).toBe("23514");
     }
   });
@@ -424,6 +470,51 @@ describe("Freigeben", () => {
       select f.stand_pruefwert = intern.aktion_stand(${aktion}, ${FS}, ${FM}) ->> 'pruefwert' as passt
       from sponsor_freigabe f where f.aktion_id = ${aktion}`;
     // Die Freigabe galt dem Stand vor der Änderung, danach passt sie nicht mehr.
+    expect(passt).toBe(false);
+  });
+
+  async function speichernMitNeuemSponsor(aktion: string, tx = db.appSql) {
+    const neu = await legeSponsorAn(db.sql, `Beispiel Sponsor neu ${++nummer}`);
+    const [{ w }] = await db.sql`
+      select to_jsonb(a) || jsonb_build_object('sponsor_id', ${neu}::uuid, 'betrag_cent', g.betrag_cent,
+        'obergrenze_cent', g.obergrenze_cent) as w
+      from aktion a join aktion_geld_je_teilnahme g on g.aktion_id = a.id where a.id = ${aktion}`;
+    return { neu, w, tx };
+  }
+
+  it("gleichzeitig mit Speichern über die Hülle und Sponsorwechsel: ohne Deadlock, Freigeben sieht den neuen Stand", async () => {
+    const aktion = await entwurf();
+    const { token } = await anfragen(aktion);
+    const pw = await stand(aktion);
+    const { neu, w } = await speichernMitNeuemSponsor(aktion);
+    let f!: Promise<string>;
+    await db.appSql.begin(async (tx) => {
+      await tx.unsafe("set local role betreiber_zugang");
+      await tx`select intern.betreiber_aktion_speichern(${B.pw}, ${B.adressen}, ${aktion}, ${tx.json(w as never)})`;
+      f = fehlercode(freigeben(token, pw));
+      await warteAufSperren(1);
+    });
+    expect(await f).toBe("HTF22");
+    expect((await db.sql`select sponsor_id from aktion where id = ${aktion}`)[0].sponsor_id).toBe(neu);
+  });
+
+  it("Speichern über die Hülle während des Freigebens wartet und gelingt danach", async () => {
+    const aktion = await entwurf();
+    const { token } = await anfragen(aktion);
+    const pw = await stand(aktion);
+    const { neu, w } = await speichernMitNeuemSponsor(aktion);
+    let speichern!: Promise<unknown>;
+    await db.appSql.begin(async (tx) => {
+      await tx.unsafe(`set local role ${SPONSORROLLE}`);
+      await tx`select intern.sponsor_freigeben(${sponsorLinkPruefwert(BS, token)}, 'Erika', ${pw}, ${FS}, ${FM})`;
+      speichern = huelle("betreiber_aktion_speichern", aktion, w);
+      await warteAufSperren(1);
+    });
+    await speichern;
+    expect((await db.sql`select sponsor_id from aktion where id = ${aktion}`)[0].sponsor_id).toBe(neu);
+    const [{ passt }] = await db.sql`
+      select f.stand_pruefwert = intern.aktion_stand(${aktion}, ${FS}, ${FM}) ->> 'pruefwert' as passt
+      from sponsor_freigabe f where f.aktion_id = ${aktion}`;
     expect(passt).toBe(false);
   });
 
@@ -537,7 +628,7 @@ describe("Widerrufen, Name entfernen, Auskunft und Liste", () => {
     const { anfrageId } = await anfragen(aktion);
     expect(await huelle("betreiber_freigabe_widerrufen", anfrageId)).toEqual({ widerrufen: true });
     const a = await anfrage(anfrageId);
-    expect([a.name, a.mail, a.daten_entfernt_am === null]).toEqual([null, null, false]);
+    expect([a.name, a.mail]).toEqual([null, null]);
     expect(await huelle("betreiber_freigabe_widerrufen", anfrageId)).toEqual({ widerrufen: false });
     const p = await db.sql`select handlung from betreiber_protokoll where objekte @> ${[anfrageId]}::uuid[] order by zeitpunkt`;
     expect(p.map((z) => z.handlung)).toEqual(["freigabe_angefragt", "freigabe_widerrufen"]);
@@ -572,6 +663,10 @@ describe("Widerrufen, Name entfernen, Auskunft und Liste", () => {
     expect(x.anfrage.mail).toBe("max@sponsor.invalid");
     expect(x.freigabe).toBeNull();
     expect(JSON.stringify(x)).not.toContain("erika");
+    // Gegenprobe mit einer Anfrage, deren Personendaten noch da sind (andere Aktion).
+    const fremd = await anfragen(await entwurf(), "Fremde Person", "fremd@sponsor.invalid");
+    expect((await anfrage(fremd.anfrageId)).name).toBe("Fremde Person");
+    expect(JSON.stringify(x)).not.toMatch(/Fremde|fremd@/);
     const { freigabe_id } = await freigeben(zweite.token, await stand(aktion), "Max Muster");
     const y = (await huelle("betreiber_freigabe_auskunft", zweite.anfrageId)) as { freigabe: Record<string, unknown> };
     expect(y.freigabe.name).toBe("Max Muster");
@@ -620,13 +715,13 @@ describe("Fristen, Teil sponsor", () => {
     const andere = await entwurf();
     const token = neuesToken();
     const [{ id: abgelaufen }] = await db.sql`
-      insert into sponsor_freigabe_anfrage (aktion_id, name, mail, pruefwert, erstellt_am, gueltig_bis)
+      insert into sponsor_freigabe_anfrage (aktion_id, name, mail, pruefwert, erstellt_am, gueltig_bis, hinweis_version)
       values (${andere}, 'Erika', 'e@sponsor.invalid', ${sponsorLinkPruefwert(BS, token)}, now() - interval '15 days',
-        now() - interval '1 day')
+        now() - interval '1 day', 1)
       returning id`;
     expect(await fristen()).toBeGreaterThanOrEqual(1);
     const a = await anfrage(abgelaufen);
-    expect([a.name, a.mail, a.daten_entfernt_am === null]).toEqual([null, null, false]);
+    expect([a.name, a.mail]).toEqual([null, null]);
     expect((await anfrage(offen.anfrageId)).name).toBe("Erika Beispiel");
   });
 

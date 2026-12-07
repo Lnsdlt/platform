@@ -31,7 +31,7 @@ export interface FreigabeAuskunft {
     gueltig_bis: string;
     verbraucht_am: string | null;
     widerrufen_am: string | null;
-    daten_entfernt_am: string | null;
+    hinweis_version: number;
   };
   freigabe: {
     name: string | null;

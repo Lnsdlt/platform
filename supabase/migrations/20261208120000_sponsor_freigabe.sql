@@ -10,6 +10,9 @@
 -- (Anfragen FOR NO KEY UPDATE, Freigeben FOR SHARE), dann die Anfrage (FOR UPDATE), wie Zusage
 -- und Freischalten. Widerrufen sperrt nur die Anfrage.
 --
+-- Namen: ohne Steuerzeichen und ohne die üblichen Formatzeichen (weiche Trennung, Breiten- und
+-- Richtungszeichen). Die Anwendung prüft zusätzlich alle Formatzeichen.
+--
 -- Eigene Fehlercodes: HTF21 Freigabe-Link gilt nicht (unbekannt, verbraucht, widerrufen oder
 -- abgelaufen), HTF22 Stand hat sich geändert, HTF23 unbekannte Anfrage oder Freigabe.
 
@@ -62,7 +65,7 @@ Vereine und Fans sehen deine Daten nicht. Für Auskunft oder Löschung schreibst
 create table public.sponsor_freigabe_anfrage (
   id uuid primary key default gen_random_uuid(),
   aktion_id uuid not null references public.aktion (id),
-  name text check (length(name) between 1 and 200 and name = btrim(name) and name !~ '[[:cntrl:]]'),
+  name text check (length(name) between 1 and 200 and name = btrim(name) and name !~ U&'[[:cntrl:]\00AD\200B-\200F\202A-\202E\2060-\2064\FEFF]'),
   mail text check (length(mail) between 3 and 254 and mail = btrim(mail) and position('@' in mail) > 1
                    and mail !~ '[[:space:][:cntrl:]]'),
   pruefwert text not null unique,
@@ -70,12 +73,11 @@ create table public.sponsor_freigabe_anfrage (
   gueltig_bis timestamptz not null,
   verbraucht_am timestamptz,
   widerrufen_am timestamptz,
-  daten_entfernt_am timestamptz,
+  -- Version des Datenschutzhinweises in der Mail. Sie gilt auch für die Freigabe.
+  hinweis_version integer not null references public.datenschutzhinweis_sponsor (version),
   unique (id, aktion_id),
-  -- Name und Mail sind entweder beide da oder beide entfernt, mit Zeitpunkt.
-  constraint sponsor_freigabe_anfrage_daten check (
-    (name is not null and mail is not null and daten_entfernt_am is null)
-    or (name is null and mail is null and daten_entfernt_am is not null)),
+  -- Name und Mail sind entweder beide da oder beide entfernt.
+  constraint sponsor_freigabe_anfrage_daten check ((name is null) = (mail is null)),
   constraint sponsor_freigabe_anfrage_einmal check (verbraucht_am is null or widerrufen_am is null),
   constraint sponsor_freigabe_anfrage_zeit check (gueltig_bis > erstellt_am)
 );
@@ -95,7 +97,7 @@ begin
      and new.erstellt_am = old.erstellt_am and new.gueltig_bis = old.gueltig_bis
      and (old.verbraucht_am is null or new.verbraucht_am = old.verbraucht_am)
      and (old.widerrufen_am is null or new.widerrufen_am = old.widerrufen_am)
-     and (old.daten_entfernt_am is null or new.daten_entfernt_am = old.daten_entfernt_am)
+     and new.hinweis_version = old.hinweis_version
      and (new.name is null or new.name = old.name)
      and (new.mail is null or new.mail = old.mail) then
     return new;
@@ -123,7 +125,7 @@ create table public.sponsor_freigabe (
   aktion_id uuid not null,
   -- Ein Link ergibt höchstens eine Freigabe.
   anfrage_id uuid not null unique,
-  name text check (length(name) between 1 and 200 and name = btrim(name) and name !~ '[[:cntrl:]]'),
+  name text check (length(name) between 1 and 200 and name = btrim(name) and name !~ U&'[[:cntrl:]\00AD\200B-\200F\202A-\202E\2060-\2064\FEFF]'),
   name_entfernt_am timestamptz,
   zeitpunkt timestamptz not null default clock_timestamp(),
   stand_pruefwert text not null check (stand_pruefwert ~ '^[0-9a-f]{64}$'),
@@ -355,7 +357,6 @@ declare
   v_aktion public.aktion%rowtype;
   v_anfrage public.sponsor_freigabe_anfrage%rowtype;
   v_stand jsonb;
-  v_hinweis integer;
   v_freigabe uuid;
 begin
   select r.aktion_id into v_aktion_id from public.sponsor_freigabe_anfrage r where r.pruefwert = p_link_pruefwert;
@@ -380,18 +381,17 @@ begin
   if p_stand is distinct from v_stand ->> 'pruefwert' then
     raise exception 'Der Stand hat sich geändert.' using errcode = 'HTF22';
   end if;
-  select max(h.version) into v_hinweis from public.datenschutzhinweis_sponsor h;
   insert into public.sponsor_freigabe (
     aktion_id, anfrage_id, name, stand_pruefwert, fassung_seite, fassung_material, datenschutzhinweis_version
   ) values (
-    v_aktion_id, v_anfrage.id, p_name, p_stand, p_fassung_seite, p_fassung_material, v_hinweis
+    v_aktion_id, v_anfrage.id, p_name, p_stand, p_fassung_seite, p_fassung_material, v_anfrage.hinweis_version
   ) returning id into v_freigabe;
   insert into public.freigabe_vorlage (freigabe_id, kanal, tonlage, vorlage_id)
     select v_freigabe, v.kanal, v.tonlage, v.vorlage_id
     from jsonb_to_recordset(v_stand -> 'vorlagen') as v(vorlage_id uuid, kanal text, tonlage text);
   -- Verbraucht. Name und Mail der Anfrage werden nicht mehr gebraucht.
   update public.sponsor_freigabe_anfrage r
-    set verbraucht_am = clock_timestamp(), name = null, mail = null, daten_entfernt_am = clock_timestamp()
+    set verbraucht_am = clock_timestamp(), name = null, mail = null
     where r.id = v_anfrage.id;
   return jsonb_build_object('freigabe_id', v_freigabe);
 end
@@ -443,13 +443,13 @@ begin
     raise exception 'Ohne Betrag und Obergrenze gibt es keine Freigabe.' using errcode = 'HTF03';
   end if;
   update public.sponsor_freigabe_anfrage r
-    set widerrufen_am = clock_timestamp(), name = null, mail = null, daten_entfernt_am = clock_timestamp()
+    set widerrufen_am = clock_timestamp(), name = null, mail = null
     where r.aktion_id = p_aktion and r.verbraucht_am is null and r.widerrufen_am is null;
   select b.sponsor_freigabe_gueltig_tage into strict v_tage from public.betrieb_einstellung b;
-  insert into public.sponsor_freigabe_anfrage (aktion_id, name, mail, pruefwert, gueltig_bis)
-    values (p_aktion, p_name, p_mail, p_link_pruefwert, now() + make_interval(days => v_tage))
-    returning * into v_anfrage;
   select h.* into strict v_hinweis from public.datenschutzhinweis_sponsor h order by h.version desc limit 1;
+  insert into public.sponsor_freigabe_anfrage (aktion_id, name, mail, pruefwert, gueltig_bis, hinweis_version)
+    values (p_aktion, p_name, p_mail, p_link_pruefwert, now() + make_interval(days => v_tage), v_hinweis.version)
+    returning * into v_anfrage;
   insert into public.betreiber_protokoll (betreiber_id, handlung, objekte)
     values (v_betreiber, 'freigabe_angefragt', array[p_aktion, v_anfrage.id]);
   return jsonb_build_object(
@@ -485,7 +485,7 @@ begin
     raise exception 'Diese Anfrage gibt es nicht.' using errcode = 'HTF23';
   end if;
   update public.sponsor_freigabe_anfrage r
-    set widerrufen_am = clock_timestamp(), name = null, mail = null, daten_entfernt_am = clock_timestamp()
+    set widerrufen_am = clock_timestamp(), name = null, mail = null
     where r.id = p_anfrage and r.verbraucht_am is null and r.widerrufen_am is null;
   if not found then
     return jsonb_build_object('widerrufen', false);
@@ -553,7 +553,7 @@ begin
     'anfrage', jsonb_build_object(
       'name', v_anfrage.name, 'mail', v_anfrage.mail, 'erstellt_am', v_anfrage.erstellt_am,
       'gueltig_bis', v_anfrage.gueltig_bis, 'verbraucht_am', v_anfrage.verbraucht_am,
-      'widerrufen_am', v_anfrage.widerrufen_am, 'daten_entfernt_am', v_anfrage.daten_entfernt_am),
+      'widerrufen_am', v_anfrage.widerrufen_am, 'hinweis_version', v_anfrage.hinweis_version),
     'freigabe', (
       select jsonb_build_object(
         'name', f.name, 'name_entfernt_am', f.name_entfernt_am, 'zeitpunkt', f.zeitpunkt,
@@ -635,7 +635,7 @@ begin
     return intern.fristen_bis_d1(p_teil);
   end if;
   update public.sponsor_freigabe_anfrage r
-    set name = null, mail = null, daten_entfernt_am = clock_timestamp()
+    set name = null, mail = null
     where r.name is not null
       and (r.verbraucht_am is not null or r.widerrufen_am is not null or r.gueltig_bis <= now());
   get diagnostics v_anzahl = row_count;
