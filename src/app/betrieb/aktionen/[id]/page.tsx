@@ -22,6 +22,7 @@ import {
   freigabeAnfragenAktion,
   freigabeNameEntfernenAktion,
   freigabeWiderrufenAktion,
+  freischaltenAktion,
   kennungAendernAktion,
   vereinEntfernenAktion,
   vereineHinzufuegenAktion,
@@ -34,6 +35,8 @@ import {
   FELD,
   FREIGABE_ANGEFRAGT,
   FREIGABE_WIDERRUFEN,
+  FREIGESCHALTET,
+  FREISCHALTEN_HINWEIS,
   HINZUGEFUEGT,
   KAMPAGNENTYP_TEXT,
   KENNUNG_GEAENDERT,
@@ -243,6 +246,21 @@ function Bereich({ a, f }: { a: AktionSeite; f: FreigabenDerAktion }) {
       )}
 
       <Freigabe a={a} f={f} />
+      {(a.status === "freigeschaltet" || a.zustand !== "beendet") && (
+        <>
+          <h2>Freischalten</h2>
+          <p>{a.status === "entwurf" ? FREISCHALTEN_HINWEIS : "Die Aktion ist freigeschaltet."}</p>
+          {/* Bleibt nach dem Freischalten stehen, damit die Meldung sichtbar bleibt. */}
+          <Formular
+            aktion={freischaltenAktion}
+            knopf="Aktion freischalten"
+            texte={FREIGESCHALTET}
+            ohneKnopf={a.status !== "entwurf"}
+          >
+            <input type="hidden" name={FELD.aktion} value={a.id} />
+          </Formular>
+        </>
+      )}
 
       <h2>Vereine</h2>
       <p>

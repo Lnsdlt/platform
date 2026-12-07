@@ -6,4 +6,4 @@
 // Ohne Importe: Das Skript aktion:freischalten lädt diese Datei direkt mit Node.
 
 export const AKTIONSSEITE_FASSUNG = 2;
-export const MATERIAL_FASSUNG = 2;
+export const MATERIAL_FASSUNG = 3;

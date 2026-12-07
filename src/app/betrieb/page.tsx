@@ -5,6 +5,7 @@ import { KnopfFormular } from "@/app/_teile/knopf-formular";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { benachrichtigungenLesen, type OffeneBenachrichtigung } from "@/lib/betrieb/benachrichtigungen";
 import { betriebsCookie, betriebsStartseite, type BetriebsStartseite } from "@/lib/betrieb/zugang";
+import { fristenWarnung } from "@/lib/fristen/warnung";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
@@ -13,7 +14,7 @@ import { benachrichtigungenVersendenAktion } from "./benachrichtigungen/handlung
 import { ART_TEXT, VERSAND_TEXT } from "./benachrichtigungen/texte";
 import { ProtokollTabelle, zeitpunkt } from "./protokoll-tabelle";
 import { Formular } from "./vereine/formular";
-import { ABMELDE_TEXT, AUS_TEXT, LOGIN_TEXT } from "./texte";
+import { ABMELDE_TEXT, AUS_TEXT, FRISTEN_TEXT, LOGIN_TEXT } from "./texte";
 
 // Startseite des Betreibers (Plan 4a, Abschnitt 1). Sie hängt an der Sitzung mit zweitem Faktor
 // und wird bei jedem Aufruf neu erzeugt. Kein "use cache".
@@ -60,6 +61,13 @@ async function Inhalt() {
       <p>
         <Link href="/betrieb/vereine">Vereine</Link>
       </p>
+      <h2>Fristen</h2>
+      <p>
+        {seite.letzterFristenlauf
+          ? `Letzter Lauf der Fristen: ${zeitpunkt(seite.letzterFristenlauf)}.`
+          : FRISTEN_TEXT.keinLauf}
+      </p>
+      {fristenWarnung(seite.letzterFristenlauf, new Date()) && <p role="alert">{FRISTEN_TEXT.warnung}</p>}
       <h2>Offene Benachrichtigungen an Vereine</h2>
       {offen.length === 0 ? (
         <p>Keine.</p>

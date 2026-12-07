@@ -43,7 +43,7 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 - Next.js mit App Router und TypeScript, Code unter `src/`, Importe über `@/`.
 - Tailwind CSS. Ein Designsystem gibt es noch nicht. Bis der Inhaber eines freigibt, keine eigenen Gestaltungsentscheidungen im Code.
 - Tests mit Vitest, Dateien `*.test.ts` neben dem Code.
-- Hosting auf Vercel, Region `fra1` in `vercel.json`. Nicht ändern.
+- Hosting auf Vercel, Region `fra1` in `vercel.json`, nicht ändern. Zeitpläne (`crons`) nur mit Freigabe des Inhabers.
 - Umgebungen: lokal, test, produktion. Siehe `docs/umgebungen.md`.
 - Geplant, noch nicht eingerichtet: Supabase (Frankfurt), Brevo, Satori, Claude über AWS Bedrock mit EU-Profil, Plausible.
 

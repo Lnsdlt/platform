@@ -22,6 +22,7 @@ const AKTIONSSEITE: Record<number, string> = {
 const MATERIAL: Record<number, string> = {
   1: "59649fd7c0660d6b9d1789bcb7c7e2343fb2ce5e91949588472e9ad916c7f4c9",
   2: "2fe904580f37d69f346abdbb354e1bd4b81e03fae050b4d8a0a7aa3d82f96b60",
+  3: "cb061de1daa074317353f200b4a2e6b3490bf9246e2cab244b3536d215f4e388",
 };
 
 // Rein technische Module ohne sichtbaren Inhalt, je mit Begründung.
