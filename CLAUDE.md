@@ -30,6 +30,7 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 ## Arbeitsweise
 
 - Kleine Pull Requests, ein Thema je Pull Request, Beschreibung auf Deutsch.
+- Gebaut wird der Grundstein des Endprodukts, kein Wegwerf-Prototyp, aber auch kein goldener Wasserhahn: die einfachste Lösung, die die Regeln erfüllt und später erweiterbar bleibt. Aufwendige Absicherungen gegen seltene Fälle nur, wo es um Geld, Zählung oder Personendaten geht. Unabhängige Prüfungen melden auch Überaufwand und schlagen Vereinfachungen vor, nicht nur Ergänzungen.
 - Tests zuerst für Einwilligung, Double-Opt-in, Widerruf, Löschen, Auskunft an die betroffene Person, Zählung und Mandantentrennung.
 - Vor jedem Pull Request lokal: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 - Neue Abhängigkeiten nur mit Begründung im Pull Request. Fremde Pakete mit Skripten vor der Übernahme durchsehen.
