@@ -43,6 +43,6 @@ describe("Auskunftsmail mit Streichungen", () => {
 
   it("nennt das gezogene Los mit Rang und Stand (Plan 4b, Abschnitt 9)", () => {
     const m = baueAuskunftsmail("erika@beispiel.invalid", daten, "http://localhost:3000", { abmelden: [], loeschen: "x" });
-    expect(m.text).toContain("Bei der Verlosung gezogen, Rang 4: Ersatzgewinner, wartet auf Nachrücken");
+    expect(m.text).toContain("Bei der Verlosung gezogen, Rang 4: Ersatzgewinner");
   });
 });

@@ -44,6 +44,7 @@ export const ABLEHNUNG_TEXT: Record<Exclude<HandlungsAntwort, "erledigt">, strin
   daten_geloescht: "Die Daten dieses Gewinners sind gelöscht. Setz das Los auf „Verfallen“ oder vermerk die Übergabe.",
   antwortfrist_laeuft: "Die Antwortfrist läuft noch.",
   mail_fehler: "Die Mail ging gerade nicht hinaus. Bitte versuch es gleich noch einmal.",
+  schon_benachrichtigt: "Dieser Gewinner ist schon benachrichtigt. Die Antwortfrist läuft ab der ersten Mail.",
   passt_nicht: "Die Auswahl passt nicht mehr zum Stand, etwa weil schon gestrichen. Die Seite zeigt jetzt den aktuellen Stand.",
   nicht_versandt:
     "Eingetragen, aber die Mail ging nicht hinaus. Bitte lade mit dem Knopf „Einladen“ auf der Seite des Vereins erneut ein.",

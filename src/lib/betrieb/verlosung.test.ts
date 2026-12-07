@@ -304,18 +304,23 @@ describe("Gewinnermail (Abschnitte 9 und 12)", () => {
     expect(m.gesendet).toHaveLength(1);
   }, 30_000);
 
-  it("Antwortfrist ab der ersten Mail, eine erneute Mail setzt sie nicht zurück", async () => {
+  it("Antwortfrist ab der ersten Mail; nach erfolgreichem Versand keine zweite Mail", async () => {
     const s = await szenario({ lose: 2 });
     await auslosen(s.b.d, { ...s.b.g, aktionId: s.aktion });
     const erstes = (await los(s, 1)).id;
     const m = versand();
     await gewinnerBenachrichtigen(s.b.d, { ...s.b.g, losId: erstes }, m.senden);
     expect(await verfallen(s, erstes)).toEqual({ art: "antwortfrist_laeuft" });
-    // Erste Mail vor 15 Tagen, eine zweite heute: Die Frist von 14 Tagen ist vorbei.
+    // Eine zweite Mail nennte eine falsche Frist.
+    expect(await gewinnerBenachrichtigen(s.b.d, { ...s.b.g, losId: erstes }, m.senden)).toEqual({
+      art: "schon_benachrichtigt",
+    });
+    expect(m.gesendet).toHaveLength(1);
+    // Ein späterer Eintrag (etwa aus einem Doppelklick) setzt die Frist nicht zurück: Gilt der
+    // erste vor 15 Tagen, ist die Frist von 14 Tagen vorbei.
     await db.sql`
       insert into verlosung_ereignis (los_id, art, betreiber_id, zeitpunkt)
       values (${erstes}, 'benachrichtigt', ${s.b.id}, now() - interval '15 days')`;
-    await gewinnerBenachrichtigen(s.b.d, { ...s.b.g, losId: erstes }, m.senden);
     expect(await verfallen(s, erstes)).toEqual({ art: "erledigt" });
     expect(zustaende(await lesen(s))).toEqual(["1:verfallen", "2:aktiv"]);
   }, 30_000);
@@ -515,11 +520,17 @@ describe("Auskunft und Startseite", () => {
     const s = await szenario({ lose: 3 });
     const offen = async () =>
       (await betriebsStartseite(s.b.d, s.b.token))!.verlosungen.find((v) => v.id === s.aktion) ?? null;
-    expect(await offen()).toMatchObject({ ausgelost: false, offene_plaetze: 1, frist_bis: null });
+    expect(await offen()).toMatchObject({ ausgelost: false, frist_bis: null });
     await auslosen(s.b.d, { ...s.b.g, aktionId: s.aktion });
     expect(await offen()).toMatchObject({ ausgelost: true, offene_plaetze: 1 });
     await uebergeben(s, (await los(s, 1)).id);
     expect(await offen()).toBeNull();
+  }, 30_000);
+
+  it("die Startseite zeigt eine Ziehung ohne aktives Los nicht mehr, etwa bei leerem Topf", async () => {
+    const s = await szenario({ lose: 0 });
+    await auslosen(s.b.d, { ...s.b.g, aktionId: s.aktion });
+    expect((await betriebsStartseite(s.b.d, s.b.token))!.verlosungen.find((v) => v.id === s.aktion)).toBeUndefined();
   }, 30_000);
 });
 

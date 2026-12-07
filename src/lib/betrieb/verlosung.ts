@@ -83,6 +83,7 @@ function verlosungZusatz(code: string): Ablehnung | null {
   if (code === "HTF38") return "frist_gewinner_vorbei";
   if (code === "HTF39") return "daten_geloescht";
   if (code === "HTF40") return "antwortfrist_laeuft";
+  if (code === "HTF41") return "schon_benachrichtigt";
   return null;
 }
 
@@ -110,7 +111,8 @@ export async function auslosen(
 /**
  * Schickt einem aktiven Los die Gewinnermail. Neue Abmelde- und Löschlinks je Mail, gespeichert
  * nur als Prüfwert. Verschickt wird außerhalb der Transaktion; erst nach Erfolg entsteht der
- * Eintrag "benachrichtigt". Eine gescheiterte Mail bleibt offen und geht beim nächsten Klick.
+ * Eintrag "benachrichtigt". Eine gescheiterte Mail bleibt offen und geht beim nächsten Klick,
+ * eine erfolgreiche geht kein zweites Mal hinaus (ihre Antwortfrist läuft ab der ersten).
  */
 export async function gewinnerBenachrichtigen(
   d: BetriebsAbhaengigkeiten,

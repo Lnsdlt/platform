@@ -92,7 +92,8 @@ export type Ablehnung =
   | "frist_gewinner_vorbei"
   | "daten_geloescht"
   | "antwortfrist_laeuft"
-  | "mail_fehler";
+  | "mail_fehler"
+  | "schon_benachrichtigt";
 
 export type Ergebnis<T = unknown> = ({ art: "erledigt" } & T) | { art: Ablehnung };
 

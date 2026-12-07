@@ -156,7 +156,7 @@ async function Inhalt() {
                   {v.titel}
                 </Link>
                 {v.ausgelost
-                  ? `: ${v.offene_plaetze === 1 ? "1 Platz" : `${v.offene_plaetze} Plätze`} ohne Übergabe, Frist für Gewinner bis ${zeitpunkt(new Date(v.frist_bis!))}`
+                  ? `: ${v.offene_plaetze === 1 ? "1 Gewinner" : `${v.offene_plaetze} Gewinner`} ohne Übergabe, Frist für Gewinner bis ${zeitpunkt(new Date(v.frist_bis!))}`
                   : `: noch nicht ausgelost, Auslosen bis ${zeitpunkt(new Date(v.auslosen_bis))}`}
                 {warnung && <span role="alert">{` ${VERLOSUNG_WARNUNG[warnung]}`}</span>}
               </li>

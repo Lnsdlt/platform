@@ -298,7 +298,7 @@ export interface BetriebsStartseite {
   aktionen: StartAktion[];
   /** Abgerechnete Aktionen mit der Zahl der Vereine, deren offener Betrag nicht 0 ist (Abschnitt 8). */
   offeneAuszahlungen: { id: string; titel: string; vereine: number }[];
-  /** Abgerechnete Aktionen mit Verlosung, nicht ausgelost oder mit offenem Platz in der Frist (Abschnitt 9). */
+  /** Abgerechnete Aktionen mit Verlosung, nicht ausgelost oder mit aktivem Los (Abschnitt 9). */
   verlosungen: OffeneVerlosung[];
 }
 
@@ -308,6 +308,7 @@ export interface OffeneVerlosung {
   ausgelost: boolean;
   auslosen_bis: string;
   frist_bis: string | null;
+  /** Zahl der aktiven Lose: Gewinner, deren Preis noch nicht übergeben ist. */
   offene_plaetze: number;
 }
 

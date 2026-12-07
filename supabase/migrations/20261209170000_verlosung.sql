@@ -173,7 +173,7 @@ as $$
   select p.id, p.rang, p.teilnahme_id,
     case
       when p.erledigt = 'verfallen' then 'verfallen'
-      when p.platz <= a.verlosung_gewinner and p.erledigt = 'uebergeben' then 'uebergeben'
+      when p.erledigt = 'uebergeben' then 'uebergeben'
       when p.platz <= a.verlosung_gewinner
         then case when now() < z.zeitpunkt + make_interval(days => a.frist_gewinner_tage) then 'aktiv' else 'abgelaufen' end
       else 'wartend'
@@ -356,8 +356,10 @@ $$;
 
 -- Adresse eines aktiven Loses für die Gewinnermail. Legt unter der Sperre des Fans je einen neuen
 -- Abmelde- und Löschlink an (nur Prüfwerte). Kein Protokoll hier, die Adresse steht nirgends
--- außer in dieser Antwort an den Versand. Fehlercodes: HTF26 nicht gefunden, HTF37 nicht aktiv,
--- HTF38 Frist für Gewinner abgelaufen, HTF39 Daten gelöscht. Ohne gültige Sitzung: null.
+-- außer in dieser Antwort an den Versand. Nur bis zum ersten Eintrag "benachrichtigt"; ein
+-- Doppelklick kann selten zwei gleiche Mails schicken (Abschnitt 2). Fehlercodes: HTF26 nicht
+-- gefunden, HTF37 nicht aktiv, HTF38 Frist für Gewinner abgelaufen, HTF39 Daten gelöscht, HTF41
+-- schon benachrichtigt. Ohne gültige Sitzung: null.
 create function intern.betreiber_gewinner_versand(
   p_sitzung_pruefwert text, p_adressen text[], p_los uuid, p_abmelden text, p_loeschen text
 )
@@ -390,6 +392,10 @@ begin
   if not found then
     raise exception 'Die Daten dieses Gewinners sind gelöscht.' using errcode = 'HTF39';
   end if;
+  -- Eine zweite Mail nennte eine falsche Antwortfrist: Die läuft ab der ersten.
+  if exists (select 1 from public.verlosung_ereignis e where e.los_id = p_los and e.art = 'benachrichtigt') then
+    raise exception 'Dieser Gewinner ist schon benachrichtigt.' using errcode = 'HTF41';
+  end if;
   insert into public.link_token (pruefwert, zweck, verein_id, fan_id) values
     (p_abmelden, 'abmelden', v_fan.verein_id, v_fan.id),
     (p_loeschen, 'loeschen', v_fan.verein_id, v_fan.id);
@@ -421,13 +427,14 @@ set search_path = ''
 as $$
 declare
   v_betreiber uuid := intern.betreiber_handelnder(p_sitzung_pruefwert, p_adressen);
+  v_ziehung uuid;
   v_aktion uuid;
   v_id uuid;
 begin
   if v_betreiber is null then
     return null;
   end if;
-  select z.aktion_id into v_aktion
+  select z.id, z.aktion_id into v_ziehung, v_aktion
   from public.verlosung_los vl join public.verlosung_ziehung z on z.id = vl.ziehung_id
   where vl.id = p_los
   for share of z;
@@ -435,7 +442,7 @@ begin
     raise exception 'Dieses Los gibt es nicht.' using errcode = 'HTF26';
   end if;
   -- Nur für ein aktives Los, sonst begänne eine Antwortfrist ohne gültige Mail.
-  perform intern.verlosung_los_aktiv((select vl.ziehung_id from public.verlosung_los vl where vl.id = p_los), p_los);
+  perform intern.verlosung_los_aktiv(v_ziehung, p_los);
   insert into public.verlosung_ereignis (los_id, art, betreiber_id) values (p_los, 'benachrichtigt', v_betreiber)
     returning id into v_id;
   insert into public.betreiber_protokoll (betreiber_id, handlung, objekte)
@@ -444,9 +451,9 @@ begin
 end
 $$;
 
--- Gemeinsamer Teil von Verfallen und Übergeben: sperrt die Ziehung, prüft, dass das Los aktiv
--- ist, und trägt das Ende ein. Fehlercodes: HTF26, HTF37, HTF38 (nur Verfallen), HTF40
--- Antwortfrist läuft noch (nur Verfallen).
+-- Gemeinsamer Teil von Verfallen und Übergeben: sperrt die Ziehung, prüft den Stand des Loses
+-- und trägt das Ende ein. Fehlercodes: HTF26, HTF37, HTF38 (nur Verfallen), HTF40 Antwortfrist
+-- läuft noch (nur Verfallen).
 create function intern.verlosung_los_beenden(p_betreiber uuid, p_los uuid, p_art text)
 returns jsonb
 language plpgsql volatile
@@ -469,9 +476,12 @@ begin
   from intern.verlosung_lose(v_ziehung.id) l join public.teilnahme t on t.id = l.teilnahme_id
   where l.los_id = p_los;
   -- Übergeben geht auch nach der Frist für Gewinner, falls der Preis schon unterwegs ist.
-  if not (v_lage.zustand = 'aktiv' or (p_art = 'uebergeben' and v_lage.zustand = 'abgelaufen')) then
-    -- Nach der Frist rückt niemand mehr nach: Verfallen ist dann abgelehnt.
-    perform intern.verlosung_los_aktiv(v_ziehung.id, p_los);
+  -- Verfallen dann nicht: Nach der Frist rückt niemand mehr nach.
+  if v_lage.zustand = 'abgelaufen' and p_art = 'verfallen' then
+    raise exception 'Die Frist für Gewinner ist abgelaufen.' using errcode = 'HTF38';
+  end if;
+  if v_lage.zustand not in ('aktiv', 'abgelaufen') then
+    raise exception 'Dieses Los ist nicht aktiv.' using errcode = 'HTF37';
   end if;
   if p_art = 'verfallen' then
     -- Sofort bei gelöschten Daten oder ohne erfolgreichen Versand, sonst nach der Antwortfrist.
@@ -576,8 +586,8 @@ begin
         group by a.id, a.titel
       ) x
     ), '[]'::jsonb),
-    -- Seit 4b Eb: abgerechnete Aktionen mit Verlosung, die noch nicht ausgelost sind, oder deren
-    -- Ziehung noch offene Plätze hat, solange die Frist für Gewinner läuft. Keine Personendaten.
+    -- Seit 4b Eb: abgerechnete Aktionen mit Verlosung, die noch nicht ausgelost sind oder ein
+    -- aktives Los haben (offene_plaetze: Zahl der aktiven Lose). Keine Personendaten.
     'verlosungen', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', x.id, 'titel', x.titel, 'ausgelost', x.ausgelost,
@@ -587,14 +597,13 @@ begin
         select a.id, a.titel, z.id is not null as ausgelost,
                a.ende + make_interval(days => a.loeschfrist_ohne_werbung_tage) as auslosen_bis,
                z.zeitpunkt + make_interval(days => a.frist_gewinner_tage) as frist_bis,
-               a.verlosung_gewinner - coalesce((
-                 select count(*) from intern.verlosung_lose(z.id) l where l.zustand = 'uebergeben'), 0)::integer as offen
+               coalesce((select count(*) from intern.verlosung_lose(z.id) l where l.zustand = 'aktiv'), 0)::integer as offen
         from public.aktion a
         join public.abrechnung r on r.aktion_id = a.id
         left join public.verlosung_ziehung z on z.aktion_id = a.id
         where a.verlosung
       ) x
-      where not x.ausgelost or (now() < x.frist_bis and x.offen > 0)
+      where not x.ausgelost or x.offen > 0
     ), '[]'::jsonb)
   );
 end
