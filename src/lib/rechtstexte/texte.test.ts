@@ -11,7 +11,7 @@ const PRUEFSUMMEN: Record<string, Record<number, string>> = {
     1: "1dccbcae7d5b14a9a4a2e8c0709d7378d723620874bcd7a5c3701470e5ecb1e0",
   },
   Datenschutzerklärung: {
-    1: "88fe6cfc651e5081c416ca2933af72ecaf4e7fb4c93d14e068b170094c0c95d1",
+    1: "1f7d5132265f887db7ba6f6f9980e46bba0dac6b66fbe96b5abe669f499ed4f9",
   },
 };
 

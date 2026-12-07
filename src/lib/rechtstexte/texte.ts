@@ -73,7 +73,7 @@ export const DATENSCHUTZERKLAERUNG: Rechtstext = {
     {
       ueberschrift: "Worum es geht",
       absaetze: [
-        "Über Hometurf unterstützt ein Sponsor Sportvereine einer Region mit einer Aktion. Für jede bestätigte Teilnahme eines Fans bekommt der Verein einen festen Betrag. Der Sponsor erhält nur Zahlen und einen Abschlussbericht, nie Namen oder Adressen. Vereine sehen ebenfalls nur Zahlen.",
+        "Über Hometurf unterstützt ein Sponsor Sportvereine einer Region mit einer Aktion. Für jede bestätigte Teilnahme eines Fans im Zeitraum der Aktion bekommt der Verein einen festen Betrag, bis zu einer Obergrenze. Was Hometurf dazu von wem speichert, steht in den Hinweisen unten.",
         "Daten von Fans gibt Hometurf an keine KI. KI nutzt Hometurf nur für Textvorschläge an Vereine.",
       ],
     },
@@ -81,7 +81,7 @@ export const DATENSCHUTZERKLAERUNG: Rechtstext = {
       ueberschrift: "Aufruf der Seiten",
       absaetze: [
         "[PLATZHALTER: Hosting, Protokolle beim Aufruf, Zweck, Rechtsgrundlage und Speicherdauer]",
-        "Beim Mitmachen setzt Hometurf keine Cookies. Im Bereich für Vereine und im Betreiberbereich setzt Hometurf nach der Anmeldung ein Cookie für die Sitzung.",
+        "Beim Mitmachen setzt Hometurf keine Cookies. Im Bereich für Vereine und im Betreiberbereich setzt Hometurf beim Anmelden Cookies, nur für die Anmeldung und die Sitzung.",
       ],
     },
     {
@@ -91,7 +91,7 @@ export const DATENSCHUTZERKLAERUNG: Rechtstext = {
     {
       ueberschrift: "Deine Rechte",
       absaetze: [
-        "Du kannst Auskunft über deine gespeicherten Daten verlangen, auf der Seite „Auskunft“ (/auskunft). Mit dem Link aus deiner Mail meldest du dich von Werbung ab oder löschst deine Daten. Eine Einwilligung kannst du jederzeit für die Zukunft widerrufen.",
+        "Wie du als Fan Auskunft bekommst, dich abmeldest oder deine Daten löschst, steht im Hinweis für Fans unten. Eine Einwilligung kannst du jederzeit für die Zukunft widerrufen.",
         "[PLATZHALTER: weitere Rechte nach Art. 15 bis 21 DSGVO und zuständige Aufsichtsbehörde für eine Beschwerde]",
       ],
     },

@@ -29,13 +29,15 @@ describe("Datenschutzhinweise für die Datenschutzerklärung", () => {
     expect(verein.version).toBe(vorher.find((h) => h.art === "verein")!.version + 1);
   });
 
-  it("öffnet der Rolle der Fan-Vorgänge die Tabellen selbst nicht", async () => {
-    for (const tabelle of ["einwilligungstext", "datenschutzhinweis_verein", "datenschutzhinweis_sponsor"]) {
-      // Entweder kein Recht oder RLS ohne passende Regel: Sichtbar ist nichts.
-      const sichtbar = await imVorgang(db.appSql, (tx) => tx.unsafe(`select text from public.${tabelle}`)).catch(
-        (fehler: Error) => (/permission denied/.test(fehler.message) ? [] : Promise.reject(fehler)),
-      );
-      expect(sichtbar, tabelle).toEqual([]);
+  it("öffnet der Rolle der Fan-Vorgänge die Tabellen der Hinweise nicht", async () => {
+    for (const tabelle of ["datenschutzhinweis_verein", "datenschutzhinweis_sponsor"]) {
+      await expect(
+        imVorgang(db.appSql, (tx) => tx.unsafe(`select text from public.${tabelle}`)),
+        tabelle,
+      ).rejects.toThrow(/permission denied/);
     }
+    // Einwilligungstexte liest fan_vorgang schon seit dem Datenmodell, aber nur im Vorgang eines
+    // Vereins (RLS). Ohne Verein ist nichts sichtbar, die Funktion reicht also nichts weiter.
+    expect(await imVorgang(db.appSql, (tx) => tx`select text from public.einwilligungstext`)).toEqual([]);
   });
 });
