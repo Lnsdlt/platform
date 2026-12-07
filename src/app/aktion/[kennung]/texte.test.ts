@@ -50,7 +50,7 @@ describe("Texte der Aktionsseite", () => {
   it("hat einen Text für jedes Feld und jede Antwort", () => {
     const felder: Feld[] = ["vorname", "nachname", "email", "werbung", "alter"];
     for (const f of felder) expect(FELD_TEXT[f]).toBeTruthy();
-    for (const art of ["angenommen", "nicht_offen", "gesperrt", "fehler"] as const) {
+    for (const art of ["angenommen", "nicht_offen", "gesperrt", "fehler", "zu_schnell", "abgelaufen"] as const) {
       expect(ANTWORT_TEXT[art]).toBeTruthy();
     }
   });

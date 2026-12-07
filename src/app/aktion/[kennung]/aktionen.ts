@@ -3,10 +3,12 @@
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { anmelden } from "@/lib/anmeldung/anmelden";
+import { istKennung } from "@/lib/anmeldung/kennung";
 import { FELD, JA } from "@/lib/anmeldung/felder";
 import { antwortFuerFormular, type FormularAntwort } from "@/lib/anmeldung/antwort";
 import { fanVorgaengeGesperrt, serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
+import { formularMarke } from "@/lib/sicherheit/pruefwerte";
 
 function text(formData: FormData, feld: string): string {
   const wert = formData.get(feld);
@@ -56,4 +58,20 @@ export async function anmeldenAktion(
     after(() => d.versand.senden(mail).catch((fehler) => protokolliereFehler("mailversand", fehler)));
   }
   return antwortFuerFormular(ergebnis);
+}
+
+/**
+ * Neue Formularmarke für eine offene Aktionsseite (Plan Bauschritt 5, 5-C). Das Formular holt sie
+ * still, damit eine lange offene Seite nicht abläuft. Sie gibt nicht mehr preis als ein neuer
+ * Aufruf der Seite. null, wenn es nichts zu erneuern gibt.
+ */
+export async function markeErneuernAktion(kennung: unknown): Promise<string | null> {
+  if (fanVorgaengeGesperrt() || !istKennung(kennung)) return null;
+  try {
+    const d = serverAbhaengigkeiten();
+    return d ? formularMarke(d.schluessel, kennung, new Date()) : null;
+  } catch (fehler) {
+    protokolliereFehler("marke_erneuern", fehler);
+    return null;
+  }
 }
