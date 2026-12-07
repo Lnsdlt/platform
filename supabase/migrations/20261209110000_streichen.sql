@@ -296,8 +296,8 @@ grant execute on function intern.betreiber_pruefansicht(text, text[], uuid) to b
 grant execute on function intern.betreiber_streichen(text, text[], uuid, uuid[], text) to betreiber_zugang;
 grant execute on function intern.betreiber_streichung_aufheben(text, text[], uuid) to betreiber_zugang;
 
--- Aktion im Betreiberbereich: je Verein dazu die Zahl offener Auffälligkeiten (auffällig und nicht
--- gestrichen). Sonst unverändert gegenüber 20261209100000_ueberblick.sql; die Rechte bleiben.
+-- Aktion im Betreiberbereich: je Verein dazu die Zahl offener Auffälligkeiten (auffällig und noch
+-- ohne Entscheidung; eine aufgehobene Streichung gilt als geprüft). Sonst unverändert gegenüber 20261209100000_ueberblick.sql; die Rechte bleiben.
 create or replace function intern.betreiber_aktion(p_sitzung_pruefwert text, p_adressen text[], p_aktion uuid)
 returns jsonb
 language plpgsql stable security definer
@@ -355,7 +355,7 @@ begin
         'teilnahmen_7_tage', z.sieben,
         'letzte_teilnahme', z.letzte,
         'auffaellig', (select count(*)::integer from intern.auffaelligkeiten(av.id) x
-                       where (x.wegwerf or x.ip_haeufung or x.schnell) and x.streichung is distinct from 'gestrichen')
+                       where (x.wegwerf or x.ip_haeufung or x.schnell) and x.streichung is null)
       ) order by v.name, av.id)
       from public.aktion_je_verein av join public.verein v on v.id = av.verein_id
       -- Alle Zahlen aus der einen Menge der zählenden Teilnahmen (Regel 10).

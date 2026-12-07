@@ -278,8 +278,13 @@ describe("Streichen und Aufheben", () => {
     expect(await stand(t)).toEqual({ art: "gestrichen", grund: "hinweis" });
     const p = await pruefansichtLesen(b.d, b.token, x.avA);
     expect(p!.teilnahmen[0]).toMatchObject({ streichung: "gestrichen", grund: "hinweis" });
+    // Es zählt die nr, nicht der Zeitpunkt: ein späterer Eintrag mit älterem Zeitpunkt gilt trotzdem.
+    await db.sql`
+      insert into teilnahme_streichung (teilnahme_id, art, betreiber_id, zeitpunkt)
+      values (${t}, 'aufgehoben', ${b.id}, now() - interval '1 day')`;
+    expect(await stand(t)).toEqual({ art: "aufgehoben", grund: null });
     const eintraege = await db.sql`select art from teilnahme_streichung where teilnahme_id = ${t} order by nr`;
-    expect(eintraege.map((z) => z.art)).toEqual(["gestrichen", "aufgehoben", "gestrichen"]);
+    expect(eintraege.map((z) => z.art)).toEqual(["gestrichen", "aufgehoben", "gestrichen", "aufgehoben"]);
     const [h] = await db.sql`
       select objekte from betreiber_protokoll where betreiber_id = ${b.id} and handlung = 'streichung_aufgehoben'`;
     expect(h.objekte).toEqual([x.a, x.avA, t]);
@@ -295,6 +300,9 @@ describe("Streichen und Aufheben", () => {
     const s = (teilnahmen: unknown, av = x.avA) => streichen(b.d, { ...e, aktionJeVereinId: av, teilnahmen, grund: "hinweis" });
     expect(await s([eigene, fremde])).toEqual({ art: "passt_nicht" });
     expect(await s([offen])).toEqual({ art: "passt_nicht" });
+    // Bestätigt, aber nicht zählend: vor dem Beginn bestätigt.
+    const vorBeginn = await teilnahme(x.avA, x.a, { bestaetigt: new Date(Date.now() - 11 * TAG) });
+    expect(await s([vorBeginn])).toEqual({ art: "passt_nicht" });
     expect(await stand(eigene)).toBeNull(); // nichts halb gestrichen
     expect(await s([eigene])).toMatchObject({ art: "erledigt" });
     expect(await s([eigene])).toEqual({ art: "passt_nicht" });
@@ -307,6 +315,7 @@ describe("Streichen und Aufheben", () => {
     const zukunft = await laufend({ beginn: new Date(Date.now() + TAG) });
     const tz = await teilnahme(zukunft.avA, zukunft.a, { bestaetigt: new Date() });
     expect(await s([tz], zukunft.avA)).toEqual({ art: "zu_frueh" });
+    expect(await streichungAufheben(b.d, { ...e, teilnahme: te })).toEqual({ art: "zu_frueh" });
   });
 
   it("prüft Eingaben vor der Datenbank: Grund aus der Liste, Kennungen als UUID, Herkunft, Sitzung", async () => {
@@ -372,7 +381,7 @@ describe("Tabelle teilnahme_streichung", () => {
 });
 
 describe("Aktion im Betreiberbereich", () => {
-  it("zählt je Verein offene Auffälligkeiten; gestrichene fallen heraus", async () => {
+  it("zählt je Verein offene Auffälligkeiten; gestrichene und aufgehobene fallen heraus", async () => {
     const b = await betreiber();
     const x = await laufend();
     const t = await teilnahme(x.avA, x.a, { wegwerf: true });
@@ -381,6 +390,9 @@ describe("Aktion im Betreiberbereich", () => {
     const auffaellig = async () => (await aktionLesen(b.d, b.token, x.aktion))!.vereine.find((v) => v.verein_id === x.a)!.auffaellig;
     expect(await auffaellig()).toBe(2);
     await streichen(b.d, { token: b.token, origin: ORIGIN, aktionJeVereinId: x.avA, teilnahmen: [t], grund: "wegwerf" });
+    expect(await auffaellig()).toBe(1);
+    // Aufgehoben heißt geprüft und behalten: zählt nicht mehr als offen.
+    await streichungAufheben(b.d, { token: b.token, origin: ORIGIN, teilnahme: t });
     expect(await auffaellig()).toBe(1);
   });
 });

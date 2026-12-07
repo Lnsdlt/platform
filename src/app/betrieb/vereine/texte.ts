@@ -31,7 +31,7 @@ export const ABLEHNUNG_TEXT: Record<Exclude<HandlungsAntwort, "erledigt">, strin
   ohne_freigabe:
     "Es gibt keine Freigabe des Sponsors zum aktuellen Stand. Bitte frag die Freigabe an und schalte danach frei.",
   zu_frueh: "Das geht erst ab dem Beginn einer freigeschalteten Aktion.",
-  passt_nicht: "Die Auswahl passt nicht mehr zum Stand, etwa weil schon gestrichen. Bitte lade die Seite neu.",
+  passt_nicht: "Die Auswahl passt nicht mehr zum Stand, etwa weil schon gestrichen. Die Seite zeigt jetzt den aktuellen Stand.",
   nicht_versandt:
     "Eingetragen, aber die Mail ging nicht hinaus. Bitte lade mit dem Knopf „Einladen“ auf der Seite des Vereins erneut ein.",
   fehler: "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.",
