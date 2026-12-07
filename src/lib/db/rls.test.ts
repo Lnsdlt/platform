@@ -12,7 +12,14 @@ import {
   type VereinMitDaten,
 } from "./testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
-import { imVereinsvorgang, VORGANGSROLLE, ZUGANGSROLLE } from "./vereinsvorgang";
+import {
+  BETREIBERROLLE,
+  FRISTENROLLE,
+  imVereinsvorgang,
+  SPONSORROLLE,
+  VORGANGSROLLE,
+  ZUGANGSROLLE,
+} from "./vereinsvorgang";
 
 // Regel 4: Jede Tabelle mit Personen- oder Mandantenbezug hat RLS, mit Test.
 // Hier gilt das für jede Tabelle in public. Kommt eine Tabelle dazu, schlägt der erste
@@ -24,6 +31,10 @@ const ALLE_TABELLEN = [
   "aktion_je_verein",
   "anfrage_zaehler",
   "ansprechperson",
+  "betreiber",
+  "betreiber_link",
+  "betreiber_protokoll",
+  "betreiber_sitzung",
   "betrieb_einstellung",
   "datenschutzhinweis_verein",
   "einwilligung_ereignis",
@@ -129,7 +140,7 @@ describe("Rechte und Rollen", () => {
     await db.migrationsSql`drop table spaetere_tabelle`;
   });
 
-  it("legt die Login-Rolle der Anwendung ohne eigene Rechte an: kein Superuser, kein BYPASSRLS, nur Mitglied von fan_vorgang und verein_zugang", async () => {
+  it("legt die Login-Rolle der Anwendung ohne eigene Rechte an: kein Superuser, kein BYPASSRLS, nur Mitglied der vorgesehenen Rollen", async () => {
     const [rolle] = await db.sql`
       select rolcanlogin, rolsuper, rolbypassrls, rolinherit, rolcreaterole, rolcreatedb
       from pg_roles where rolname = ${APP_ROLLE}`;
@@ -148,7 +159,10 @@ describe("Rechte und Rollen", () => {
       join pg_roles g on g.oid = m.roleid join pg_roles u on u.oid = m.member
       where u.rolname = ${APP_ROLLE}`;
     expect(mitglied.map((m) => ({ ...m })).sort((x, y) => x.rolname.localeCompare(y.rolname))).toEqual([
+      { rolname: BETREIBERROLLE, admin_option: false },
       { rolname: VORGANGSROLLE, admin_option: false },
+      { rolname: FRISTENROLLE, admin_option: false },
+      { rolname: SPONSORROLLE, admin_option: false },
       { rolname: ZUGANGSROLLE, admin_option: false },
     ]);
   });
@@ -363,7 +377,6 @@ describe("Mandantentrennung", () => {
       "bestaetigungslink_verein",
       "fan_link_verein",
       "formular_zeiten",
-      "fristen",
       "geldzaehler",
       "loeschen",
       "rate_zaehlen",
@@ -387,6 +400,7 @@ describe("Mandantentrennung", () => {
       "auskunft_anzahl",
       "bestaetigen",
       "bestaetigungslink_verein",
+      "betreiber_rate_zaehlen",
       "fan_link_verein",
       "formular_zeiten",
       "fristen",
@@ -394,6 +408,7 @@ describe("Mandantentrennung", () => {
       "geldzaehler",
       "loeschen",
       "rate_zaehlen",
+      "sponsor_rate_zaehlen",
       "verein_abmelden",
       "verein_aktionen",
       "verein_auskunft",

@@ -1,5 +1,5 @@
 import type { Sql } from "postgres";
-import { imVorgang } from "@/lib/db/vereinsvorgang";
+import { imFristenzugang } from "@/lib/db/vereinsvorgang";
 
 // Fristen (Plan 4.9). Läuft auch in Produktion: Löschen nach Frist ist Pflicht und gibt nichts
 // heraus. Den Zeitplan, der sie regelmäßig aufruft, gibt es erst mit dem Hosting.
@@ -36,7 +36,7 @@ const TEILE = [
 export async function fristenAbarbeiten(d: { sql: Sql }): Promise<FristenBericht> {
   const bericht = {} as FristenBericht;
   for (const [feld, teil] of TEILE) {
-    const [{ anzahl }] = await imVorgang(d.sql, (tx) => tx`select intern.fristen(${teil}) as anzahl`);
+    const [{ anzahl }] = await imFristenzugang(d.sql, (tx) => tx`select intern.fristen(${teil}) as anzahl`);
     bericht[feld] = Number(anzahl);
   }
   return bericht;

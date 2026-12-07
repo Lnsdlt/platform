@@ -249,8 +249,11 @@ describe("Aktion und Einstellungen", () => {
         formular_hoechstalter_minuten, verein_einladung_gueltig_stunden,
         verein_login_gueltig_minuten, verein_sitzung_tage, raten_verein_login_je_adresse,
         raten_verein_login_je_ip, frist_ersetzte_ansprechperson_tage, uploads_je_verein_tag,
-        frist_alte_wappen_tage, ki_aufrufe_je_verein_aktion, ki_hoechstdauer_sekunden)
-      values (3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20, 90, 10, 30, 10, 60)`;
+        frist_alte_wappen_tage, ki_aufrufe_je_verein_aktion, ki_hoechstdauer_sekunden,
+        betreiber_login_gueltig_minuten, betreiber_sitzung_stunden, betreiber_vorsitzung_minuten,
+        betreiber_totp_fehlversuche, raten_betreiber_login_je_adresse, raten_betreiber_login_je_ip,
+        raten_sponsor_je_ip, sponsor_freigabe_gueltig_tage, frist_entfernter_betreiber_tage)
+      values (3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20, 90, 10, 30, 10, 60, 15, 8, 10, 10, 3, 20, 20, 14, 90)`;
     await expect(
       db.sql`
         insert into betrieb_einstellung (id, raten_mails_je_adresse, raten_anmeldungen_je_ip,
@@ -258,8 +261,11 @@ describe("Aktion und Einstellungen", () => {
           formular_hoechstalter_minuten, verein_einladung_gueltig_stunden,
           verein_login_gueltig_minuten, verein_sitzung_tage, raten_verein_login_je_adresse,
           raten_verein_login_je_ip, frist_ersetzte_ansprechperson_tage, uploads_je_verein_tag,
-          frist_alte_wappen_tage, ki_aufrufe_je_verein_aktion, ki_hoechstdauer_sekunden)
-        values (false, 3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20, 90, 10, 30, 10, 60)`,
+          frist_alte_wappen_tage, ki_aufrufe_je_verein_aktion, ki_hoechstdauer_sekunden,
+        betreiber_login_gueltig_minuten, betreiber_sitzung_stunden, betreiber_vorsitzung_minuten,
+        betreiber_totp_fehlversuche, raten_betreiber_login_je_adresse, raten_betreiber_login_je_ip,
+        raten_sponsor_je_ip, sponsor_freigabe_gueltig_tage, frist_entfernter_betreiber_tage)
+        values (false, 3, 20, 60, 24, 3, 60, 168, 30, 7, 3, 20, 90, 10, 30, 10, 60, 15, 8, 10, 10, 3, 20, 20, 14, 90)`,
     ).rejects.toThrow(/check constraint/);
   });
 });
