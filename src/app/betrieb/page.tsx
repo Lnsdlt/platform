@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { KnopfFormular } from "@/app/_teile/knopf-formular";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { benachrichtigungenLesen, type OffeneBenachrichtigung } from "@/lib/betrieb/benachrichtigungen";
+import { mailsOffenLesen } from "@/lib/betrieb/mails-offen";
 import { aktionUeberblick, pruefEndeVon, pruefWarnung, type FristArt } from "@/lib/betrieb/ueberblick";
 import { betriebsCookie, betriebsStartseite, type BetriebsStartseite } from "@/lib/betrieb/zugang";
 import { fristenWarnung } from "@/lib/fristen/warnung";
@@ -15,6 +16,8 @@ import { wirksameUmgebung } from "@/lib/umgebung";
 import { abmeldenAktion } from "./aktionen";
 import { benachrichtigungenVersendenAktion } from "./benachrichtigungen/handlungen";
 import { ART_TEXT, VERSAND_TEXT } from "./benachrichtigungen/texte";
+import { mailsNachholenAktion } from "./mails-offen/handlungen";
+import { anzahlText, NACHHOL_TEXT } from "./mails-offen/texte";
 import { ProtokollTabelle } from "./protokoll-tabelle";
 import { Formular } from "./vereine/formular";
 import { ABMELDE_TEXT, AUS_TEXT, FRISTEN_TEXT, LOGIN_TEXT, VERLOSUNG_WARNUNG, pruefWarnungText, zeitpunkt } from "./texte";
@@ -89,6 +92,7 @@ async function Inhalt() {
   if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
   let seite: BetriebsStartseite | null | "aus";
   let offen: OffeneBenachrichtigung[] = [];
+  let mailsOffen = 0;
   try {
     const d = betriebsAbhaengigkeiten();
     if (!d) {
@@ -96,7 +100,10 @@ async function Inhalt() {
     } else {
       const token = speicher.get(betriebsCookie(d.umgebung, "sitzung").name)?.value;
       seite = await betriebsStartseite(d, token);
-      if (seite) offen = (await benachrichtigungenLesen(d, token)) ?? [];
+      if (seite) {
+        offen = (await benachrichtigungenLesen(d, token)) ?? [];
+        mailsOffen = (await mailsOffenLesen(d, token)) ?? 0;
+      }
     }
   } catch (fehler) {
     protokolliereFehler("betrieb_startseite", fehler);
@@ -205,6 +212,9 @@ async function Inhalt() {
           <Formular aktion={benachrichtigungenVersendenAktion} knopf="Offene Benachrichtigungen verschicken" texte={VERSAND_TEXT} />
         </>
       )}
+      <h2>Offene Bestätigungsmails an Fans</h2>
+      <p>{anzahlText(mailsOffen)}</p>
+      {mailsOffen > 0 && <Formular aktion={mailsNachholenAktion} knopf="Bestätigungsmails nachholen" texte={NACHHOL_TEXT} />}
       <h2>Letzte Ereignisse</h2>
       <ProtokollTabelle eintraege={seite.ereignisse} />
       <p>

@@ -5,5 +5,5 @@
 // muss das ausdrücklich nennen [P3].
 // Ohne Importe: Das Skript aktion:freischalten lädt diese Datei direkt mit Node.
 
-export const AKTIONSSEITE_FASSUNG = 8;
+export const AKTIONSSEITE_FASSUNG = 9;
 export const MATERIAL_FASSUNG = 7;

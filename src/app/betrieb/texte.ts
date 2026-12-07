@@ -108,6 +108,7 @@ export const HANDLUNG_TEXT: Record<string, string> = {
   preis_uebergeben: "Preis übergeben",
   sponsor_link_erzeugt: "Sponsor-Link erzeugt",
   sponsor_link_widerrufen: "Sponsor-Link widerrufen",
+  mail_nachgeholt: "Bestätigungsmail nachgeholt",
 };
 
 /** Startseite: Warnung zum Auslosen (Plan 4b, Abschnitt 1). */

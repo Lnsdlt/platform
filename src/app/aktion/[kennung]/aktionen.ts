@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { anmelden } from "@/lib/anmeldung/anmelden";
+import { bestaetigungsmailVersenden } from "@/lib/anmeldung/mail-offen";
 import { istKennung } from "@/lib/anmeldung/kennung";
 import { FELD, JA } from "@/lib/anmeldung/felder";
 import { antwortFuerFormular, type FormularAntwort } from "@/lib/anmeldung/antwort";
@@ -52,10 +53,13 @@ export async function anmeldenAktion(
     protokolliereFehler("anmelden", fehler);
     return { art: "fehler" };
   }
-  if (ergebnis.art === "angenommen" && ergebnis.mail) {
-    const mail = ergebnis.mail;
+  if (ergebnis.art === "angenommen" && ergebnis.mail && ergebnis.kennung) {
+    const { mail, kennung } = ergebnis;
     // Fehler beim Versand können die Adresse enthalten. Ins Log kommt nur der Code (Regel 2).
-    after(() => d.versand.senden(mail).catch((fehler) => protokolliereFehler("mailversand", fehler)));
+    // Scheitert der Versand, bleibt der Eintrag "Mail offen" für das Nachholen (5-D2).
+    after(() =>
+      bestaetigungsmailVersenden(d, mail, kennung).catch((fehler) => protokolliereFehler("mailversand", fehler)),
+    );
   }
   return antwortFuerFormular(ergebnis);
 }
