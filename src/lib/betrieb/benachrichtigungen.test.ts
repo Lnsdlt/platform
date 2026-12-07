@@ -247,7 +247,6 @@ describe("Gescheiterte Mail und fehlende Person", () => {
     for (const id of ids) expect(await zustand(id)).toBe("offen");
   });
 
-
   it("eine gescheiterte Mail bleibt offen, nur ihr Code kommt ins Log, der nächste Klick versucht es erneut", async () => {
     const aktionId = await aktion();
     const v = await vereinIn(aktionId);
