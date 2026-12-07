@@ -73,9 +73,13 @@ begin
       set entfernt_am = now(), totp_schluessel = null, eingerichtet_am = null, fehlversuche = 0, gesperrt_am = null
       where b.id = v_r.id and b.mail is not null and b.entfernt_am is null and not lower(b.mail) = any(v_liste);
     if found then
-      update public.betreiber_sitzung s set beendet_am = now(), vorlaeufiger_schluessel = null
+      -- now() ist der Beginn dieser Transaktion, nicht der Zeitpunkt der Sperre. Sitzungen und
+      -- Links aus Transaktionen, die später begonnen, aber vorher committet haben (Einlösen ohne
+      -- Warten, Code-Eingabe nach Warten auf die Sperre), sind jünger. greatest hält die
+      -- Prüfregeln beendet_am >= erstellt_am und verbraucht_am >= erstellt_am, wie beim Zurücksetzen.
+      update public.betreiber_sitzung s set beendet_am = greatest(now(), s.erstellt_am), vorlaeufiger_schluessel = null
         where s.betreiber_id = v_r.id and s.beendet_am is null;
-      update public.betreiber_link l set verbraucht_am = now()
+      update public.betreiber_link l set verbraucht_am = greatest(now(), l.erstellt_am)
         where l.betreiber_id = v_r.id and l.verbraucht_am is null;
       insert into public.betreiber_protokoll (betreiber_id, handlung, objekte)
         values (null, 'entfernt', array[v_r.id]);
@@ -495,9 +499,9 @@ begin
   update public.betreiber b
     set totp_schluessel = null, eingerichtet_am = null, fehlversuche = 0, gesperrt_am = null
     where b.id = v_id;
-  update public.betreiber_sitzung s set beendet_am = now(), vorlaeufiger_schluessel = null
+  update public.betreiber_sitzung s set beendet_am = greatest(now(), s.erstellt_am), vorlaeufiger_schluessel = null
     where s.betreiber_id = v_id and s.beendet_am is null;
-  update public.betreiber_link l set verbraucht_am = now()
+  update public.betreiber_link l set verbraucht_am = greatest(now(), l.erstellt_am)
     where l.betreiber_id = v_id and l.verbraucht_am is null;
   insert into public.betreiber_protokoll (betreiber_id, handlung, objekte)
     values (null, 'zurueckgesetzt', array[v_id]);
