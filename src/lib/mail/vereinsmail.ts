@@ -120,3 +120,50 @@ export function baueUebernahmeMail(d: UebernahmeDaten): Mail {
   ].join("\n");
   return { an: d.an, absenderName: ABSENDER, betreff: `${verein} macht bei „${aktion}“ mit`, text };
 }
+
+export interface HinweisDaten {
+  an: string;
+  verein: string;
+  aktion: string;
+  sponsor: string;
+  basisUrl: string;
+}
+
+/**
+ * Mail "bitte neu zusagen" (Plan 4a, Abschnitt 4): Seit der Zusage haben sich Werte der Aktion
+ * oder der Zusagetext geändert. Die Werte selbst stehen im Bereich des Vereins.
+ */
+export function baueNeuZusagenMail(d: HinweisDaten): Mail {
+  const verein = einzeilig(d.verein);
+  const aktion = einzeilig(d.aktion);
+  const text = [
+    "ENTWURF, nicht rechtsgeprüft.",
+    "",
+    "Hallo,",
+    "",
+    `bei der Aktion „${aktion}“ von ${einzeilig(d.sponsor)} haben sich seit der Zusage von ${verein}`,
+    "Werte der Aktion oder der Zusagetext geändert. Die bisherige Zusage gilt deshalb nicht mehr.",
+    "",
+    "Wenn euer Verein weiter mitmachen möchte, sag bitte im Bereich deines Vereins neu zu:",
+    `${pruefeBasisUrl(d.basisUrl)}/verein/anmelden`,
+  ].join("\n");
+  return { an: d.an, absenderName: ABSENDER, betreff: `Bitte neu zusagen: „${aktion}“`, text };
+}
+
+/**
+ * Mail zum Start (Plan 4a, Abschnitt 6): Die Aktion ist freigeschaltet, das Material steht im
+ * Bereich des Vereins bereit.
+ */
+export function baueStartMail(d: HinweisDaten): Mail {
+  const aktion = einzeilig(d.aktion);
+  const text = [
+    "ENTWURF, nicht rechtsgeprüft.",
+    "",
+    "Hallo,",
+    "",
+    `Hometurf hat die Aktion „${aktion}“ von ${einzeilig(d.sponsor)} freigeschaltet.`,
+    `Das Material für ${einzeilig(d.verein)} steht im Bereich deines Vereins bereit:`,
+    `${pruefeBasisUrl(d.basisUrl)}/verein/anmelden`,
+  ].join("\n");
+  return { an: d.an, absenderName: ABSENDER, betreff: `„${aktion}“ ist freigeschaltet`, text };
+}

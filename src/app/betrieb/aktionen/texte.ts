@@ -33,6 +33,12 @@ export const ENTFERNT = texte("Der Verein ist aus der Aktion entfernt.");
 export const KENNUNG_GEAENDERT = texte("Die Kennung ist geändert.");
 export const EINGELADEN = texte("Eingeladen. Die Mail mit dem Link ist verschickt.");
 export const ALLE_EINGELADEN = texte("Alle noch nicht eingeladenen Vereine mit Ansprechperson sind eingeladen.");
+export const FREIGABE_ANGEFRAGT = {
+  ...texte("Angefragt. Die Mail mit dem Link ist verschickt. Eine ältere offene Anfrage ist, falls es eine gab, widerrufen."),
+  nicht_versandt: "Angefragt, aber die Mail ging nicht hinaus. Bitte frag noch einmal an, das widerruft diese Anfrage.",
+};
+export const FREIGABE_WIDERRUFEN = texte("Die Anfrage ist widerrufen. Name und Mail sind entfernt.");
+export const NAME_ENTFERNT = texte("Der Name ist entfernt. Die Freigabe bleibt als Nachweis.");
 
 export const KAMPAGNENTYP_TEXT: Record<KampagnentypName, string> = {
   geld_je_teilnahme: "Geld je Teilnahme",
@@ -78,4 +84,7 @@ export const FELD = {
   verein: "verein",
   aktionJeVerein: "aktion_je_verein",
   kennung: "kennung",
+  email: "email",
+  anfrage: "anfrage",
+  freigabe: "freigabe",
 } as const;

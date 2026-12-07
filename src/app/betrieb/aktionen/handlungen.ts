@@ -10,6 +10,7 @@ import {
   vereinHinzufuegen,
   type AktionsFelder,
 } from "@/lib/betrieb/aktionen";
+import { freigabeAnfragen, freigabeNameEntfernen, freigabeWiderrufen } from "@/lib/betrieb/freigabe";
 import { einladen, vorpruefung } from "@/lib/betrieb/vereine";
 import { handlung } from "../handlung";
 import { AKTIONSFELDER, FELD, type AktionsAntwort } from "./texte";
@@ -81,5 +82,23 @@ export async function alleEinladenAktion(_v: AktionsAntwort | null, f: FormData)
     (d, g) => alleEinladen(d, { ...g, aktionId: f.get(FELD.aktion) }),
     (r) => r.mails,
     (r) => (r.unvollstaendig ? "unvollstaendig" : undefined),
+  );
+}
+
+export async function freigabeAnfragenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung(
+    "betrieb_freigabe_anfragen",
+    (d, g) => freigabeAnfragen(d, { ...g, aktionId: f.get(FELD.aktion), name: f.get(FELD.name), email: f.get(FELD.email) }),
+    (r) => r.mail,
+  );
+}
+
+export async function freigabeWiderrufenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_freigabe_widerrufen", (d, g) => freigabeWiderrufen(d, { ...g, anfrageId: f.get(FELD.anfrage) }));
+}
+
+export async function freigabeNameEntfernenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_freigabe_name_entfernen", (d, g) =>
+    freigabeNameEntfernen(d, { ...g, freigabeId: f.get(FELD.freigabe) }),
   );
 }

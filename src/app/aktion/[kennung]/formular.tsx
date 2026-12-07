@@ -8,12 +8,18 @@ import { absaetze, ANTWORT_TEXT, datenschutzSatz, FELD_TEXT, verlosungSatz } fro
 
 type Aktion = (vorher: FormularAntwort | null, formData: FormData) => Promise<FormularAntwort>;
 
+/** Platzhalter für die Vorschau: Sie hat keine Aktion, das Formular sendet nie etwas ab. */
+async function keineAktion(): Promise<FormularAntwort> {
+  throw new Error("Die Vorschau sendet nichts ab.");
+}
+
 /**
  * Formular der Aktionsseite. Schlichtes HTML ohne eigene Gestaltung [P4]. Die Werte stehen im
  * Zustand, damit sie nach einem Eingabefehler erhalten bleiben. Die Prüfung macht der Server.
+ * Ohne aktion ist es nur Ansicht (Vorschau für den Sponsor): kein Ziel, Knopf gesperrt.
  */
-export function AnmeldeFormular({ formular, aktion }: { formular: Formular; aktion: Aktion }) {
-  const [antwort, absenden, laeuft] = useActionState(aktion, null);
+export function AnmeldeFormular({ formular, aktion }: { formular: Formular; aktion?: Aktion }) {
+  const [antwort, absenden, laeuft] = useActionState(aktion ?? keineAktion, null);
   const [werte, setWerte] = useState({ vorname: "", nachname: "", email: "" });
   const [werbung, setWerbung] = useState(false);
   const [alter, setAlter] = useState(false);
@@ -32,7 +38,7 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
   });
 
   return (
-    <form action={absenden}>
+    <form action={aktion ? absenden : undefined} onSubmit={aktion ? undefined : (e) => e.preventDefault()}>
       <input type="hidden" name={FELD.marke} value={formular.marke} />
       {/* Verstecktes Feld gegen Bots [P3]. Menschen sehen und füllen es nicht. */}
       <div hidden>
@@ -126,7 +132,7 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
         <Text text={formular.texte.datenschutz} />
       </details>
       <p>
-        <button type="submit" disabled={laeuft}>
+        <button type="submit" disabled={laeuft || !aktion}>
           Mitmachen
         </button>
       </p>

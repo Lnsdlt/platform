@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { istKampagnentyp } from "@/kampagnentypen";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { aktionLesen, type AktionSeite, type VereinDerAktion } from "@/lib/betrieb/aktionen";
+import { freigabenLesen, type AnfrageZustand, type FreigabenDerAktion } from "@/lib/betrieb/freigabe";
 import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { euro } from "@/lib/geld";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
@@ -11,12 +12,16 @@ import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
 import { zeitpunkt } from "../../protokoll-tabelle";
 import { AUS_TEXT, LOGIN_TEXT } from "../../texte";
+import { AuskunftKnopf } from "../../vereine/auskunft-knopf";
 import { Formular } from "../../vereine/formular";
 import { AktionFelder } from "../felder";
 import {
   aktionSpeichernAktion,
   alleEinladenAktion,
   einladenAktion,
+  freigabeAnfragenAktion,
+  freigabeNameEntfernenAktion,
+  freigabeWiderrufenAktion,
   kennungAendernAktion,
   vereinEntfernenAktion,
   vereineHinzufuegenAktion,
@@ -27,14 +32,18 @@ import {
   EINGELADEN,
   ENTFERNT,
   FELD,
+  FREIGABE_ANGEFRAGT,
+  FREIGABE_WIDERRUFEN,
   HINZUGEFUEGT,
   KAMPAGNENTYP_TEXT,
   KENNUNG_GEAENDERT,
+  NAME_ENTFERNT,
   ZUSTAND_TEXT,
 } from "../texte";
 
 // Seite einer Aktion (Plan 4a, Abschnitte 4 und 8): Einstellungen, Vereine mit Kennung, Zusage,
-// Rückzug und Einladung, Hinzufügen. Keine Personendaten. Kein "use cache".
+// Rückzug und Einladung, Hinzufügen, Freigabe durch den Sponsor. Keine Personendaten. Kein
+// "use cache".
 
 function janein(wert: boolean): string {
   return wert ? "ja" : "nein";
@@ -117,7 +126,96 @@ function VereinZeile({ a, v }: { a: AktionSeite; v: VereinDerAktion }) {
   );
 }
 
-function Bereich({ a }: { a: AktionSeite }) {
+const ANFRAGE_TEXT: Record<AnfrageZustand, string> = {
+  offen: "offen",
+  verbraucht: "freigegeben",
+  widerrufen: "widerrufen",
+  abgelaufen: "abgelaufen",
+};
+
+/**
+ * Freigabe durch den Sponsor (Plan 4a, Abschnitt 5): anfragen im Entwurf, Anfragen und
+ * Freigaben ohne Personendaten. Name und Mail zeigt nur die Auskunft.
+ */
+function Freigabe({ a, f }: { a: AktionSeite; f: FreigabenDerAktion }) {
+  const passend = f.freigaben.some((x) => x.passt);
+  return (
+    <>
+      <h2>Freigabe durch den Sponsor</h2>
+      <p>
+        {passend
+          ? "Es gibt eine Freigabe zum aktuellen Stand."
+          : f.freigaben.length > 0
+            ? "Die vorhandenen Freigaben passen nicht mehr zum aktuellen Stand. Bitte neu anfragen."
+            : "Noch keine Freigabe."}
+      </p>
+      {a.status === "entwurf" && a.zustand !== "beendet" && (
+        <Formular aktion={freigabeAnfragenAktion} knopf="Freigabe anfragen" texte={FREIGABE_ANGEFRAGT}>
+          <input type="hidden" name={FELD.aktion} value={a.id} />
+          <p>
+            <label>
+              Name der Person beim Sponsor <input type="text" name={FELD.name} required maxLength={200} autoComplete="off" />
+            </label>
+          </p>
+          <p>
+            <label>
+              Mail <input type="email" name={FELD.email} required maxLength={254} autoComplete="off" />
+            </label>
+          </p>
+          <p>Die Person bekommt per Mail einen Link zur Vorschau. Er gilt einmal und bis zum Datum in der Tabelle. Eine offene ältere Anfrage wird widerrufen.</p>
+        </Formular>
+      )}
+      {f.anfragen.length > 0 && (
+        <table>
+          <caption>Anfragen</caption>
+          <thead>
+            <tr>
+              <th>Angefragt</th>
+              <th>Gültig bis</th>
+              <th>Zustand</th>
+              <th>Freigabe</th>
+              <th>Handlungen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {f.anfragen.map((x) => {
+              const freigabe = f.freigaben.find((y) => y.anfrage_id === x.id);
+              return (
+                <tr key={x.id}>
+                  <td>{zeitpunkt(new Date(x.erstellt_am))}</td>
+                  <td>{zeitpunkt(new Date(x.gueltig_bis))}</td>
+                  <td>{ANFRAGE_TEXT[x.zustand]}</td>
+                  <td>
+                    {freigabe
+                      ? `${zeitpunkt(new Date(freigabe.zeitpunkt))}, ${freigabe.passt ? "passt zum Stand" : "veraltet"}${
+                          freigabe.name_vorhanden ? "" : ", Name entfernt"
+                        }`
+                      : "–"}
+                  </td>
+                  <td>
+                    {x.zustand === "offen" && (
+                      <Formular aktion={freigabeWiderrufenAktion} knopf="Widerrufen" texte={FREIGABE_WIDERRUFEN}>
+                        <input type="hidden" name={FELD.anfrage} value={x.id} />
+                      </Formular>
+                    )}
+                    {freigabe?.name_vorhanden && (
+                      <Formular aktion={freigabeNameEntfernenAktion} knopf="Name sofort entfernen" texte={NAME_ENTFERNT}>
+                        <input type="hidden" name={FELD.freigabe} value={freigabe.id} />
+                      </Formular>
+                    )}
+                    <AuskunftKnopf id={x.id} feld={FELD.anfrage} art="freigabe" />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+function Bereich({ a, f }: { a: AktionSeite; f: FreigabenDerAktion }) {
   const aktion = <input type="hidden" name={FELD.aktion} value={a.id} />;
   const offen = a.vereine.filter((v) => !v.eingeladen && !v.zurueckgezogen && v.ansprechperson).length;
   return (
@@ -143,6 +241,8 @@ function Bereich({ a }: { a: AktionSeite }) {
           <Einstellungen a={a} />
         </>
       )}
+
+      <Freigabe a={a} f={f} />
 
       <h2>Vereine</h2>
       <p>
@@ -206,6 +306,7 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
   let seite: AktionSeite | null | "aus";
+  let freigaben: FreigabenDerAktion | null = null;
   try {
     const d = betriebsAbhaengigkeiten();
     if (!d) {
@@ -213,20 +314,21 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
     } else {
       const token = speicher.get(betriebsCookie(d.umgebung, "sitzung").name)?.value;
       seite = await aktionLesen(d, token, id);
+      if (seite) freigaben = await freigabenLesen(d, token, id);
     }
   } catch (fehler) {
     protokolliereFehler("betrieb_aktion", fehler);
     return <p>{LOGIN_TEXT.fehler}</p>;
   }
   if (seite === "aus") return <p>{AUS_TEXT}</p>;
-  if (!seite) {
+  if (!seite || !freigaben) {
     return (
       <p>
         Diese Aktion gibt es nicht, oder du bist nicht angemeldet. <Link href="/betrieb/aktionen">Zur Liste</Link>
       </p>
     );
   }
-  return <Bereich a={seite} />;
+  return <Bereich a={seite} f={freigaben} />;
 }
 
 export default function BetriebAktionSeite({ params }: { params: Promise<{ id: string }> }) {
