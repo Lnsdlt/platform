@@ -91,6 +91,11 @@ export function abschluss(kopf: Kopf): string {
   return `Die Aktion ist beendet. Danke an ${kopf.sponsor} und an alle, die für ${kopf.verein} mitgemacht haben!`;
 }
 
+/** Ergebnis nach dem Stichtag (Plan 4b, Abschnitt 6): nur der eingefrorene Betrag, keine Anzahl. */
+export function abgerechnet(kopf: Kopf, betragCent: number): string {
+  return `${kopf.verein} bekommt aus dieser Aktion ${euro(betragCent)}.`;
+}
+
 /** Einleitung der Aktionsseite. Bei erreichter Obergrenze kein Versprechen von Geld je Teilnahme [H G1]. */
 export function einleitung(kopf: Kopf, stand: GeldJeTeilnahmeStand): string {
   if (stand.obergrenzeErreicht) {

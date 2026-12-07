@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { KnopfFormular } from "@/app/_teile/knopf-formular";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { euro } from "@/lib/geld";
+import { streichGruende } from "@/lib/mail/vereinsmail";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { kiAnbieter, vereinsAbhaengigkeiten } from "@/lib/server/verein-abhaengigkeiten";
 import { wirksameUmgebung } from "@/lib/umgebung";
@@ -366,6 +367,15 @@ function Material({ m, kiAn }: { m: Materialpaket; kiAn: boolean }) {
   );
 }
 
+/** Zahlen der Abrechnung (Plan 4b, Abschnitt 6): Streichungen nur als Zahl je Grund. */
+function abrechnungText(r: NonNullable<AktionDesVereins["abrechnung"]>): string {
+  const gruende = streichGruende(r.gestrichenNachGrund);
+  return (
+    `${r.gezaehlt + r.gestrichen} bestätigte Teilnahmen, davon ${r.gezaehlt} gezählt und ` +
+    `${r.gestrichen} gestrichen${gruende ? ` (${gruende})` : ""}.`
+  );
+}
+
 /** Eine Aktion des Vereins mit Zustand und, wenn offen, Zusagetext und Knopf (Plan 3, Abschnitt 3). */
 function Aktion({
   a,
@@ -392,7 +402,13 @@ function Aktion({
         {a.vorgemerkt ? VORGEMERKT_TEXT : ZUSTAND_TEXT[a.zustand]}
         {a.zugesagtAm ? ` Zugesagt am ${zeitpunktText(a.zugesagtAm)}.` : ""}
       </p>
-      {a.stand && (
+      {a.abrechnung ? (
+        <>
+          <h4>Abrechnung</h4>
+          <p>{abrechnungText(a.abrechnung)}</p>
+          <p>Betrag: {euro(a.abrechnung.grundbetragCent)}.</p>
+        </>
+      ) : a.stand && (
         <>
           <h4>Stand</h4>
           <p>

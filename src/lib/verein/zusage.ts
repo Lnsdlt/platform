@@ -33,6 +33,13 @@ interface AktionRoh {
   zurueckgezogen: boolean;
   /** Zählende Teilnahmen, berechnet aus den Teilnahme-Datensätzen (Regel 10). */
   teilnahmen: number;
+  /** Nach dem Stichtag die Abrechnung des eigenen Vereins (Plan 4b, Abschnitt 6), sonst null. */
+  abrechnung: {
+    gezaehlt: number;
+    gestrichen: number;
+    grundbetrag_cent: number;
+    gestrichen_nach_grund: Record<string, number>;
+  } | null;
   zusagetext: { version: number; text: string; pruefsumme: string } | null;
   pruefwert: string | null;
 }
@@ -66,6 +73,13 @@ export interface AktionDesVereins {
   vorgemerkt: boolean;
   /** Stand in Zahlen, nur bei freigeschalteter Aktion mit Zusage und Einstellungen. */
   stand: GeldJeTeilnahmeStand | null;
+  /** Nach dem Stichtag: gezählt, gestrichen je Grund (nur als Zahl) und Grundbetrag. */
+  abrechnung: {
+    gezaehlt: number;
+    gestrichen: number;
+    grundbetragCent: number;
+    gestrichenNachGrund: Record<string, number>;
+  } | null;
   /** Eine frühere Zusage wurde zurückgesetzt, weil sich Werte oder der Zusagetext geändert haben. */
   bitteNeuZusagen: boolean;
   /** Nur bei offener Zusage: Version, gefüllter Text und der Prüfwert für das Formular. */
@@ -162,6 +176,14 @@ function aufbereiten(r: AktionRoh): AktionDesVereins {
     zustand: z,
     vorgemerkt: r.vorgemerkt && zugesagtAm === null,
     stand,
+    abrechnung: r.abrechnung
+      ? {
+          gezaehlt: r.abrechnung.gezaehlt,
+          gestrichen: r.abrechnung.gestrichen,
+          grundbetragCent: r.abrechnung.grundbetrag_cent,
+          gestrichenNachGrund: r.abrechnung.gestrichen_nach_grund,
+        }
+      : null,
     bitteNeuZusagen: r.fruehere_zusage && z === "zusage_offen",
     zusage:
       z === "zusage_offen" && offen

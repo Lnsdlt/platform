@@ -379,6 +379,7 @@ describe("Mandantentrennung", () => {
       order by 1`;
     expect(funktionen.map((f) => f.proname)).toEqual([
       "abmelden",
+      "abschluss_verein",
       "aktionsseite",
       "anmelden",
       "auskunft",
@@ -404,6 +405,7 @@ describe("Mandantentrennung", () => {
     }
     expect(funktionen.filter((f) => f.prosecdef).map((f) => f.proname)).toEqual([
       "abmelden",
+      "abschluss_verein",
       "aktionsseite",
       "anmelden",
       "auskunft",

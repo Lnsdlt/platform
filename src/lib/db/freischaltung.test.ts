@@ -713,6 +713,8 @@ describe("Stand in Zahlen im Bereich des Vereins", () => {
         "vorgemerkt",
         "zurueckgezogen",
         "teilnahmen",
+        // Seit Plan 4b (C2): nach dem Stichtag die Abrechnung, sonst null.
+        "abrechnung",
         "zusagetext",
         "pruefwert",
       ].sort(),

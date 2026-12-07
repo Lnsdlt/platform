@@ -167,6 +167,9 @@ describe("Rolle verein_zugang", () => {
       imVereinszugang(db.appSql, (tx) => tx`select * from intern.geldzaehler(${v.aktionJeVereinId})`),
     ).rejects.toThrow(/permission denied/);
     await expect(
+      imVereinszugang(db.appSql, (tx) => tx`select intern.abschluss_verein(${v.aktionJeVereinId})`),
+    ).rejects.toThrow(/permission denied/);
+    await expect(
       imVereinszugang(db.appSql, (tx) => tx`select intern.auskunft_anzahl('max@beispiel.invalid')`),
     ).rejects.toThrow(/permission denied/);
   });

@@ -195,6 +195,7 @@ describe.each(NEUE_ROLLEN)("Rolle %s", (rolle) => {
     const v = await legeVereinMitDatenAn(db.sql, aktion, texte, `SV Rolle ${rolle}`);
     for (const aufruf of [
       `select * from intern.geldzaehler('${v.aktionJeVereinId}')`,
+      `select intern.abschluss_verein('${v.aktionJeVereinId}')`,
       `select intern.auskunft_anzahl('max@beispiel.invalid')`,
       `select intern.verein_bereich('${testPruefwert()}')`,
     ]) {
