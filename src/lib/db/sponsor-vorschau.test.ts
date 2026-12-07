@@ -191,7 +191,6 @@ describe("Vorschau für den Sponsor", () => {
     expect(await fehlercode(freigeben(ta.token, await stand(b)))).toBe("HTF22");
   });
 
-
   it("nur sponsor_zugang darf die Vorschau aufrufen", async () => {
     for (const rolle of ["anon", "authenticated", "betreiber_zugang", "fristen_zugang"]) {
       const code = await fehlercode(
