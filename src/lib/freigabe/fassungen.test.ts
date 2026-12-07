@@ -17,9 +17,11 @@ const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 /** Prüfsumme je Fassung. Eine neue Fassung bekommt eine neue Zeile, alte bleiben stehen. */
 const AKTIONSSEITE: Record<number, string> = {
   1: "5c63c31a1c5825b4323c803d67273840767a418c5f57c6a78b508ba10e3eaa83",
+  2: "7ed46d242e5e449171748e7a32718f4ec415f45fec01a1d4f4441d48e4a60580",
 };
 const MATERIAL: Record<number, string> = {
   1: "59649fd7c0660d6b9d1789bcb7c7e2343fb2ce5e91949588472e9ad916c7f4c9",
+  2: "2fe904580f37d69f346abdbb354e1bd4b81e03fae050b4d8a0a7aa3d82f96b60",
 };
 
 // Rein technische Module ohne sichtbaren Inhalt, je mit Begründung.

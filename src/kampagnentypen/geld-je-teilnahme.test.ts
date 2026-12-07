@@ -112,3 +112,24 @@ describe("Platzhalter für das Materialpaket (Plan 3, Abschnitt 5)", () => {
     );
   });
 });
+
+describe("Kampagnentyp Geld je Teilnahme: Eckdaten für den Sponsor", () => {
+  it("nennt Betrag, Obergrenze, Höchstzahl und Höchstsumme in Euro", () => {
+    expect(geldJeTeilnahme.eckdaten(E, 30)).toEqual([
+      { name: "Betrag je bestätigter Teilnahme", wert: "3,00 €" },
+      { name: "Obergrenze je Verein", wert: "500,00 €" },
+      { name: "Höchstzahl der Vereine", wert: "30" },
+      { name: "Höchstsumme über alle Vereine", wert: "15.000,00 €" },
+    ]);
+  });
+
+  it("rechnet die größte mögliche Höchstsumme ganzzahlig", () => {
+    const gross = geldJeTeilnahme.einstellungenPruefen({ betragCent: 1, obergrenzeCent: 2 ** 31 - 1 });
+    expect(geldJeTeilnahme.eckdaten(gross, 1000)[3].wert).toBe("21.474.836.470,00 €");
+  });
+
+  it("weist eine ungültige Höchstzahl ab", () => {
+    expect(() => geldJeTeilnahme.eckdaten(E, 0)).toThrow(RangeError);
+    expect(() => geldJeTeilnahme.eckdaten(E, 1.5)).toThrow(RangeError);
+  });
+});

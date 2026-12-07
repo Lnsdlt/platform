@@ -76,7 +76,7 @@ const FUNKTIONEN: Record<string, string[]> = {
     "intern.betreiber_vereine",
     "intern.betreiber_vorsitzung_schluessel",
   ],
-  [SPONSORROLLE]: ["intern.sponsor_freigeben", "intern.sponsor_rate_zaehlen"],
+  [SPONSORROLLE]: ["intern.sponsor_freigeben", "intern.sponsor_rate_zaehlen", "intern.sponsor_vorschau"],
   [FRISTENROLLE]: ["intern.betreiber_abgleichen", "intern.fristen"],
 };
 
