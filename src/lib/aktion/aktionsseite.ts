@@ -48,7 +48,9 @@ export type Aktionsseite =
       stand: GeldJeTeilnahmeStand;
       /** Ende der Nachfrist, solange Bestätigungen noch zählen, sonst null. */
       zaehltNochBis: Date | null;
-    };
+    }
+  /** Nach dem Stichtag (Plan 4b, Abschnitt 6): nur der eingefrorene Grundbetrag des Vereins. */
+  | { art: "abgerechnet"; kopf: Kopf; betragCent: number };
 
 interface Zeile {
   titel: string;
@@ -71,6 +73,7 @@ interface Zeile {
   text_werbung: string;
   text_verlosung: string | null;
   teilnahmen: number | null;
+  abschluss_cent: number | null;
 }
 
 function anzahl(roh: number | null): number {
@@ -102,7 +105,8 @@ export async function ladeAktionsseite(d: AktionsseitenAbhaengigkeiten, kennung:
         s.name as sponsor, v.name as verein,
         g.betrag_cent, g.obergrenze_cent,
         td.text as text_datenschutz, tw.text as text_werbung, tv.text as text_verlosung,
-        intern.geldzaehler(av.id) as teilnahmen
+        intern.geldzaehler(av.id) as teilnahmen,
+        intern.abschluss_verein(av.id) as abschluss_cent
       from aktion_je_verein av
       join aktion a on a.id = av.aktion_id
       join sponsor s on s.id = a.sponsor_id
@@ -129,6 +133,13 @@ export async function ladeAktionsseite(d: AktionsseitenAbhaengigkeiten, kennung:
   const einstellungen = typ.einstellungenPruefen({ betragCent: z.betrag_cent, obergrenzeCent: z.obergrenze_cent });
   const stand = typ.stand(einstellungen, anzahl(z.teilnahmen));
 
+  // Eine Abrechnung gibt es erst nach dem Ende plus Nachfrist.
+  if (z.abschluss_cent !== null) {
+    if (!Number.isSafeInteger(z.abschluss_cent) || z.abschluss_cent < 0) {
+      throw new KonfigurationsFehler("Unerwarteter Betrag der Abrechnung.");
+    }
+    return { art: "abgerechnet", kopf, betragCent: z.abschluss_cent };
+  }
   if (z.jetzt >= z.ende) {
     // Nach einem Rückzug zählt keine Bestätigung mehr, also kein Hinweis auf die Nachfrist.
     const zaehltNochBis = z.jetzt < z.zaehlt_bis && !treffer.zurueckgezogen ? z.zaehlt_bis : null;

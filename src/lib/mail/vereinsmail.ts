@@ -1,4 +1,5 @@
 // Ohne Laufzeit-Importe über "@/": Die Skripte laden diese Datei direkt mit Node.
+import { STREICH_GRUENDE, STREICH_GRUND_TEXT } from "../betrieb/streichgruende.ts";
 import { euro } from "../geld.ts";
 import { einzeilig, pruefeBasisUrl } from "./bestaetigungsmail.ts";
 import type { Mail } from "./versand.ts";
@@ -166,4 +167,50 @@ export function baueStartMail(d: HinweisDaten): Mail {
     `${pruefeBasisUrl(d.basisUrl)}/verein/anmelden`,
   ].join("\n");
   return { an: d.an, absenderName: ABSENDER, betreff: `„${aktion}“ ist freigeschaltet`, text };
+}
+
+/** Gestrichene je Grund als Text, etwa "Wegwerf-Adresse: 1, Häufung derselben IP: 1". */
+export function streichGruende(nachGrund: Record<string, number>): string {
+  return STREICH_GRUENDE.filter((g) => nachGrund[g])
+    .map((g) => `${STREICH_GRUND_TEXT[g]}: ${nachGrund[g]}`)
+    .join(", ");
+}
+
+export interface AbrechnungsDaten extends HinweisDaten {
+  gezaehlt: number;
+  gestrichen: number;
+  gestrichenNachGrund: Record<string, number>;
+  grundbetragCent: number;
+}
+
+/**
+ * Mail am Stichtag (Plan 4b, Abschnitte 5 und 12, B10): Zahlen und Betrag der Abrechnung. Die Bitte
+ * um die Bankverbindung nur bei einem Betrag über 0 €; gespeichert wird sie nicht (Regel 13).
+ */
+export function baueAbrechnungsMail(d: AbrechnungsDaten): Mail {
+  const aktion = einzeilig(d.aktion);
+  const gruende = streichGruende(d.gestrichenNachGrund);
+  const text = [
+    "ENTWURF, nicht rechtsgeprüft.",
+    "",
+    "Hallo,",
+    "",
+    `die Aktion „${aktion}“ von ${einzeilig(d.sponsor)} ist abgerechnet. Für ${einzeilig(d.verein)}:`,
+    "",
+    `- Bestätigte Teilnahmen: ${d.gezaehlt + d.gestrichen}`,
+    `- Davon gezählt: ${d.gezaehlt}`,
+    `- Davon gestrichen: ${d.gestrichen}${gruende ? ` (${gruende})` : ""}`,
+    `- Betrag: ${euro(d.grundbetragCent)}`,
+    "",
+    ...(d.grundbetragCent > 0
+      ? [
+          "Hometurf überweist den Betrag in den nächsten Wochen. Falls du uns die Bankverbindung",
+          "deines Vereins noch nicht geschickt hast, schick sie uns bitte per Mail.",
+          "",
+        ]
+      : []),
+    "Die Zahlen stehen auch im Bereich deines Vereins:",
+    `${pruefeBasisUrl(d.basisUrl)}/verein/anmelden`,
+  ].join("\n");
+  return { an: d.an, absenderName: ABSENDER, betreff: `„${aktion}“ ist abgerechnet`, text };
 }

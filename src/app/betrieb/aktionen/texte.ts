@@ -1,6 +1,5 @@
 import type { KampagnentypName } from "@/kampagnentypen";
 import type { AktionsAblehnung, AktionsFelder, Zustand } from "@/lib/betrieb/aktionen";
-import type { StreichGrund } from "@/lib/betrieb/streichen";
 import { ABLEHNUNG_TEXT } from "../vereine/texte";
 
 // Texte der Aktionen im Betreiberbereich (Plan 4a, Abschnitt 4). Keine Meldung nennt Personendaten.
@@ -107,13 +106,6 @@ export const FELD = {
   grund: "grund",
 } as const;
 
-/** Gründe einer Streichung, wie sie die Oberfläche zeigt. Gespeichert wird nur der Schlüssel. */
-export const STREICH_GRUND_TEXT: Record<StreichGrund, string> = {
-  wegwerf: "Wegwerf-Adresse",
-  haeufung: "Häufung derselben IP",
-  muster: "Auffälliges Muster",
-  hinweis: "Hinweis von außen",
-};
 export const GESTRICHEN = texte(
   "Gestrichen. Der sichtbare Zähler bleibt bis zum Stichtag gleich, die Streichung wirkt in der Abrechnung.",
 );

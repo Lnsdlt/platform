@@ -18,11 +18,13 @@ const WURZEL = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const AKTIONSSEITE: Record<number, string> = {
   1: "5c63c31a1c5825b4323c803d67273840767a418c5f57c6a78b508ba10e3eaa83",
   2: "7ed46d242e5e449171748e7a32718f4ec415f45fec01a1d4f4441d48e4a60580",
+  3: "62adaa2b17bf55be9331c4b0eeaedc14801d4348f396468783a36d16c36cda60",
 };
 const MATERIAL: Record<number, string> = {
   1: "59649fd7c0660d6b9d1789bcb7c7e2343fb2ce5e91949588472e9ad916c7f4c9",
   2: "2fe904580f37d69f346abdbb354e1bd4b81e03fae050b4d8a0a7aa3d82f96b60",
   3: "cb061de1daa074317353f200b4a2e6b3490bf9246e2cab244b3536d215f4e388",
+  4: "b72b03a0d2096ca20c26511f7d379c609340c705aa9a3f55b3317866b2e0eeca",
 };
 
 // Rein technische Module ohne sichtbaren Inhalt, je mit Begründung.

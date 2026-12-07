@@ -17,4 +17,5 @@ export const ART_TEXT: Record<Benachrichtigungsart, string> = {
   neu_zusagen: "Bitte neu zusagen",
   start: "Aktion freigeschaltet",
   uebernommen: "Zusage übernommen",
+  abrechnung: "Abrechnung",
 };

@@ -7,7 +7,8 @@ import { istTokenForm } from "@/lib/sicherheit/pruefwerte";
 import { huelle, vorpruefung, type Ergebnis, type Grundlage } from "./vereine";
 import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugang";
 
-// Benachrichtigungen an Vereine (Plan 4a, Abschnitt 4): "neu_zusagen", "start" und "uebernommen".
+// Benachrichtigungen an Vereine (Plan 4a, Abschnitt 4): "neu_zusagen", "start" und "uebernommen",
+// seit Plan 4b (C2) "abrechnung".
 // Bewusst einfach: Die Startseite zeigt die offenen, ein Knopf verschickt sie. Verschickt wird
 // außerhalb jeder Transaktion, jede erfolgreiche Mail wird danach markiert. Eine gescheiterte
 // Mail bleibt offen und geht beim nächsten Klick erneut. Ins Log kommt nur der Fehlercode.

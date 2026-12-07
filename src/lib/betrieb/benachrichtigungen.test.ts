@@ -282,7 +282,8 @@ describe("Liste erlaubter Felder und Markieren", () => {
       ["aktion", "aktion_id", "art", "faellig_seit", "id", "verein", "wartet_auf_person"].sort(),
     );
     expect(Object.keys(zuVersenden.find((x) => x.id === id)!).sort()).toEqual(
-      ["aktion", "art", "beginn", "betrag_cent", "email", "ende", "id", "nachfrist_stunden", "obergrenze_cent", "quelle_aktion", "sponsor", "verein"].sort(),
+      // "abrechnung" seit Plan 4b (C2), nur bei dieser Art gefüllt.
+      ["abrechnung", "aktion", "art", "beginn", "betrag_cent", "email", "ende", "id", "nachfrist_stunden", "obergrenze_cent", "quelle_aktion", "sponsor", "verein"].sort(),
     );
     const versendet = () =>
       imBetreiberzugang(db.appSql, async (tx) => {

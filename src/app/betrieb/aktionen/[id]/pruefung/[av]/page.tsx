@@ -5,12 +5,11 @@ import { istGesperrt } from "@/lib/anmeldung/sperre";
 import {
   gruppen,
   pruefansichtLesen,
-  STREICH_GRUENDE,
   type GepruefteTeilnahme,
   type Gruppe,
   type Pruefansicht,
-  type StreichGrund,
 } from "@/lib/betrieb/streichen";
+import { STREICH_GRUENDE, STREICH_GRUND_TEXT, type StreichGrund } from "@/lib/betrieb/streichgruende";
 import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
@@ -19,7 +18,7 @@ import { zeitpunkt } from "../../../../texte";
 import { AUS_TEXT, LOGIN_TEXT } from "../../../../texte";
 import { Formular } from "../../../../vereine/formular";
 import { streichenAktion, streichungAufhebenAktion } from "../../../handlungen";
-import { AUFGEHOBEN, FELD, GESTRICHEN, STREICH_GRUND_TEXT } from "../../../texte";
+import { AUFGEHOBEN, FELD, GESTRICHEN } from "../../../texte";
 
 // Prüfansicht je Aktion und Verein (Plan 4b, Abschnitt 4): Gruppen aus den Auffälligkeiten,
 // Streichen je Gruppe oder einzeln mit Grund aus der Liste, Aufheben je Teilnahme. Keine Namen,
