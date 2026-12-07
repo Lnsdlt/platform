@@ -113,3 +113,30 @@ export function leseBetreiberSchluessel(
     sponsor: teilschluessel(wert, "sponsor").toString("hex"),
   };
 }
+
+/** Schlüssel, von denen CRON_SECRET verschieden sein muss, soweit sie gesetzt sind. */
+const ANDERE_SCHLUESSEL = [
+  "PRUEFWERT_SCHLUESSEL",
+  "TOKEN_SCHLUESSEL",
+  "RATEN_SCHLUESSEL",
+  "SITZUNG_SCHLUESSEL",
+  "BETREIBER_SCHLUESSEL",
+] as const;
+
+/**
+ * Liest CRON_SECRET für /api/fristen (Plan 4a, Abschnitt 12). Ohne Wert: null, die Route ist aus.
+ * Dieselben Prüfungen wie bei den anderen Schlüsseln: mindestens 32 Zeichen, verschieden von
+ * jedem gesetzten anderen Schlüssel, und der Beispielwert gilt nur lokal. Fehlende andere
+ * Schlüssel stören nicht.
+ */
+export function leseCronSecret(umgebung: Record<string, string | undefined>, art: Umgebung): string | null {
+  if (!umgebung.CRON_SECRET) return null;
+  if (art !== "lokal" && umgebung.CRON_SECRET.startsWith(BEISPIEL)) {
+    throw new KonfigurationsFehler("CRON_SECRET ist ein Beispielwert und gilt nur lokal.");
+  }
+  const wert = lies(umgebung, "CRON_SECRET");
+  if (ANDERE_SCHLUESSEL.some((name) => umgebung[name] === wert)) {
+    throw new KonfigurationsFehler("CRON_SECRET muss von den anderen Schlüsseln verschieden sein.");
+  }
+  return wert;
+}
