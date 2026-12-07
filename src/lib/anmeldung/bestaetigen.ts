@@ -31,7 +31,7 @@ async function vereinDesLinks(d: BestaetigungsAbhaengigkeiten, pruefwert: string
 }
 
 /** Für die Seite hinter dem Link: Zeigt sie den Knopf zum Bestätigen? [P1] */
-export async function istBestaetigungslink(d: BestaetigungsAbhaengigkeiten, token: string): Promise<boolean> {
+export async function istBestaetigungslink(d: BestaetigungsAbhaengigkeiten, token: unknown): Promise<boolean> {
   if (istGesperrt(d.umgebung) || !istTokenForm(token)) return false;
   return (await vereinDesLinks(d, tokenPruefwert(d.schluessel, token))) !== null;
 }
@@ -43,7 +43,7 @@ export interface Bestaetigung {
 }
 
 /** Bestätigt per Knopf (POST), nie schon beim Aufruf des Links [P1]. */
-export async function bestaetige(d: BestaetigungsAbhaengigkeiten, token: string): Promise<Bestaetigung> {
+export async function bestaetige(d: BestaetigungsAbhaengigkeiten, token: unknown): Promise<Bestaetigung> {
   const ohne = (ergebnis: BestaetigungsErgebnis): Bestaetigung => ({ ergebnis, kennung: null });
   if (istGesperrt(d.umgebung)) return ohne("gesperrt");
   if (!istTokenForm(token)) return ohne("ungueltig");

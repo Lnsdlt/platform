@@ -1,7 +1,8 @@
 "use server";
 
 import { standNachBestaetigung, type StandDanach } from "@/lib/aktion/nach-bestaetigung";
-import { bestaetige, type BestaetigungsErgebnis } from "@/lib/anmeldung/bestaetigen";
+import { bestaetige, istBestaetigungslink, type BestaetigungsErgebnis } from "@/lib/anmeldung/bestaetigen";
+import type { LinkStand } from "@/app/_teile/fragment-link";
 import { fanVorgaengeGesperrt, serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { fuerBrowser } from "./texte";
@@ -12,8 +13,21 @@ export interface BestaetigungsAntwort {
   danach: StandDanach | null;
 }
 
+/** Prüft das Token aus dem Fragment für die Seite, ohne etwas zu ändern [P1]. Ins Log kommt nie das Token. */
+export async function bestaetigungslinkPruefen(token: unknown): Promise<LinkStand> {
+  if (fanVorgaengeGesperrt()) return "gesperrt";
+  try {
+    const d = serverAbhaengigkeiten();
+    if (!d) return "ohne_datenbank";
+    return (await istBestaetigungslink(d, token)) ? "gueltig" : "ungueltig";
+  } catch (fehler) {
+    protokolliereFehler("bestaetigungsseite", fehler);
+    return "fehler";
+  }
+}
+
 /** Bestätigt per Knopf (POST) [P1]. Das Token prüft bestaetige erneut. */
-export async function bestaetigenAktion(token: string): Promise<BestaetigungsAntwort> {
+export async function bestaetigenAktion(token: unknown): Promise<BestaetigungsAntwort> {
   if (fanVorgaengeGesperrt()) return { ergebnis: "gesperrt", danach: null };
   let d;
   let b;

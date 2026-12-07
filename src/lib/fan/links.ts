@@ -27,13 +27,13 @@ async function vereinDesLinks(d: LinkAbhaengigkeiten, pruefwert: string, zweck: 
 }
 
 /** Für die Seite hinter dem Link: Zeigt sie den Knopf? */
-export async function istFanLink(d: LinkAbhaengigkeiten, token: string, zweck: FanLinkZweck): Promise<boolean> {
+export async function istFanLink(d: LinkAbhaengigkeiten, token: unknown, zweck: FanLinkZweck): Promise<boolean> {
   if (istGesperrt(d.umgebung) || !istTokenForm(token)) return false;
   return (await vereinDesLinks(d, tokenPruefwert(d.schluessel, token), zweck)) !== null;
 }
 
 /** Widerruft die Werbe-Einwilligung beim Verein des Links. Der Zähler bleibt. */
-export async function abmelden(d: LinkAbhaengigkeiten, token: string): Promise<AbmeldeErgebnis> {
+export async function abmelden(d: LinkAbhaengigkeiten, token: unknown): Promise<AbmeldeErgebnis> {
   if (istGesperrt(d.umgebung)) return "gesperrt";
   if (!istTokenForm(token)) return "ungueltig";
   const link = tokenPruefwert(d.schluessel, token);
@@ -48,7 +48,7 @@ export async function abmelden(d: LinkAbhaengigkeiten, token: string): Promise<A
 }
 
 /** Entfernt Name und Adresse bei allen Vereinen, bei denen die Adresse geführt wird. */
-export async function loeschen(d: LinkAbhaengigkeiten, token: string): Promise<LoeschErgebnis> {
+export async function loeschen(d: LinkAbhaengigkeiten, token: unknown): Promise<LoeschErgebnis> {
   if (istGesperrt(d.umgebung)) return "gesperrt";
   if (!istTokenForm(token)) return "ungueltig";
   const link = tokenPruefwert(d.schluessel, token);

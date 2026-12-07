@@ -270,8 +270,8 @@ describe("Gewinnermail (Abschnitte 9 und 12)", () => {
     expect(mail.text).toContain("innerhalb von 14 Tagen");
     expect(mail.text).toContain(`als Bezug ${erstes.kurznummer} an`);
     // Links neu und nur als Prüfwert gespeichert.
-    const abmelden = mail.text.match(/\/abmelden\/([A-Za-z0-9_-]+)/)![1];
-    const loeschLink = mail.text.match(/\/loeschen\/([A-Za-z0-9_-]+)/)![1];
+    const abmelden = mail.text.match(/\/abmelden#([A-Za-z0-9_-]+)/)![1];
+    const loeschLink = mail.text.match(/\/loeschen#([A-Za-z0-9_-]+)/)![1];
     const links = await db.sql`select pruefwert, zweck from link_token where fan_id = ${fan.id} and zweck in ('abmelden', 'loeschen')`;
     expect(links.map((l) => l.pruefwert).sort()).toEqual(
       [tokenPruefwert(S, abmelden), tokenPruefwert(S, loeschLink)].sort(),
@@ -404,7 +404,7 @@ describe("Nachrücken, Verfallen und Übergeben (Abschnitt 9)", () => {
     const erstes = (await los(s, 1)).id;
     const m = versand();
     await gewinnerBenachrichtigen(s.b.d, { ...s.b.g, losId: erstes }, m.senden);
-    const link = m.gesendet[0].text.match(/\/loeschen\/([A-Za-z0-9_-]+)/)![1];
+    const link = m.gesendet[0].text.match(/\/loeschen#([A-Za-z0-9_-]+)/)![1];
     expect(await loeschen({ sql: db.appSql, schluessel: S, umgebung: "lokal" }, link)).toBe("geloescht");
     expect(await los(s, 1)).toMatchObject({ zustand: "aktiv", daten_geloescht: true });
     expect(await gewinnerBenachrichtigen(s.b.d, { ...s.b.g, losId: erstes }, m.senden)).toEqual({ art: "daten_geloescht" });

@@ -57,12 +57,12 @@ export function baueBestaetigungsmail(d: BestaetigungsmailDaten): Mail {
     `mit dem Namen ${einzeilig(d.angemeldetAls.vorname)} ${einzeilig(d.angemeldetAls.nachname)}.`,
     "Mit dem Klick auf diesen Link bestätigst du:",
     ...punkte.map((p) => `- ${p}`),
-    `${basis}/bestaetigen/${d.links.bestaetigen}`,
+    `${basis}/bestaetigen#${d.links.bestaetigen}`,
     "",
     "Wenn du dich nicht angemeldet hast, musst du nichts tun. Ohne Bestätigung zählt nichts.",
     "",
-    `Keine Mails mehr von ${verein}: ${basis}/abmelden/${d.links.abmelden}`,
-    `Deine Daten löschen: ${basis}/loeschen/${d.links.loeschen}`,
+    `Keine Mails mehr von ${verein}: ${basis}/abmelden#${d.links.abmelden}`,
+    `Deine Daten löschen: ${basis}/loeschen#${d.links.loeschen}`,
   ].join("\n");
   return {
     an: d.an,

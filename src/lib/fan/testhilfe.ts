@@ -70,7 +70,7 @@ export function eingabe(kennung: string, mehr: Partial<AnmeldeEingabe> = {}): An
 }
 
 export function tokenAus(text: string, pfad: string): string {
-  const treffer = new RegExp(`${BASIS}/${pfad}/([A-Za-z0-9_-]+)`).exec(text);
+  const treffer = new RegExp(`${BASIS}/${pfad}#([A-Za-z0-9_-]+)`).exec(text);
   if (!treffer) throw new Error(`Kein Link ${pfad} in der Mail`);
   return treffer[1];
 }

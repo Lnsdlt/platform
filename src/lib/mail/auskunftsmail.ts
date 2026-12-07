@@ -135,7 +135,7 @@ export function baueAuskunftsmail(an: string, d: AuskunftDaten, basisUrl: string
       zeilen.push("- Einwilligungen:", ...f.einwilligungen.map(einwilligung));
     }
     const abmelden = f.nr ? links.abmelden[f.nr - 1] : undefined;
-    if (abmelden) zeilen.push(`- Keine Mails mehr von ${einzeilig(f.verein)}: ${basis}/abmelden/${abmelden}`);
+    if (abmelden) zeilen.push(`- Keine Mails mehr von ${einzeilig(f.verein)}: ${basis}/abmelden#${abmelden}`);
     for (const n of f.offene_namen) {
       zeilen.push(
         `- Noch nicht bestätigter Name aus einer erneuten Anmeldung bei "${einzeilig(n.aktion)}": ` +
@@ -158,7 +158,7 @@ export function baueAuskunftsmail(an: string, d: AuskunftDaten, basisUrl: string
     "",
     "Die Daten dienen der Teilnahme an der Aktion für deinen Verein. Sponsoren und Vereine",
     "bekommen keine Namen und Adressen, nur Zahlen.",
-    ...(d.loeschen ? [`Deine Daten bei allen Vereinen löschen: ${basis}/loeschen/${links.loeschen}`] : []),
+    ...(d.loeschen ? [`Deine Daten bei allen Vereinen löschen: ${basis}/loeschen#${links.loeschen}`] : []),
     "",
     "Wenn du diese Auskunft nicht angefordert hast, musst du nichts tun.",
   );
