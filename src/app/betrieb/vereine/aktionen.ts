@@ -8,6 +8,7 @@ import {
   ansprechpersonErsetzen,
   ansprechpersonLoeschen,
   einladen,
+  rueckzugEintragen,
   vereinAendern,
   vereinAnlegen,
   type Ergebnis,
@@ -129,5 +130,13 @@ export async function loeschenAktion(_v: HandlungsAntwort | null, f: FormData): 
   if (feld(f, FELD.bestaetigt) !== "on") return "eingabe_fehler";
   return handlung("betrieb_loeschen", (d, g) =>
     ansprechpersonLoeschen(d, { ...g, ansprechpersonId: feld(f, FELD.ansprechperson) }),
+  );
+}
+
+export async function rueckzugAktion(_v: HandlungsAntwort | null, f: FormData): Promise<HandlungsAntwort> {
+  // Wie beim Löschen prüft auch der Server das Häkchen: Ein Rückzug ist unumkehrbar.
+  if (feld(f, FELD.bestaetigt) !== "on") return "eingabe_fehler";
+  return handlung("betrieb_rueckzug", (d, g) =>
+    rueckzugEintragen(d, { ...g, aktionJeVereinId: feld(f, FELD.aktionJeVerein), grund: feld(f, FELD.grund) }),
   );
 }

@@ -56,6 +56,7 @@ const ALLE_TABELLEN = [
   "werbekennzeichnung",
   "zusage",
   "zusage_geld_je_teilnahme",
+  "zusage_rueckzug",
   "zusagetext",
 ];
 
@@ -414,6 +415,7 @@ describe("Mandantentrennung", () => {
       "betreiber_login_anfordern",
       "betreiber_protokoll_lesen",
       "betreiber_rate_zaehlen",
+      "betreiber_rueckzug",
       "betreiber_startseite",
       "betreiber_verein",
       "betreiber_verein_aendern",

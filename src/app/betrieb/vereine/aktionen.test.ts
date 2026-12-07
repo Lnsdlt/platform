@@ -20,6 +20,7 @@ const ALLE = [
   a.einsetzenAktion,
   a.ersetzenAktion,
   a.loeschenAktion,
+  a.rueckzugAktion,
 ];
 
 function formular(): FormData {
@@ -33,6 +34,8 @@ function formular(): FormData {
     nachname: "Beispiel",
     email: "vorstand@beispiel.invalid",
     bestaetigt: "on",
+    aktion_je_verein: "00000000-0000-4000-8000-000000000002",
+    grund: "sonstiges",
   })) {
     f.set(k, v);
   }
@@ -75,11 +78,12 @@ describe("Server Actions der Vereinsverwaltung", () => {
     for (const aktion of ALLE) expect(await aktion(null, formular())).toBe("gesperrt");
   });
 
-  it("Löschen ohne Häkchen geschieht nicht, auch wenn der Browser es nicht verlangt", async () => {
+  it("Löschen und Rückzug ohne Häkchen geschehen nicht, auch wenn der Browser es nicht verlangt", async () => {
     kopf.set("origin", "http://localhost:3000");
     const f = formular();
     f.delete("bestaetigt");
     expect(await a.loeschenAktion(null, f)).toBe("eingabe_fehler");
+    expect(await a.rueckzugAktion(null, f)).toBe("eingabe_fehler");
     expect(refresh).not.toHaveBeenCalled();
   });
 

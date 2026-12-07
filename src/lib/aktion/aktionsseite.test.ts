@@ -321,3 +321,44 @@ describe("Abschlussseite (F7)", () => {
     expect(await ladeAktionsseite(abh(), s.kennung)).toEqual({ art: "nicht_offen" });
   });
 });
+
+describe("Rückzug des Vereins (Plan 4a, P4)", () => {
+  /** Trägt den Rückzug direkt ein. Den Weg über den Betreiberbereich prüft src/lib/db/rueckzug.test.ts. */
+  async function zurueckziehen(av: string) {
+    const [{ id }] = await db.sql`
+      insert into betreiber (mail, totp_schluessel, eingerichtet_am)
+      values (${`betrieb-${++nummer}@beispiel.invalid`}, 'v1.erfunden', now()) returning id`;
+    await db.sql`
+      insert into zusage_rueckzug (aktion_je_verein_id, nach_freischaltung, grund, betreiber_id)
+      values (${av}, true, 'wunsch_des_vereins', ${id})`;
+  }
+
+  it("zeigt während der Laufzeit und davor nur den neutralen Hinweis, ohne Kopf, Stand und Formular", async () => {
+    const s = await seite();
+    await bestaetigte(s, 2);
+    await zurueckziehen(s.av);
+    expect(await ladeAktionsseite(abh(), s.kennung)).toEqual({ art: "zurueckgezogen" });
+    const vorher = await seite({ beginn: new Date(Date.now() + TAG), ende: new Date(Date.now() + 10 * TAG) });
+    await zurueckziehen(vorher.av);
+    expect(await ladeAktionsseite(abh(), vorher.kennung)).toEqual({ art: "zurueckgezogen" });
+  });
+
+  it("zeigt nach dem Ende die Abschlussseite mit den bis dahin gezählten Teilnahmen, ohne Hinweis auf die Nachfrist", async () => {
+    const s = await seite({ beginn: new Date(Date.now() - 10 * TAG), ende: new Date(Date.now() - STUNDE), nachfristStunden: 48 });
+    await bestaetigte(s, 2, new Date(Date.now() - 5 * TAG));
+    await zurueckziehen(s.av);
+    const a = await ladeAktionsseite(abh(), s.kennung);
+    expect(a.art).toBe("beendet");
+    if (a.art === "beendet") expect({ teilnahmen: a.stand.teilnahmen, zaehltNochBis: a.zaehltNochBis }).toEqual({
+      teilnahmen: 2,
+      zaehltNochBis: null,
+    });
+  });
+
+  it("zeigt auch nach einem Rückzug ohne Zusage vor dem Ende den Text aus P4", async () => {
+    const s = await seite();
+    await db.sql`update aktion_je_verein set zugesagt_am = null where id = ${s.av}`;
+    await zurueckziehen(s.av);
+    expect(await ladeAktionsseite(abh(), s.kennung)).toEqual({ art: "zurueckgezogen" });
+  });
+});
