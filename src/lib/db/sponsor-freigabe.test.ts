@@ -433,9 +433,9 @@ describe("Freigeben", () => {
       await warteAufSperren(1);
     });
     await warte(50);
-    const f = freigeben(token, pw);
+    const f = fehlercode(freigeben(token, pw));
     await aenderung;
-    expect(await fehlercode(f)).toBe("HTF22");
+    expect(await f).toBe("HTF22");
   });
 
   it("gleichzeitig mit einer Änderung des Sponsornamens: ohne Deadlock und ohne veralteten Stand", async () => {
@@ -447,9 +447,9 @@ describe("Freigeben", () => {
       await warteAufSperren(1);
     });
     await warte(50);
-    const f = freigeben(token, pw);
+    const f = fehlercode(freigeben(token, pw));
     await aenderung;
-    expect(await fehlercode(f)).toBe("HTF22");
+    expect(await f).toBe("HTF22");
   });
 
   it("eine Änderung während des Freigebens wartet und sieht danach die Freigabe", async () => {
@@ -653,8 +653,15 @@ describe("Widerrufen, Name entfernen, Auskunft und Liste", () => {
 
   it("Auskunft nennt nur diese Anfrage und ihre Freigabe und schreibt das Protokoll", async () => {
     const aktion = await entwurf();
+    // Erste Anfrage derselben Aktion wird freigegeben, ihr Name bleibt in der Freigabe gespeichert.
     const erste = await anfragen(aktion, "Erika Beispiel", "erika@sponsor.invalid");
+    await freigeben(erste.token, await stand(aktion), "Erika Beispiel");
+    // Fremde Anfrage einer anderen Aktion mit vorhandenen Personendaten.
+    const fremd = await anfragen(await entwurf(), "Fremde Person", "fremd@sponsor.invalid");
     const zweite = await anfragen(aktion, "Max Muster", "max@sponsor.invalid");
+    // Gegenprobe: Diese Daten sind zur Zeit der Auskunft noch gespeichert.
+    expect((await db.sql`select name from sponsor_freigabe where anfrage_id = ${erste.anfrageId}`)[0].name).toBe("Erika Beispiel");
+    expect((await anfrage(fremd.anfrageId)).name).toBe("Fremde Person");
     const x = (await huelle("betreiber_freigabe_auskunft", zweite.anfrageId)) as {
       anfrage: Record<string, unknown>;
       freigabe: unknown;
@@ -662,22 +669,17 @@ describe("Widerrufen, Name entfernen, Auskunft und Liste", () => {
     expect(x.anfrage.name).toBe("Max Muster");
     expect(x.anfrage.mail).toBe("max@sponsor.invalid");
     expect(x.freigabe).toBeNull();
-    expect(JSON.stringify(x)).not.toContain("erika");
-    // Gegenprobe mit einer Anfrage, deren Personendaten noch da sind (andere Aktion).
-    const fremd = await anfragen(await entwurf(), "Fremde Person", "fremd@sponsor.invalid");
-    expect((await anfrage(fremd.anfrageId)).name).toBe("Fremde Person");
-    expect(JSON.stringify(x)).not.toMatch(/Fremde|fremd@/);
-    const { freigabe_id } = await freigeben(zweite.token, await stand(aktion), "Max Muster");
+    expect(JSON.stringify(x)).not.toMatch(/Erika|erika@|Fremde|fremd@/);
+    await freigeben(zweite.token, await stand(aktion), "Max Muster");
     const y = (await huelle("betreiber_freigabe_auskunft", zweite.anfrageId)) as { freigabe: Record<string, unknown> };
     expect(y.freigabe.name).toBe("Max Muster");
+    expect(JSON.stringify(y)).not.toMatch(/Erika|Fremde/);
     expect(Object.keys(y.freigabe).sort()).toEqual(
       ["datenschutzhinweis_version", "fassung_material", "fassung_seite", "name", "name_entfernt_am", "stand_pruefwert", "zeitpunkt"],
     );
-    expect(freigabe_id).toBeTruthy();
     const p = await db.sql`
       select count(*)::int as n from betreiber_protokoll where handlung = 'auskunft' and objekte = ${[aktion, zweite.anfrageId]}::uuid[]`;
     expect(p[0].n).toBe(2);
-    expect(erste.anfrageId).not.toBe(zweite.anfrageId);
   });
 
   it("die Liste der Aktion enthält keine Personendaten und sagt, ob eine Freigabe passt", async () => {

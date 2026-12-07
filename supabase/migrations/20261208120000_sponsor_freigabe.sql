@@ -607,7 +607,7 @@ begin
         'id', f.id,
         'anfrage_id', f.anfrage_id,
         'zeitpunkt', f.zeitpunkt,
-        'passt', f.stand_pruefwert = v_stand,
+        'passt', coalesce(f.stand_pruefwert = v_stand, false),
         'name_vorhanden', f.name is not null
       ) order by f.zeitpunkt desc)
       from public.sponsor_freigabe f where f.aktion_id = p_aktion), '[]'::jsonb));

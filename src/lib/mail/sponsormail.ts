@@ -26,6 +26,8 @@ const DATUM = new Intl.DateTimeFormat("de-DE", {
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
 });
 
 export function baueFreigabeAnfrageMail(d: FreigabeAnfrageDaten): Mail {
@@ -38,7 +40,7 @@ export function baueFreigabeAnfrageMail(d: FreigabeAnfrageDaten): Mail {
     `Hometurf bittet dich, die Aktion „${aktion}“ für ${einzeilig(d.sponsor)} freizugeben.`,
     "Unter diesem Link siehst du Seite und Texte der Aktion so, wie Fans und Vereine sie sehen werden.",
     "Wenn alles stimmt, tippst du deinen Namen ein und gibst frei.",
-    `Der Link gilt einmal und bis zum ${DATUM.format(d.gueltigBis)}:`,
+    `Der Link gilt einmal und bis zum ${DATUM.format(d.gueltigBis)} Uhr:`,
     sponsorFreigabeLink(d.basisUrl, d.token),
     "",
     "Wenn du nicht die richtige Person dafür bist, antworte uns bitte kurz.",
