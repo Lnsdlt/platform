@@ -23,8 +23,8 @@ describe("Gewinnermail", () => {
       "innerhalb von 14 Tagen",
       "als Bezug a1b2c3 an",
       "verfällt der Gewinn",
-      "http://localhost:3000/abmelden/abmelde-token",
-      "http://localhost:3000/loeschen/loesch-token",
+      "http://localhost:3000/abmelden#abmelde-token",
+      "http://localhost:3000/loeschen#loesch-token",
     ]) {
       expect(m.text).toContain(teil);
     }

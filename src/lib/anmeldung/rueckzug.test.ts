@@ -55,7 +55,7 @@ describe("Bestätigen nach dem Rückzug", () => {
       ip: "203.0.113.10",
     });
     if (ergebnis.art !== "angenommen" || !ergebnis.mail) throw new Error("Mail fehlt");
-    const token = new RegExp(`${BASIS}/bestaetigen/([A-Za-z0-9_-]+)`).exec(ergebnis.mail.text)![1];
+    const token = new RegExp(`${BASIS}/bestaetigen#([A-Za-z0-9_-]+)`).exec(ergebnis.mail.text)![1];
 
     const [{ id: betreiber }] = await db.sql`
       insert into betreiber (mail, totp_schluessel, eingerichtet_am)

@@ -72,7 +72,7 @@ describe("Auskunft", () => {
     await melde(db, b, { email: adresse, werbung: true });
     const r = await auskunft(abh(db), anfrage(adresse));
     if (r.art !== "angenommen" || !r.mail) throw new Error("Mail fehlt");
-    const abmeldelinks = [...r.mail.text.matchAll(/\/abmelden\/([A-Za-z0-9_-]+)/g)].map((m) => m[1]);
+    const abmeldelinks = [...r.mail.text.matchAll(/\/abmelden#([A-Za-z0-9_-]+)/g)].map((m) => m[1]);
     expect(abmeldelinks).toHaveLength(2);
     for (const t of abmeldelinks) expect(await abmelden(abh(db), t)).toBe("abgemeldet");
     const widerrufen = await db.sql`

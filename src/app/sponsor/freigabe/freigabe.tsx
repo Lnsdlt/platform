@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState, useSyncExternalStore } from "react";
 import { Laeuft } from "@/app/aktion/[kennung]/ansicht";
 import { absaetze } from "@/app/aktion/[kennung]/texte";
-import { Danach } from "@/app/bestaetigen/[token]/danach";
+import { Danach } from "@/app/bestaetigen/danach";
 import type { FreigabeAntwort, SponsorVorschau } from "@/lib/sponsor/freigabe";
 import type { VorschauAntwort } from "./aktionen";
 import { FELD, FREIGABE_TEXT, VORSCHAU_FEHLER_TEXT } from "./texte";

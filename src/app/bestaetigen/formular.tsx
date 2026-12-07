@@ -1,14 +1,14 @@
 "use client";
 
 import { useActionState } from "react";
-import type { BestaetigungsAntwort } from "../aktionen";
-import { ERGEBNIS_TEXT } from "../texte";
+import type { BestaetigungsAntwort } from "./aktionen";
+import { ERGEBNIS_TEXT } from "./texte";
 import { Danach } from "./danach";
 
 export function BestaetigenFormular({
   aktion,
 }: {
-  aktion: (vorher: BestaetigungsAntwort | null) => Promise<BestaetigungsAntwort>;
+  aktion: () => Promise<BestaetigungsAntwort>;
 }) {
   const [antwort, ausfuehren, laeuft] = useActionState(aktion, null);
   if (antwort) {

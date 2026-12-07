@@ -34,8 +34,8 @@ export function baueGewinnermail(basisUrl: string, g: GewinnerDaten, links: { ab
     "",
     "Hometurf",
     "",
-    `Keine Mails mehr von ${verein}: ${basis}/abmelden/${links.abmelden}`,
-    `Deine Daten löschen: ${basis}/loeschen/${links.loeschen}`,
+    `Keine Mails mehr von ${verein}: ${basis}/abmelden#${links.abmelden}`,
+    `Deine Daten löschen: ${basis}/loeschen#${links.loeschen}`,
   ].join("\n");
   return { an: g.an, absenderName: "Hometurf", betreff: "Du hast gewonnen", text };
 }

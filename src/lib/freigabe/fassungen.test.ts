@@ -21,6 +21,7 @@ const AKTIONSSEITE: Record<number, string> = {
   3: "62adaa2b17bf55be9331c4b0eeaedc14801d4348f396468783a36d16c36cda60",
   4: "e6e029f8a671a34f44d6e41c6d18a2e50ff5433d0ba23fdc38aaf8c3ea580649",
   5: "d9286099f20c77cc2aee9e46ee589c60dcec9189fe3192f9b6eb0797769bc75c",
+  6: "29e97b125ca8cdfe98cf453ae141251e4421c76b95b413dffed8b3bddf4418da",
 };
 const MATERIAL: Record<number, string> = {
   1: "59649fd7c0660d6b9d1789bcb7c7e2343fb2ce5e91949588472e9ad916c7f4c9",
@@ -29,6 +30,7 @@ const MATERIAL: Record<number, string> = {
   4: "b72b03a0d2096ca20c26511f7d379c609340c705aa9a3f55b3317866b2e0eeca",
   5: "2cc3a24d690c55df5ae052db25d5a45ef7b75fdcb1367542f45d4e8aad13f87b",
   6: "43ec19af1421086442bd803d9c1839da0f0266264289b14229d9171ea7ffd67b",
+  7: "a62dec0f5b3558a9f960f76b2877ac72666f0f560570c4d9c17641e2da43bd08",
 };
 
 // Rein technische Module ohne sichtbaren Inhalt, je mit Begründung.
@@ -72,11 +74,11 @@ function layouts(seite: string): string[] {
 
 const EINSTIEGE_AKTIONSSEITE = [
   "src/app/aktion/[kennung]/page.tsx",
-  "src/app/bestaetigen/[token]/page.tsx",
-  "src/app/bestaetigen/[token]/danach.tsx",
+  "src/app/bestaetigen/page.tsx",
+  "src/app/bestaetigen/danach.tsx",
   "src/app/bestaetigen/texte.ts",
   ...layouts("src/app/aktion/[kennung]/page.tsx"),
-  ...layouts("src/app/bestaetigen/[token]/page.tsx"),
+  ...layouts("src/app/bestaetigen/page.tsx"),
 ];
 const EINSTIEGE_MATERIAL = [
   "src/lib/material/paket.ts",

@@ -94,9 +94,9 @@ describe("Bestätigungsmail", () => {
   });
 
   it("enthält Bestätigungs-, Abmelde- und Löschlink und ist als ungeprüfter Entwurf gekennzeichnet", () => {
-    expect(m.text).toContain("http://localhost:3000/bestaetigen/TOKEN_B");
-    expect(m.text).toContain("http://localhost:3000/abmelden/TOKEN_A");
-    expect(m.text).toContain("http://localhost:3000/loeschen/TOKEN_L");
+    expect(m.text).toContain("http://localhost:3000/bestaetigen#TOKEN_B");
+    expect(m.text).toContain("http://localhost:3000/abmelden#TOKEN_A");
+    expect(m.text).toContain("http://localhost:3000/loeschen#TOKEN_L");
     expect(m.text).toMatch(/ENTWURF, nicht rechtsgeprüft/);
   });
 
