@@ -15,7 +15,7 @@ Unser Verein macht bei der Aktion mit. Für jede bestätigte Teilnahme erhält d
 
 Hometurf darf ungültige Teilnahmen vor der Abrechnung streichen. Der Verein erfährt dann die Anzahl und den Grund.
 
-Nach dem Ende der Prüffrist erstellt Hometurf die Abrechnung und zahlt den Betrag an den Verein aus.
+Spätestens nach dem Ende der Prüffrist erstellt Hometurf die Abrechnung und zahlt den Betrag an den Verein aus.
 
 Der Verein sieht nur Zahlen, keine Namen und keine Adressen der Teilnehmenden.
 
