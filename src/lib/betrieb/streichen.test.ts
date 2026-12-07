@@ -135,7 +135,10 @@ describe("Prüfansicht", () => {
     const p = await pruefansichtLesen(b.d, b.token, x.avA);
     expect(p).not.toBeNull();
     expect(Object.keys(p!).sort()).toEqual(
-      ["aktion", "aktion_id", "aktion_je_verein_id", "beginn", "status", "teilnahmen", "verein"].sort(),
+      [
+        "abgerechnet", "aktion", "aktion_id", "aktion_je_verein_id", "beginn", "gestrichen_nach_grund", "status",
+        "teilnahmen", "verein",
+      ].sort(),
     );
     expect(p!.teilnahmen.map((t) => t.id).sort()).toEqual([wegwerf, ip1, ip2, schnell, unauffaellig].sort());
     for (const t of p!.teilnahmen) {

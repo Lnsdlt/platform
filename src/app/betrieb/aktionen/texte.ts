@@ -21,6 +21,8 @@ const ABLEHNUNG: Record<Exclude<AktionsAntwort, "erledigt">, string> = {
   zeit_gibt_es_nicht: "Diese Uhrzeit gibt es wegen der Umstellung auf Sommerzeit nicht. Bitte wähle eine andere.",
   zeit_doppelt: "Diese Uhrzeit gibt es wegen der Umstellung auf Winterzeit zweimal. Bitte wähle eine andere.",
   betrag_fehler: "Die Obergrenze darf nicht unter dem Betrag je Teilnahme liegen.",
+  fristen_fehler:
+    "Die Prüffrist muss länger sein als Nachfrist plus eine Stunde, und die Löschfrist ohne Werbe-Einwilligung mindestens so lang wie die Prüffrist.",
   unvollstaendig:
     "Nur ein Teil ist eingeladen, dann brach es ab. Die Mails der Eingeladenen sind verschickt. Bitte lade die Seite neu und versuch es noch einmal.",
   nicht_versandt:
@@ -116,3 +118,8 @@ export const GESTRICHEN = texte(
   "Gestrichen. Der sichtbare Zähler bleibt bis zum Stichtag gleich, die Streichung wirkt in der Abrechnung.",
 );
 export const AUFGEHOBEN = texte("Die Streichung ist aufgehoben.");
+export const EINGEFROREN = texte(
+  "Die Abrechnung ist eingefroren. Streichen und Aufheben gehen nicht mehr; Korrekturen kommen als neue Einträge.",
+);
+export const EINFRIEREN_HINWEIS =
+  "Einfrieren rechnet je Verein mit Zusage gezählte und gestrichene Teilnahmen und den Grundbetrag. Danach lässt sich nichts mehr streichen. Hast du bis zum Ende der Prüffrist nicht eingefroren, friert der tägliche Lauf ein.";

@@ -1,6 +1,7 @@
 import { imBetreiberzugang } from "@/lib/db/vereinsvorgang";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { istTokenForm } from "@/lib/sicherheit/pruefwerte";
+import { abrechnungZusatz } from "./abrechnung";
 import { huelle, kennung, vorpruefung, type Ablehnung, type Ergebnis, type Grundlage } from "./vereine";
 import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugang";
 
@@ -41,6 +42,9 @@ export interface Pruefansicht {
   verein: string;
   status: "entwurf" | "freigeschaltet";
   beginn: string;
+  /** Nach dem Einfrieren: keine Teilnahmen mehr, nur noch die Zahlen der Streichungen. */
+  abgerechnet: boolean;
+  gestrichen_nach_grund: Partial<Record<StreichGrund, number>>;
   teilnahmen: GepruefteTeilnahme[];
 }
 
@@ -99,10 +103,9 @@ export async function pruefansichtLesen(
 }
 
 function streichZusatz(code: string): Ablehnung | null {
-  if (code === "HTF26") return "nicht_gefunden";
   if (code === "HTF27") return "zu_frueh";
   if (code === "HTF28") return "passt_nicht";
-  return null;
+  return abrechnungZusatz(code);
 }
 
 /** Kennungen aus dem Formular: nur UUIDs, ohne Doppelte, mindestens eine, höchstens HOECHSTENS. */

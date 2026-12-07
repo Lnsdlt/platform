@@ -26,7 +26,7 @@ import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugan
 // zweiter Faktor und Protokolleintrag in der Hülle der Datenbank.
 
 /** Ablehnungen nur der Aktion: Zeiten, die es wegen der Zeitumstellung nicht oder doppelt gibt. */
-export type AktionsAblehnung = Ablehnung | "zeit_gibt_es_nicht" | "zeit_doppelt" | "betrag_fehler";
+export type AktionsAblehnung = Ablehnung | "zeit_gibt_es_nicht" | "zeit_doppelt" | "betrag_fehler" | "fristen_fehler";
 
 /** Formularfelder der Aktion, so wie sie aus dem Browser kommen. Keines hat einen Standardwert. */
 export interface AktionsFelder {
@@ -118,6 +118,8 @@ export interface VereinDerAktion {
   teilnahmen_7_tage: number;
   /** Auffällige und nicht gestrichene zählende Teilnahmen (Prüfansicht, Plan 4b Abschnitt 4). */
   auffaellig: number;
+  /** Eingefrorene Zahlen des Vereins, oder null vor dem Einfrieren und ohne Platz in der Abrechnung. */
+  abrechnung: { gezaehlt: number; gestrichen: number; grundbetrag_cent: number } | null;
   /** Zeitpunkt der letzten zählenden Teilnahme, oder null. */
   letzte_teilnahme: string | null;
 }
@@ -150,6 +152,11 @@ export interface AktionSeite extends Auswahl {
   betrag_cent: number | null;
   obergrenze_cent: number | null;
   vereine_gezaehlt: number;
+  /** Ab hier geht Einfrieren: Ende plus Nachfrist plus 1 Stunde. */
+  einfrieren_ab: string;
+  /** Ende der Prüffrist. Danach friert der tägliche Lauf ein (C1b). */
+  pruef_ende: string;
+  abrechnung: { zeitpunkt: string; art: "hand" | "automatisch" } | null;
   vereine: VereinDerAktion[];
   verfuegbar: { id: string; name: string; kurzname: string }[];
 }
@@ -181,7 +188,7 @@ function leer(wert: unknown): boolean {
  */
 export function aktionsWerte(
   f: AktionsFelder,
-): { art: "ok"; werte: AktionsWerte } | { art: "eingabe_fehler" | "zeit_gibt_es_nicht" | "zeit_doppelt" | "betrag_fehler" } {
+): { art: "ok"; werte: AktionsWerte } | { art: "eingabe_fehler" | "zeit_gibt_es_nicht" | "zeit_doppelt" | "betrag_fehler" | "fristen_fehler" } {
   const fehler = { art: "eingabe_fehler" } as const;
   const sponsor = uuid(f.sponsor);
   const titel = text(f.titel, 200);
@@ -209,6 +216,9 @@ export function aktionsWerte(
   ) {
     return fehler;
   }
+  // Wie die CHECK-Bedingungen auf aktion [H1]: ein Fenster zum Prüfen nach der Nachfrist, und
+  // Fans ohne Werbe-Einwilligung erst nach dem Ende der Prüffrist löschen.
+  if (pruefFrist * 24 <= nachfrist + 1 || loeschfrist < pruefFrist) return { art: "fristen_fehler" };
   // Mindestalter genau mit der Altersabfrage, Verlosungstext und Kopplung nur mit der Verlosung.
   const mindestalter = altersabfrage ? ganzzahl(f.mindestalter, 1, 99) : leer(f.mindestalter) ? null : undefined;
   if (mindestalter === undefined || (altersabfrage && mindestalter === null)) return fehler;

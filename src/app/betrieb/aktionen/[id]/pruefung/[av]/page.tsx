@@ -115,9 +115,6 @@ function GruppenTeil({ p, g }: { p: Pruefansicht; g: Gruppe }) {
 }
 
 function Bereich({ p }: { p: Pruefansicht }) {
-  const g = gruppen(p.teilnahmen);
-  const offen = p.teilnahmen.filter((t) => t.streichung !== "gestrichen");
-  const gestrichen = p.teilnahmen.filter((t) => t.streichung === "gestrichen");
   return (
     <>
       <h1>Prüfung: {p.verein}</h1>
@@ -129,6 +126,48 @@ function Bereich({ p }: { p: Pruefansicht }) {
         entscheiden nichts. Streichungen wirken erst in der Abrechnung; der sichtbare Zähler bleibt bis zum Stichtag
         gleich.
       </p>
+      {p.abgerechnet ? (
+        <>
+          <p>Die Abrechnung ist eingefroren. Gestrichen wird nichts mehr; die Merkmale zeigt diese Seite nicht mehr.</p>
+          <Streichzahlen p={p} />
+        </>
+      ) : (
+        <Pruefung p={p} />
+      )}
+    </>
+  );
+}
+
+function Streichzahlen({ p }: { p: Pruefansicht }) {
+  const gruende = STREICH_GRUENDE.filter((g) => p.gestrichen_nach_grund[g]);
+  if (gruende.length === 0) return <p>Keine Teilnahme gestrichen.</p>;
+  return (
+    <table>
+      <caption>Gestrichen</caption>
+      <thead>
+        <tr>
+          <th>Grund</th>
+          <th>Anzahl</th>
+        </tr>
+      </thead>
+      <tbody>
+        {gruende.map((g) => (
+          <tr key={g}>
+            <td>{STREICH_GRUND_TEXT[g]}</td>
+            <td>{p.gestrichen_nach_grund[g]}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function Pruefung({ p }: { p: Pruefansicht }) {
+  const g = gruppen(p.teilnahmen);
+  const offen = p.teilnahmen.filter((t) => t.streichung !== "gestrichen");
+  const gestrichen = p.teilnahmen.filter((t) => t.streichung === "gestrichen");
+  return (
+    <>
       {(p.status !== "freigeschaltet" || new Date() < new Date(p.beginn)) && (
         <p>Streichen geht erst ab dem Beginn einer freigeschalteten Aktion.</p>
       )}

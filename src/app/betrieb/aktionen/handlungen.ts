@@ -11,6 +11,7 @@ import {
   type AktionsFelder,
 } from "@/lib/betrieb/aktionen";
 import { freigabeAnfragen, freigabeNameEntfernen, freigabeWiderrufen } from "@/lib/betrieb/freigabe";
+import { abrechnungEinfrieren } from "@/lib/betrieb/abrechnung";
 import { aktionFreischalten } from "@/lib/betrieb/freischalten";
 import { streichen, streichungAufheben } from "@/lib/betrieb/streichen";
 import { einladen, vorpruefung } from "@/lib/betrieb/vereine";
@@ -129,4 +130,8 @@ export async function streichenAktion(_v: AktionsAntwort | null, f: FormData): A
 
 export async function streichungAufhebenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
   return handlung("betrieb_streichung_aufheben", (d, g) => streichungAufheben(d, { ...g, teilnahme: f.get(FELD.teilnahme) }));
+}
+
+export async function einfrierenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_einfrieren", (d, g) => abrechnungEinfrieren(d, { ...g, aktionId: f.get(FELD.aktion) }));
 }

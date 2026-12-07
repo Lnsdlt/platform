@@ -40,6 +40,7 @@ const FUNKTIONEN: Record<string, string[]> = {
   [BETREIBERROLLE]: [
     "intern.betreiber_abgleichen",
     "intern.betreiber_abmelden",
+    "intern.betreiber_abrechnung_einfrieren",
     "intern.betreiber_aktion",
     "intern.betreiber_aktion_anlegen",
     "intern.betreiber_aktion_freischalten",

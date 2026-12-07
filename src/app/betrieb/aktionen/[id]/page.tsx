@@ -19,6 +19,7 @@ import { AktionFelder } from "../felder";
 import {
   aktionSpeichernAktion,
   alleEinladenAktion,
+  einfrierenAktion,
   einladenAktion,
   freigabeAnfragenAktion,
   freigabeNameEntfernenAktion,
@@ -31,6 +32,8 @@ import {
 import {
   AKTION_GESPEICHERT,
   ALLE_EINGELADEN,
+  EINFRIEREN_HINWEIS,
+  EINGEFROREN,
   EINGELADEN,
   ENTFERNT,
   FELD,
@@ -232,6 +235,60 @@ function Freigabe({ a, f }: { a: AktionSeite; f: FreigabenDerAktion }) {
   );
 }
 
+/**
+ * Abrechnung (Plan 4b, Abschnitt 5): Knopf zum Einfrieren ab Ende plus Nachfrist plus 1 Stunde,
+ * danach die eingefrorenen Zahlen je Verein. Gerechnet hat Postgres beim Einfrieren; nur diese Zahl gilt.
+ */
+function Abrechnung({ a }: { a: AktionSeite }) {
+  if (a.status !== "freigeschaltet") return null;
+  const zeilen = a.vereine.filter((v) => v.abrechnung);
+  return (
+    <>
+      <h2>Abrechnung</h2>
+      {a.abrechnung ? (
+        <p>
+          Eingefroren am {zeitpunkt(new Date(a.abrechnung.zeitpunkt))}
+          {a.abrechnung.art === "hand" ? " von Hand" : " durch den täglichen Lauf"}.
+        </p>
+      ) : (
+        <p>
+          {EINFRIEREN_HINWEIS} Möglich ab {zeitpunkt(new Date(a.einfrieren_ab))}, Ende der Prüffrist{" "}
+          {zeitpunkt(new Date(a.pruef_ende))}.
+        </p>
+      )}
+      {/* Bleibt nach dem Einfrieren stehen, damit die Meldung sichtbar bleibt. */}
+      <Formular aktion={einfrierenAktion} knopf="Abrechnung einfrieren" texte={EINGEFROREN} ohneKnopf={!!a.abrechnung}>
+        <input type="hidden" name={FELD.aktion} value={a.id} />
+      </Formular>
+      {a.abrechnung &&
+        (zeilen.length === 0 ? (
+          <p>Kein Verein mit Zusage in der Abrechnung.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Verein</th>
+                <th>Gezählt</th>
+                <th>Gestrichen</th>
+                <th>Grundbetrag</th>
+              </tr>
+            </thead>
+            <tbody>
+              {zeilen.map((v) => (
+                <tr key={v.aktion_je_verein_id}>
+                  <td>{v.name}</td>
+                  <td>{v.abrechnung!.gezaehlt}</td>
+                  <td>{v.abrechnung!.gestrichen}</td>
+                  <td>{euro(v.abrechnung!.grundbetrag_cent)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ))}
+    </>
+  );
+}
+
 /** Spaltenkopf als Link zum Sortieren, ohne JavaScript (Plan 4b, Abschnitt 3). */
 function Sortierkopf({ a, s, aktiv, children }: { a: AktionSeite; s: Sortierung; aktiv: Sortierung; children: string }) {
   if (s === aktiv) return <th aria-sort={s === "name" ? "ascending" : "descending"}>{children}</th>;
@@ -287,6 +344,8 @@ function Bereich({ a, f, sortierung }: { a: AktionSeite; f: FreigabenDerAktion; 
           </Formular>
         </>
       )}
+
+      <Abrechnung a={a} />
 
       <h2 id="vereine">Vereine</h2>
       <p>
