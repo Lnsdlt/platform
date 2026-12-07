@@ -95,6 +95,9 @@ export const HANDLUNG_TEXT: Record<string, string> = {
   freigabe_widerrufen: "Freigabe-Anfrage widerrufen",
   freigabe_name_entfernt: "Name in einer Freigabe entfernt",
   aktion_freigeschaltet: "Aktion freigeschaltet",
+  teilnahme_gestrichen: "Teilnahme gestrichen",
+  streichung_aufgehoben: "Streichung aufgehoben",
+  pruefansicht_angezeigt: "Prüfansicht angezeigt",
 };
 
 /** Startseite: letzter Lauf der Fristen (Plan 4a, Abschnitte 8 und 9). */

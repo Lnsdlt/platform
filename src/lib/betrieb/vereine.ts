@@ -77,7 +77,9 @@ export type Ablehnung =
   | "kennung_vergeben"
   | "ohne_geld"
   | "ohne_verein"
-  | "ohne_freigabe";
+  | "ohne_freigabe"
+  | "zu_frueh"
+  | "passt_nicht";
 
 export type Ergebnis<T = unknown> = ({ art: "erledigt" } & T) | { art: Ablehnung };
 
