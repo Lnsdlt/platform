@@ -6,7 +6,7 @@ import {
   adressPruefwert,
   ipPruefwert,
   neuesToken,
-  pruefeFormularMarke,
+  formularMarkeStand,
   ratenIp,
   ratenPruefwert,
   tokenPruefwert,
@@ -47,7 +47,10 @@ export type AnmeldeErgebnis =
   | { art: "angenommen"; mail: Mail | null }
   | { art: "eingabe_fehler"; felder: Feld[] }
   | { art: "nicht_offen" }
-  | { art: "gesperrt" };
+  | { art: "gesperrt" }
+  /** Echte Marke, aber zu schnell abgesendet oder zu alt (5-C): Hinweis, nichts gespeichert. */
+  | { art: "zu_schnell" }
+  | { art: "abgelaufen" };
 
 const NEUTRAL: AnmeldeErgebnis = { art: "angenommen", mail: null };
 const MAX_NAME = 100;
@@ -101,7 +104,12 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
     mindestSekunden: seite.zeiten.mindest_sekunden as number,
     hoechstalterMinuten: seite.zeiten.hoechstalter_minuten as number,
   };
-  if (!pruefeFormularMarke(d.schluessel, e.marke, e.kennung, zeiten, new Date())) return NEUTRAL;
+  // Bei echter Signatur ein offener Hinweis: Menschen sollen merken, dass nichts passiert ist.
+  // Ein Bot kann so die Mindestzeit ausprobieren. Das ist bewusst in Kauf genommen (Plan 5-C),
+  // Falle, Ratenbegrenzung und Bestätigung per Mail bleiben.
+  const marke = formularMarkeStand(d.schluessel, e.marke, e.kennung, zeiten, new Date());
+  if (marke === "zu_schnell" || marke === "abgelaufen") return { art: marke };
+  if (marke !== "gueltig") return NEUTRAL;
 
   // Pflichtangaben der Aktion vor der Ratenbegrenzung, damit ein Fehler beim Ausfüllen kein
   // Kontingent verbraucht. Die Datenbank prüft sie in intern.anmelden noch einmal.

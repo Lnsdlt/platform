@@ -10,7 +10,15 @@ import { einleitung, zeitpunkt } from "./texte";
 type Aktion = (vorher: FormularAntwort | null, formData: FormData) => Promise<FormularAntwort>;
 
 /** Ohne aktion ist das Formular nur Ansicht und sendet nichts ab. */
-export function Laeuft({ seite, aktion }: { seite: Extract<Aktionsseite, { art: "laeuft" }>; aktion?: Aktion }) {
+export function Laeuft({
+  seite,
+  aktion,
+  erneuern,
+}: {
+  seite: Extract<Aktionsseite, { art: "laeuft" }>;
+  aktion?: Aktion;
+  erneuern?: () => Promise<string | null>;
+}) {
   return (
     <>
       <h1>{seite.kopf.titel}</h1>
@@ -19,7 +27,7 @@ export function Laeuft({ seite, aktion }: { seite: Extract<Aktionsseite, { art: 
       </p>
       <Stand stand={seite.stand} verein={seite.kopf.verein} einladen />
       <h2>Mitmachen</h2>
-      <AnmeldeFormular formular={seite.formular} aktion={aktion} />
+      <AnmeldeFormular formular={seite.formular} aktion={aktion} erneuern={erneuern} />
     </>
   );
 }

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ladeAktionsseite, type Aktionsseite } from "@/lib/aktion/aktionsseite";
 import { fanVorgaengeGesperrt, serverAbhaengigkeiten } from "@/lib/server/abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
-import { anmeldenAktion } from "./aktionen";
+import { anmeldenAktion, markeErneuernAktion } from "./aktionen";
 import { Laeuft } from "./ansicht";
 import { Stand } from "./stand";
 import { abgerechnet, abschluss, ANTWORT_TEXT, vorlaeufig, zeitpunkt, ZURUECKGEZOGEN_TEXT } from "./texte";
@@ -51,7 +51,13 @@ async function Inhalt({ params }: { params: Promise<{ kennung: string }> }) {
         </>
       );
     case "laeuft":
-      return <Laeuft seite={z} aktion={anmeldenAktion.bind(null, kennung)} />;
+      return (
+        <Laeuft
+          seite={z}
+          aktion={anmeldenAktion.bind(null, kennung)}
+          erneuern={markeErneuernAktion.bind(null, kennung)}
+        />
+      );
     case "beendet":
       return (
         <>
@@ -87,6 +93,10 @@ function Hinweis({ text }: { text: string }) {
 export default function AktionsSeite({ params }: PageProps<"/aktion/[kennung]">) {
   return (
     <main>
+      {/* Ohne JavaScript bleibt der Ladehinweis stehen, weil die Seite gestreamt wird (5-C). */}
+      <noscript>
+        <p>Diese Seite braucht JavaScript. Bitte schalte es ein und lade die Seite neu.</p>
+      </noscript>
       <Suspense fallback={<p>Einen Moment …</p>}>
         <Inhalt params={params} />
       </Suspense>
