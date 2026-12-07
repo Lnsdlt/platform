@@ -1,6 +1,7 @@
 // Ohne Laufzeit-Importe über "@/", wie die übrigen Mails.
 import { einzeilig, pruefeBasisUrl } from "./bestaetigungsmail.ts";
 import type { Mail } from "./versand.ts";
+import { ENTWURF_ZEILE } from "./entwurf.ts";
 
 // Mail an einen Gewinner der Verlosung (Plan 4b, Abschnitte 9 und 12). Feste Mail mit Hometurf als
 // Absender, keine Kampagnenmail des Vereins. Ohne KI erstellt (Regel 3). Ungeprüfter Entwurf, bis
@@ -21,7 +22,7 @@ export function baueGewinnermail(basisUrl: string, g: GewinnerDaten, links: { ab
   const basis = pruefeBasisUrl(basisUrl);
   const verein = einzeilig(g.verein);
   const text = [
-    "ENTWURF, nicht rechtsgeprüft.",
+    ENTWURF_ZEILE,
     "",
     "Hallo,",
     "",

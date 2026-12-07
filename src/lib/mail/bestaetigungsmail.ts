@@ -1,6 +1,7 @@
 // Ohne Laufzeit-Importe über "@/": Die Skripte unter scripts/ laden diese Datei direkt mit Node.
 import { KonfigurationsFehler } from "../konfiguration.ts";
 import type { Mail } from "./versand.ts";
+import { ENTWURF_ZEILE } from "./entwurf.ts";
 
 export interface BestaetigungsmailDaten {
   an: string;
@@ -48,7 +49,7 @@ export function baueBestaetigungsmail(d: BestaetigungsmailDaten): Mail {
     ...(d.einwilligungen.verlosung ? ["deine Teilnahme an der Verlosung"] : []),
   ];
   const text = [
-    "ENTWURF, nicht rechtsgeprüft.",
+    ENTWURF_ZEILE,
     "",
     "Hallo,",
     "",

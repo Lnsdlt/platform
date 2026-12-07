@@ -1,6 +1,7 @@
 // Ohne Laufzeit-Importe über "@/": Die Skripte laden diese Datei direkt mit Node.
 import { einzeilig, pruefeBasisUrl } from "./bestaetigungsmail.ts";
 import type { Mail } from "./versand.ts";
+import { ENTWURF_ZEILE } from "./entwurf.ts";
 
 // Mail an die Person beim Sponsor (Plan 4a, Abschnitt 5). Ohne KI erstellt (Regel 3). Das Token
 // steht nur im Fragment des Links (#), so schickt der Browser es nie an den Server.
@@ -33,7 +34,7 @@ const DATUM = new Intl.DateTimeFormat("de-DE", {
 export function baueFreigabeAnfrageMail(d: FreigabeAnfrageDaten): Mail {
   const aktion = einzeilig(d.aktion);
   const text = [
-    "ENTWURF, nicht rechtsgeprüft.",
+    ENTWURF_ZEILE,
     "",
     `Hallo ${einzeilig(d.name)},`,
     "",

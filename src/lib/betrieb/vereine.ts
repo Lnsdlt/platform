@@ -78,6 +78,7 @@ export type Ablehnung =
   | "ohne_geld"
   | "ohne_verein"
   | "ohne_freigabe"
+  | "entwurf"
   | "zu_frueh"
   | "passt_nicht"
   | "schon_eingefroren"

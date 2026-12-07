@@ -30,6 +30,8 @@ export const ABLEHNUNG_TEXT: Record<Exclude<HandlungsAntwort, "erledigt">, strin
   ohne_verein: "Ohne Verein lässt sich die Aktion nicht freischalten.",
   ohne_freigabe:
     "Es gibt keine Freigabe des Sponsors zum aktuellen Stand. Bitte frag die Freigabe an und schalte danach frei.",
+  entwurf:
+    "In Produktion lässt sich nicht freischalten, solange ein Einwilligungstext, der Zusagetext, ein Datenschutzhinweis oder eine Mail noch als Entwurf gekennzeichnet ist.",
   zu_frueh: "Das geht erst ab dem Beginn einer freigeschalteten Aktion.",
   schon_eingefroren: "Die Abrechnung dieser Aktion ist eingefroren. Das lässt sich nicht mehr ändern.",
   einfrieren_zu_frueh: "Einfrieren geht erst eine Stunde nach Ende und Nachfrist einer freigeschalteten Aktion.",
