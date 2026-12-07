@@ -585,6 +585,38 @@ describe("Abgleich mit der Liste", () => {
     expect((await betreiberZeile(a.mail)).totp_schluessel).not.toBeNull();
   });
 
+  it("beendet auch Sitzungen und Links, die nach dem Beginn seiner Transaktion entstanden sind", async () => {
+    // Nachgestellter Wettlauf ohne Zufall: Die Transaktion des Abgleichs beginnt (now() steht
+    // fest), danach entstehen Vorsitzung und Link, erst dann gleicht sie ab. Vorher scheiterte das
+    // an den Prüfregeln beendet_am >= erstellt_am und verbraucht_am >= erstellt_am.
+    for (const art of ["abgleich", "zuruecksetzen"] as const) {
+      const a = await angemeldet();
+      await imBetreiberzugang(db.appSql, async (tx) => {
+        await tx`select now()`;
+        await new Promise((r) => setTimeout(r, 20));
+        const token = tokenAus((await loginLinkAnlegen(abh([a.mail]), a.mail))!.text);
+        expect(await linkEinloesen(abh([a.mail]), { token, origin: BASIS })).toMatchObject({ art: "vorsitzung" });
+        await loginLinkAnlegen(abh([a.mail]), a.mail);
+        if (art === "abgleich") await tx`select intern.betreiber_abgleichen(${[neueMail()]})`;
+      });
+      if (art === "zuruecksetzen") {
+        await db.sql.begin(async (tx) => {
+          await tx`select now()`;
+          await new Promise((r) => setTimeout(r, 20));
+          const token = tokenAus((await loginLinkAnlegen(abh([a.mail]), a.mail))!.text);
+          expect(await linkEinloesen(abh([a.mail]), { token, origin: BASIS })).toMatchObject({ art: "vorsitzung" });
+          await loginLinkAnlegen(abh([a.mail]), a.mail);
+          await tx`select intern.betreiber_zuruecksetzen(${a.mail})`;
+        });
+      }
+      const b = await betreiberZeile(a.mail);
+      const [{ offen }] = await db.sql`
+        select (select count(*)::int from betreiber_sitzung where betreiber_id = ${b.id} and beendet_am is null)
+             + (select count(*)::int from betreiber_link where betreiber_id = ${b.id} and verbraucht_am is null) as offen`;
+      expect(offen, art).toBe(0);
+    }
+  });
+
   it("läuft gleichzeitig zweimal ohne Deadlock und ohne Fehler", async () => {
     const a = await angemeldet();
     const b = await angemeldet();
