@@ -121,9 +121,15 @@ describe("Sperre gegen Entwürfe beim Freischalten", () => {
 
   it("lehnt in Produktion ab, solange eine Mail im Entwurf ist, ohne die Datenbank zu fragen", async () => {
     const b = await betreiber("produktion");
-    const aktionId = await bereit(migriert);
-    expect(await aktionFreischalten(b.d, { ...b.g, aktionId }, senden)).toEqual({ art: "entwurf" });
-    expect(await status(aktionId)).toBe("entwurf");
+    // Eine unbekannte Aktion: Fragte die Anwendung die Datenbank, käme "nicht_gefunden".
+    const unbekannt = { ...b.g, aktionId: "00000000-0000-4000-8000-000000000000" };
+    expect(await aktionFreischalten(b.d, unbekannt, senden)).toEqual({ art: "entwurf" });
+    zustand.mailsImEntwurf = false;
+    try {
+      expect(await aktionFreischalten(b.d, unbekannt, senden)).not.toEqual({ art: "entwurf" });
+    } finally {
+      zustand.mailsImEntwurf = true;
+    }
   });
 
   it("lehnt in Produktion ab, solange ein Text der Aktion im Entwurf ist, und ändert nichts", async () => {
@@ -170,7 +176,21 @@ describe("Sperre gegen Entwürfe beim Freischalten", () => {
     expect(await status(aktionId)).toBe("entwurf");
   });
 
-  // Zuletzt: Neue Fassungen ohne Entwurf ändern die geltenden Texte für alle folgenden Aktionen.
+});
+
+// Eigene Datenbank: Neue Fassungen ohne Entwurf ändern die geltenden Texte für alle Aktionen.
+describe("Freischalten ohne Entwürfe", () => {
+  let vorher: Testdatenbank;
+  beforeAll(async () => {
+    vorher = db;
+    db = await erzeugeTestdatenbank();
+    await legeBetriebseinstellungAn(db.sql);
+  });
+  afterAll(async () => {
+    await db.entfernen();
+    db = vorher;
+  });
+
   it("schaltet in Produktion frei, wenn weder Texte noch Mails im Entwurf sind", async () => {
     zustand.mailsImEntwurf = false;
     try {

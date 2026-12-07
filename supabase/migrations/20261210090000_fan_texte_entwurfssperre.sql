@@ -22,22 +22,24 @@ Der Sponsor und die Vereine bekommen nur Zahlen, keine Namen und keine Adressen.
 
 Die Daten liegen bei Dienstleistern mit Rechenzentrum in der EU, mit denen Hometurf einen Vertrag zur Auftragsverarbeitung hat.
 
-Eine Anmeldung, die du nicht bestätigst, wird nach kurzer Frist gelöscht. Ohne Einwilligung in Werbung werden Name und Adresse nach dem Ende der Aktion und einer Frist gelöscht.
+Eine Anmeldung, die du nicht bestätigst, wird nach kurzer Frist gelöscht. Ohne Einwilligung in Werbung werden Name und Adresse nach dem Ende der Aktion und einer Frist gelöscht, mit Einwilligung erst, wenn du sie widerrufst oder deine Daten löschst.
 
-Du kannst Auskunft über deine Daten verlangen und sie jederzeit über den Link in der Bestätigungsmail löschen. Du kannst dich bei einer Aufsichtsbehörde für Datenschutz beschweren.'
+Über den Link in der Bestätigungsmail kannst du deine Daten jederzeit löschen. Name und Adresse sind dann sofort weg. Der Prüfwert deiner Adresse und die Teilnahme ohne Namen bleiben bis zum Ende einer Prüffrist nach der Aktion, damit die Zählung prüfbar bleibt.
+
+Auskunft über deine Daten bekommst du über die Seite „Auskunft“ dieser Website per Mail. Du kannst dich bei einer Aufsichtsbehörde für Datenschutz beschweren.'
 from public.einwilligungstext t where t.art = 'datenschutz';
 
 insert into public.einwilligungstext (art, version, text)
 select 'werbung', coalesce(max(t.version), 0) + 1,
 'ENTWURF, nicht rechtsgeprüft.
 
-Ich bin einverstanden, dass Hometurf mir im Namen meines Vereins per E-Mail Neuigkeiten zum Verein und zu Aktionen seiner Sponsoren schickt. Meine Adresse bekommt kein Sponsor. Ich kann die Einwilligung jederzeit über den Link in jeder Mail widerrufen.'
+Ich bin einverstanden, dass mein Verein mir über Hometurf per E-Mail Neuigkeiten zum Verein und zu Aktionen seiner Sponsoren schickt. Meine Adresse bekommt kein Sponsor. Ich kann die Einwilligung jederzeit über den Link in jeder Mail widerrufen.'
 from public.einwilligungstext t where t.art = 'werbung';
 
 -- ---- 2. Sperre gegen Entwürfe ----
 
 -- Welche Texte einer Aktion noch als Entwurf gekennzeichnet sind: ihre Einwilligungstexte (der
--- zur Verlosung nur mit Verlosung), der geltende Zusagetext ihres Kampagnentyps (nur mit ihm kann
+-- zur Verlosung gibt es nur mit Verlosung), der geltende Zusagetext ihres Kampagnentyps (nur mit ihm kann
 -- freigeschaltet werden) und die geltenden Datenschutzhinweise für Verein und Sponsor. Ergebnis:
 -- nur Namen der Texte, leer ohne Entwurf. Ohne SECURITY DEFINER: nur die Hülle ruft sie auf.
 create function intern.entwurfstexte(p_aktion uuid)
@@ -50,7 +52,7 @@ as $$
     select 'einwilligung_' || t.art as name
     from public.aktion a
     join public.einwilligungstext t
-      on t.id in (a.text_datenschutz_id, a.text_werbung_id, case when a.verlosung then a.text_verlosung_id end)
+      on t.id in (a.text_datenschutz_id, a.text_werbung_id, a.text_verlosung_id)
     where a.id = p_aktion and position('ENTWURF' in t.text) > 0
     union all
     select 'zusagetext'
@@ -77,7 +79,7 @@ drop function intern.betreiber_aktion_freischalten(text, text[], uuid, integer, 
 
 create function intern.betreiber_aktion_freischalten(
   p_sitzung_pruefwert text, p_adressen text[], p_aktion uuid, p_fassung_seite integer, p_fassung_material integer,
-  p_ohne_entwurf boolean
+  p_ohne_entwurf boolean default true
 )
 returns jsonb
 language plpgsql volatile security definer
@@ -94,7 +96,7 @@ begin
   v_e := intern.aktion_freischalten(p_aktion, p_fassung_seite, p_fassung_material);
   -- Erst nach der Freischaltung unter der Sperre der Aktion geprüft: Die Texte können sich dann
   -- nicht mehr ändern. Ein Fehler rollt die ganze Freischaltung zurück. Null gilt wie true.
-  if p_ohne_entwurf is distinct from false then
+  if coalesce(p_ohne_entwurf, true) then
     v_entwurf := intern.entwurfstexte(p_aktion);
     if cardinality(v_entwurf) > 0 then
       raise exception 'Texte im Entwurf: %', array_to_string(v_entwurf, ', ') using errcode = 'HTF44';
