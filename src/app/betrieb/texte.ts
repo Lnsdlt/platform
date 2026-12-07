@@ -81,4 +81,12 @@ export const HANDLUNG_TEXT: Record<string, string> = {
   auskunft: "Auskunft heruntergeladen",
   angezeigt: "Personendaten angezeigt",
   zusage_zurueckgezogen: "Zusage zurückgezogen",
+  sponsor_angelegt: "Sponsor angelegt",
+  sponsor_geaendert: "Sponsor umbenannt",
+  aktion_angelegt: "Aktion angelegt",
+  aktion_geaendert: "Aktion geändert",
+  verein_hinzugefuegt: "Verein zur Aktion hinzugefügt",
+  verein_entfernt: "Verein aus der Aktion entfernt",
+  kennung_geaendert: "Kennung geändert",
+  benachrichtigt: "Benachrichtigung verschickt",
 };
