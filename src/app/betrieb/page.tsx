@@ -4,8 +4,10 @@ import { Suspense } from "react";
 import { KnopfFormular } from "@/app/_teile/knopf-formular";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { benachrichtigungenLesen, type OffeneBenachrichtigung } from "@/lib/betrieb/benachrichtigungen";
+import { aktionUeberblick, type FristArt } from "@/lib/betrieb/ueberblick";
 import { betriebsCookie, betriebsStartseite, type BetriebsStartseite } from "@/lib/betrieb/zugang";
 import { fristenWarnung } from "@/lib/fristen/warnung";
+import { euro } from "@/lib/geld";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
@@ -15,6 +17,46 @@ import { ART_TEXT, VERSAND_TEXT } from "./benachrichtigungen/texte";
 import { ProtokollTabelle, zeitpunkt } from "./protokoll-tabelle";
 import { Formular } from "./vereine/formular";
 import { ABMELDE_TEXT, AUS_TEXT, FRISTEN_TEXT, LOGIN_TEXT } from "./texte";
+
+const FRIST_TEXT: Record<FristArt, string> = {
+  ende: "Ende",
+  nachfrist: "Ende der Nachfrist",
+  pruefung: "Ende der Prüffrist",
+};
+
+function LaufendeAktionen({ seite }: { seite: BetriebsStartseite }) {
+  const jetzt = new Date();
+  if (seite.aktionen.length === 0) return <p>Keine.</p>;
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Aktion</th>
+          <th scope="col">Teilnahmen</th>
+          <th scope="col">Betrag bis jetzt</th>
+          <th scope="col">Nächste Frist</th>
+        </tr>
+      </thead>
+      <tbody>
+        {seite.aktionen.map((a) => {
+          const u = aktionUeberblick(a, jetzt);
+          return (
+            <tr key={a.id}>
+              <td>
+                <Link href={`/betrieb/aktionen/${a.id}`} prefetch={false}>
+                  {a.titel}
+                </Link>
+              </td>
+              <td>{u.teilnahmen}</td>
+              <td>{euro(u.betragCent)}</td>
+              <td>{u.naechsteFrist ? `${FRIST_TEXT[u.naechsteFrist.art]}: ${zeitpunkt(u.naechsteFrist.zeitpunkt)}` : "–"}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
 
 // Startseite des Betreibers (Plan 4a, Abschnitt 1). Sie hängt an der Sitzung mit zweitem Faktor
 // und wird bei jedem Aufruf neu erzeugt. Kein "use cache".
@@ -61,6 +103,8 @@ async function Inhalt() {
       <p>
         <Link href="/betrieb/vereine">Vereine</Link>
       </p>
+      <h2>Freigeschaltete Aktionen</h2>
+      <LaufendeAktionen seite={seite} />
       <h2>Fristen</h2>
       <p>
         {seite.letzterFristenlauf

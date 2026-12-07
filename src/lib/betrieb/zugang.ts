@@ -1,3 +1,4 @@
+import type { StartAktion } from "./ueberblick";
 import { createHmac } from "node:crypto";
 import type { Sql } from "postgres";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
@@ -293,6 +294,8 @@ export interface BetriebsStartseite {
   einstellungen: Record<string, number>;
   /** Zeitpunkt des letzten Laufs der Fristen, oder null, wenn es noch keinen gab. */
   letzterFristenlauf: Date | null;
+  /** Freigeschaltete Aktionen für den Überblick (Plan 4b, Abschnitt 3). */
+  aktionen: StartAktion[];
 }
 
 type ProtokollZeile = { zeitpunkt: string; handlung: string; betreiber_id: string | null; objekte: string[] };
@@ -317,6 +320,7 @@ export async function betriebsStartseite(
       ereignisse: ProtokollZeile[];
       einstellungen: Record<string, number>;
       letzter_fristenlauf: string | null;
+      aktionen: StartAktion[];
     } | null;
   });
   if (!daten) return null;
@@ -326,6 +330,7 @@ export async function betriebsStartseite(
     ereignisse: daten.ereignisse.map(eintrag),
     einstellungen: daten.einstellungen,
     letzterFristenlauf: daten.letzter_fristenlauf ? new Date(daten.letzter_fristenlauf) : null,
+    aktionen: daten.aktionen,
   };
 }
 
