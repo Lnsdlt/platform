@@ -455,6 +455,7 @@ describe("Mandantentrennung", () => {
       "rate_zaehlen",
       "sponsor_freigeben",
       "sponsor_rate_zaehlen",
+      "sponsor_vorschau",
       "verein_abmelden",
       "verein_aktionen",
       "verein_auskunft",

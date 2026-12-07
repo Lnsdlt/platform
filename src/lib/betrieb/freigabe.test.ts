@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { legeAktionAn, legeBetriebseinstellungAn, legeSponsorAn, legeTexteAn, type Texte } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
 import { imZugang, SPONSORROLLE } from "@/lib/db/vereinsvorgang";
+import { AKTIONSSEITE_FASSUNG, MATERIAL_FASSUNG } from "@/lib/freigabe/fassungen";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schluessel";
@@ -87,9 +88,9 @@ describe("Freigabe anfragen", () => {
     expect(a.pruefwert).toBe(sponsorLinkPruefwert(BS, token));
     expect(a.pruefwert).not.toContain(token);
     // Das Token aus der Mail gibt frei.
-    const [{ s }] = await db.sql`select intern.aktion_stand(${aktionId}, 1, 1) ->> 'pruefwert' as s`;
+    const [{ s }] = await db.sql`select intern.aktion_stand(${aktionId}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG}) ->> 'pruefwert' as s`;
     await imZugang(db.appSql, SPONSORROLLE, (tx) =>
-      tx`select intern.sponsor_freigeben(${sponsorLinkPruefwert(BS, token)}, 'Erika Beispiel', ${s}, 1, 1)`);
+      tx`select intern.sponsor_freigeben(${sponsorLinkPruefwert(BS, token)}, 'Erika Beispiel', ${s}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG})`);
   });
 
   it("kürzt den Namen an den Rändern und weist ungültige Eingaben ab", async () => {
@@ -190,9 +191,9 @@ describe("Widerrufen, Name entfernen, Auskunft und Liste", () => {
     expect(auskunft.auskunft.anfrage.name).toBe(PERSON.name);
     expect(auskunft.auskunft.freigabe).toBeNull();
 
-    const [{ s }] = await db.sql`select intern.aktion_stand(${aktionId}, 1, 1) ->> 'pruefwert' as s`;
+    const [{ s }] = await db.sql`select intern.aktion_stand(${aktionId}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG}) ->> 'pruefwert' as s`;
     const [{ x }] = await imZugang(db.appSql, SPONSORROLLE, (tx) =>
-      tx`select intern.sponsor_freigeben(${sponsorLinkPruefwert(BS, token)}, 'Erika Beispiel', ${s}, 1, 1) as x`);
+      tx`select intern.sponsor_freigeben(${sponsorLinkPruefwert(BS, token)}, 'Erika Beispiel', ${s}, ${AKTIONSSEITE_FASSUNG}, ${MATERIAL_FASSUNG}) as x`);
     const freigabeId = (x as { freigabe_id: string }).freigabe_id;
 
     const nachher = await freigabenLesen(b.d, b.token, aktionId);
