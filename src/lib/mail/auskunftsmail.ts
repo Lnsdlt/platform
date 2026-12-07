@@ -1,6 +1,7 @@
 import { einzeilig, pruefeBasisUrl } from "./bestaetigungsmail";
 import { STREICH_GRUND_TEXT, type StreichGrund } from "../betrieb/streichgruende";
 import type { Mail } from "./versand";
+import { ENTWURF_ZEILE } from "./entwurf";
 
 // Auskunftsmail an die betroffene Person (Plan 4.8, P11). Ohne KI erstellt (Regel 3). Der Text
 // ist ein ungeprüfter Entwurf, bis der Anwalt ihn freigibt.
@@ -99,7 +100,7 @@ export interface AuskunftLinks {
 export function baueAuskunftsmail(an: string, d: AuskunftDaten, basisUrl: string, links: AuskunftLinks): Mail {
   const basis = pruefeBasisUrl(basisUrl);
   const zeilen = [
-    "ENTWURF, nicht rechtsgeprüft.",
+    ENTWURF_ZEILE,
     "",
     "Hallo,",
     "",

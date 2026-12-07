@@ -20,6 +20,7 @@ const AKTIONSSEITE: Record<number, string> = {
   2: "7ed46d242e5e449171748e7a32718f4ec415f45fec01a1d4f4441d48e4a60580",
   3: "62adaa2b17bf55be9331c4b0eeaedc14801d4348f396468783a36d16c36cda60",
   4: "e6e029f8a671a34f44d6e41c6d18a2e50ff5433d0ba23fdc38aaf8c3ea580649",
+  5: "a7c4c9b70ca6d115c54e75bee8c605e96223e61b795f22059eaa4fa21905d957",
 };
 const MATERIAL: Record<number, string> = {
   1: "59649fd7c0660d6b9d1789bcb7c7e2343fb2ce5e91949588472e9ad916c7f4c9",
@@ -27,6 +28,7 @@ const MATERIAL: Record<number, string> = {
   3: "cb061de1daa074317353f200b4a2e6b3490bf9246e2cab244b3536d215f4e388",
   4: "b72b03a0d2096ca20c26511f7d379c609340c705aa9a3f55b3317866b2e0eeca",
   5: "2cc3a24d690c55df5ae052db25d5a45ef7b75fdcb1367542f45d4e8aad13f87b",
+  6: "21f72a5fb2e4a3cd06eddd2ae684ada5020753bc544f39a61b839dc3249aa208",
 };
 
 // Rein technische Module ohne sichtbaren Inhalt, je mit Begründung.

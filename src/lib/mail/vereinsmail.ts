@@ -3,6 +3,7 @@ import { STREICH_GRUENDE, STREICH_GRUND_TEXT } from "../betrieb/streichgruende.t
 import { euro } from "../geld.ts";
 import { einzeilig, pruefeBasisUrl } from "./bestaetigungsmail.ts";
 import type { Mail } from "./versand.ts";
+import { ENTWURF_ZEILE } from "./entwurf.ts";
 
 // Mails an die Ansprechperson eines Vereins (Plan 3, Abschnitt 1). Ohne KI erstellt (Regel 3).
 // Das Token steht nur im Fragment des Links (#), so schickt der Browser es nie an den Server.
@@ -16,7 +17,7 @@ export function vereinsLoginLink(basisUrl: string, token: string): string {
 
 export function baueLoginMail(an: string, basisUrl: string, token: string, gueltigMinuten: number): Mail {
   const text = [
-    "ENTWURF, nicht rechtsgeprüft.",
+    ENTWURF_ZEILE,
     "",
     "Hallo,",
     "",
@@ -43,7 +44,7 @@ export interface EinladungsDaten {
 export function baueEinladungsmail(d: EinladungsDaten): Mail {
   const verein = einzeilig(d.verein);
   const text = [
-    "ENTWURF, nicht rechtsgeprüft.",
+    ENTWURF_ZEILE,
     "",
     "Hallo,",
     "",
@@ -102,7 +103,7 @@ export function baueUebernahmeMail(d: UebernahmeDaten): Mail {
   const verein = einzeilig(d.verein);
   const aktion = einzeilig(d.aktion);
   const text = [
-    "ENTWURF, nicht rechtsgeprüft.",
+    ENTWURF_ZEILE,
     "",
     "Hallo,",
     "",
@@ -138,7 +139,7 @@ export function baueNeuZusagenMail(d: HinweisDaten): Mail {
   const verein = einzeilig(d.verein);
   const aktion = einzeilig(d.aktion);
   const text = [
-    "ENTWURF, nicht rechtsgeprüft.",
+    ENTWURF_ZEILE,
     "",
     "Hallo,",
     "",
@@ -158,7 +159,7 @@ export function baueNeuZusagenMail(d: HinweisDaten): Mail {
 export function baueStartMail(d: HinweisDaten): Mail {
   const aktion = einzeilig(d.aktion);
   const text = [
-    "ENTWURF, nicht rechtsgeprüft.",
+    ENTWURF_ZEILE,
     "",
     "Hallo,",
     "",
@@ -191,7 +192,7 @@ export function baueAbrechnungsMail(d: AbrechnungsDaten): Mail {
   const aktion = einzeilig(d.aktion);
   const gruende = streichGruende(d.gestrichenNachGrund);
   const text = [
-    "ENTWURF, nicht rechtsgeprüft.",
+    ENTWURF_ZEILE,
     "",
     "Hallo,",
     "",
