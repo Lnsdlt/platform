@@ -1,26 +1,62 @@
 @import "tailwindcss";
 
+/* Designsystem C·c, verbindlich beschrieben in docs/design.md. Nur heller Modus. */
+@theme {
+  --color-schwarz: #141414;
+  --color-orange: #ff4d1f;
+  --color-creme: #ece6d8;
+  --color-grund: #f6f3ec;
+  --color-weiss: #ffffff;
+  --color-grau: #5c5a55;
+  --color-grau-hell: #a7a194;
+  --color-linie: #dcd5c5;
+  --color-linie-stark: #cfc8b8;
+  --color-chip-rand: #d3ccbc;
+  --color-flaeche-dunkel: #2a2927;
+  --color-linie-dunkel: #3a3936;
+  --color-fehler: #b3261e;
+
+  --font-sans: var(--font-reddit-sans), system-ui, sans-serif;
+  --font-display: var(--font-pliant), var(--font-reddit-sans), sans-serif;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-weiss);
+  color: var(--color-schwarz);
+  font-family: var(--font-sans);
+}
+
+/* Seitentitel und Schlüsselzahl: Pliant breit, Großbuchstaben nur beim Titel. */
+@utility schrift-titel {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 800;
+  text-transform: uppercase;
+  word-spacing: 0.12em;
+  letter-spacing: -0.02em;
+  line-height: 1.02;
+}
+
+@utility schrift-zahl {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fokus nach docs/design.md: 3 px Ring in Schwarz, auf dunklem Grund in Creme. */
+:focus-visible {
+  outline: 3px solid var(--color-schwarz);
+  outline-offset: 2px;
+}
+
+.auf-dunkel :focus-visible {
+  outline-color: var(--color-creme);
 }
