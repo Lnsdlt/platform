@@ -10,11 +10,11 @@
 // Skript mit Fehlercode 1.
 // Browser: das von Playwright installierte Chromium oder, mit CHROME_PFAD, ein vorhandenes Chrome.
 import { execFileSync } from "node:child_process";
-import { createHmac } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium, type Browser, type BrowserContext } from "playwright";
+import { hotp, zeitschritt } from "../src/lib/betrieb/totp.ts";
 
 const BREITEN = [
   { name: "handy", width: 390, height: 844 },
@@ -23,6 +23,7 @@ const BREITEN = [
 const REGELN = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const FOTO_ORDNER = "design-fotos";
 const MAIL_ORDNER = ".mails";
+const SITZUNG = join(FOTO_ORDNER, ".sitzung.json");
 
 const basis = process.env.APP_BASIS_URL ?? "http://localhost:3000";
 const host = new URL(basis).hostname;
@@ -55,15 +56,6 @@ function base32Lesen(text: string): Buffer {
   return Buffer.from(bytes);
 }
 
-/** TOTP mit SHA-1, 30 Sekunden, 6 Ziffern, wie src/lib/betrieb/totp.ts. */
-function totp(geheimnis: Buffer, jetzt = Date.now()): string {
-  const n = Buffer.alloc(8);
-  n.writeBigUInt64BE(BigInt(Math.floor(jetzt / 1000 / 30)));
-  const h = createHmac("sha1", geheimnis).update(n).digest();
-  const v = h[h.length - 1] & 0x0f;
-  return String((h.readUInt32BE(v) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-}
-
 function neuesteMail(seit: number): string | null {
   let funde: { pfad: string; zeit: number }[] = [];
   try {
@@ -82,7 +74,7 @@ async function anmelden(kontext: BrowserContext): Promise<void> {
   const adresse = (process.env.BETREIBER_ADRESSEN ?? "").split(",")[0]?.trim();
   if (!adresse) throw new Error("BETREIBER_ADRESSEN fehlt in .env.local.");
   try {
-    execFileSync("npm", ["run", "--silent", "betreiber:zuruecksetzen", "--", "--mail", adresse], { stdio: "ignore" });
+    execFileSync("npm", ["run", "--silent", "betreiber:zuruecksetzen", "--", "--mail", adresse], { stdio: ["ignore", "ignore", "inherit"] });
   } catch {
     // Beim ersten Lauf gibt es den Betreiber noch nicht; er wird beim Login eingerichtet.
   }
@@ -106,7 +98,7 @@ async function anmelden(kontext: BrowserContext): Promise<void> {
   await seite.locator('button[type="submit"]').click();
   await seite.waitForURL(/\/betrieb\/code/);
   const schluessel = await seite.locator("code").first().innerText();
-  await seite.locator('input[name]:not([type="hidden"])').first().fill(totp(base32Lesen(schluessel)));
+  await seite.locator('input[name]:not([type="hidden"])').first().fill(hotp(base32Lesen(schluessel), zeitschritt(new Date())));
   await seite.locator('button[type="submit"]').click();
   await seite.waitForURL((url) => !url.pathname.startsWith("/betrieb/code"));
   await seite.close();
@@ -123,11 +115,19 @@ try {
   browser = await chromium.launch(process.env.CHROME_PFAD ? { executablePath: process.env.CHROME_PFAD } : {});
   mkdirSync(FOTO_ORDNER, { recursive: true });
   // Einmal anmelden, die Sitzung gilt für beide Breiten.
-  let sitzung: Awaited<ReturnType<BrowserContext["storageState"]>> | undefined;
+  // Die Sitzung liegt in design-fotos/ und wird wiederverwendet, solange sie gilt. Sonst greift
+  // nach wenigen Läufen die Begrenzung der Login-Anfragen je Adresse.
+  let sitzung: string | undefined;
   if (pfade.some((p) => p.startsWith("/betrieb"))) {
-    const k = await browser.newContext();
-    await anmelden(k);
-    sitzung = await k.storageState();
+    const gespeichert = existsSync(SITZUNG) ? SITZUNG : undefined;
+    const k = await browser.newContext({ storageState: gespeichert });
+    const probe = await k.newPage();
+    await probe.goto(`${basis}/betrieb`);
+    const angemeldet = gespeichert && (await probe.locator('a[href="/betrieb/aktionen"]').count()) > 0;
+    await probe.close();
+    if (!angemeldet) await anmelden(k);
+    await k.storageState({ path: SITZUNG });
+    sitzung = SITZUNG;
     await k.close();
   }
   for (const b of BREITEN) {
