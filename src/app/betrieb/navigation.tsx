@@ -29,7 +29,7 @@ function Zaehler({ zahl, klein }: { zahl: number; klein?: boolean }) {
 export function NavigationOben({ zaehler }: { zaehler: number }) {
   const pfad = usePathname();
   return (
-    <nav aria-label="Bereiche" className="hidden lg:block">
+    <nav aria-label="Betrieb" className="hidden lg:block">
       <ul className="m-0 flex list-none gap-0.5 p-0">
         {ZIELE.map((z) => (
           <li key={z.href}>
@@ -58,7 +58,7 @@ export function NavigationUnten({ zaehler }: { zaehler: number }) {
   const pfad = usePathname();
   return (
     <nav
-      aria-label="Bereiche"
+      aria-label="Betrieb"
       className="auf-dunkel sticky bottom-0 z-20 mt-6 border-t border-linie-dunkel bg-schwarz px-1 pt-1 pb-2 lg:hidden"
     >
       <ul className="m-0 flex list-none p-0">

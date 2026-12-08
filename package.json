@@ -15,7 +15,8 @@
     "verein:auskunft": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/verein-auskunft.ts",
     "aktion:freischalten": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/aktion-freischalten.ts",
     "betreiber:zuruecksetzen": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/betreiber-zuruecksetzen.ts",
-    "pruefen:design": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/design-pruefen.ts"
+    "pruefen:design": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/design-pruefen.ts",
+    "betrieb:beispiel": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/betrieb-beispiel.ts"
   },
   "dependencies": {
     "next": "16.5.0",
