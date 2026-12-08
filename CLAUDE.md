@@ -36,6 +36,7 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 - Neue Abhängigkeiten nur mit Begründung im Pull Request. Fremde Pakete mit Skripten vor der Übernahme durchsehen.
 - Bei Unklarheit nachfragen statt annehmen. Nichts bauen, was in der Produktdefinition unter Stufe 2 oder "bewusst nie" steht.
 - Offene Produktwerte sind Einstellungen je Aktion und nie fest im Code: Betrag je Teilnahme, Obergrenze je Verein, Zeitraum, Pflicht oder Kür der Werbe-Einwilligung, Altersabfrage, Löschfristen, Verlosung unter den Teilnehmern an oder aus.
+- Sparsam mit Rechenaufwand: Unabhängige Prüfungen laufen bei Geld, Zählung, Personendaten (Einwilligung, Widerruf, Löschen, Auskunft), Berechtigungen und Mandantentrennung bei jedem Pull Request, sonst gebündelt je zwei bis drei Pull Requests. Fleißarbeit (Fotos, Messen, Textabgleich, Suchen) übernehmen kleinere Modelle. Agenten bekommen enge Aufträge mit den nötigen Dateien statt der ganzen Vorgeschichte.
 - Geld hängt an jeder Teilnahme. Gezählt wird nur eine bestätigte Teilnahme im Zeitraum, je E-Mail-Adresse und Aktion einmal. Schutz gegen erfundene Teilnahmen gehört zu jedem Schritt, der zählt oder auszahlt.
 
 ## Technik
