@@ -444,6 +444,7 @@ describe("Mandantentrennung", () => {
       "betreiber_code_pruefen",
       "betreiber_einladen",
       "betreiber_einrichten",
+      "betreiber_entwuerfe",
       "betreiber_formular_zeiten",
       "betreiber_freigabe_anfragen",
       "betreiber_freigabe_auskunft",

@@ -61,6 +61,7 @@ const FUNKTIONEN: Record<string, string[]> = {
     "intern.betreiber_code_pruefen",
     "intern.betreiber_einladen",
     "intern.betreiber_einrichten",
+    "intern.betreiber_entwuerfe",
     "intern.betreiber_formular_zeiten",
     "intern.betreiber_freigabe_anfragen",
     "intern.betreiber_freigabe_auskunft",
