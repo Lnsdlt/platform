@@ -24,14 +24,14 @@ Freigegeben vom Inhaber am 08.12.2026. Dieses Dokument ist verbindlich für jede
 
 ## Farben
 
-Als CSS-Variablen in `src/app/globals.css`, im Tailwind-Theme als `--color-*`.
+Als CSS-Variablen in `src/app/globals.css`, im Tailwind-Theme als `--color-*`. In Klassen also `bg-grund`, `text-grau`, `border-linie`, `bg-orange` und so weiter.
 
 | Token | Wert | Verwendung |
 |---|---|---|
 | `schwarz` | `#141414` | Text, dunkle Leiste, erledigte Marken |
 | `orange` | `#FF4D1F` | Hauptknopf, Achtung-Chip, Achtung-Marke |
 | `creme` | `#ECE6D8` | Flächen (Panel, neutraler Chip), Text auf Schwarz |
-| `grund` | `#F6F3EC` | Seitengrund |
+| `grund` | `#F6F3EC` | Seitengrund im Betriebsbereich (setzt dessen Rahmen; der `body` bleibt weiß, solange die Fan-Seiten nicht umgebaut sind) |
 | `weiss` | `#FFFFFF` | Eingabefelder, Menüs, Erfolgs-Banner |
 | `grau` | `#5C5A55` | Nebentext, Linien „später“ |
 | `grau-hell` | `#A7A194` | Nebentext auf Schwarz |
@@ -67,6 +67,12 @@ Geprüfte Kontraste (WCAG 2.2 AA verlangt 4,5:1 für Text): Grau auf Grund 6,2:1
 | Tabelleninhalt | 14 px, Ziffern gleich breit | – |
 | Zahl in Kennzahlen | 17 px, Stärke 700 | 17 px |
 
+Hilfsklassen in `globals.css`: `schrift-titel` (Pliant, Breite 125 %, Stärke 800, Großbuchstaben) und `schrift-zahl` (Pliant, Ziffern gleich breit, ohne Großschreibung). Auf schwarzem Grund bekommt der umgebende Block die Klasse `auf-dunkel`, dann ist der Fokusring creme.
+
+Handy und Laptop: Unterhalb von `lg` (1024 px) gilt die Handy-Ansicht, ab `lg` die Laptop-Ansicht. Abstände im Raster von 4 px (Tailwind-Standard).
+
+Hinweis zu `globals.css` und dem Wurzel-Layout: Beide zählen zur Fassung der Aktionsseite (`src/lib/freigabe/fassungen.ts`). Jede Änderung dort erhöht die Fassung und macht Freigaben im Entwurf ungültig. Gestaltung des Betriebsbereichs gehört deshalb in `src/app/_bausteine/` und die Seiten unter `src/app/betrieb/`, nicht in diese Dateien. Schriftdateien selbst zählen nicht zur Prüfsumme.
+
 Radien: Knöpfe, Chips und Reiter voll gerundet; Panel und Banner 12 px; Dialog 18 px; Eingabefeld oben 6 px.
 
 ## Bausteine
@@ -101,5 +107,6 @@ Selbst gebaut, ohne UI-Bibliothek. Native HTML-Elemente vor JavaScript. Maße un
 
 ## Prüfung
 
-- Jeder Gestaltungs-PR enthält Bildschirmfotos bei 390 px und 1440 px Breite und einen axe-Lauf ohne Verstöße (`npm run pruefen:design`).
+- Jeder Gestaltungs-PR enthält Bildschirmfotos bei 390 px und 1440 px Breite und einen axe-Lauf ohne Verstöße (`npm run pruefen:design -- /betrieb …`).
+- Voraussetzungen: App läuft lokal (`npm run dev` oder `npm run build && npm start`), `.env.local` mit `BETREIBER_ADRESSEN` und `MAIL_VERSAND=datei`, Betriebseinstellung angelegt (einmal `npm run verein:einladen`), Browser einmal installiert (`npx playwright install chromium`) oder ein vorhandenes Chrome über `CHROME_PFAD`.
 - Eine unabhängige Prüfung vergleicht die Fotos mit den BV5-Boards.
