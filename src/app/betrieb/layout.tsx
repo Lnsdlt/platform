@@ -49,18 +49,21 @@ async function Fuss() {
 
 /**
  * Formulare im Betriebsbereich nach BV5 (v5-field, v5-input): Beschriftung über dem Feld,
- * Felder 44 px hoch, weiß mit schwarzer Unterkante. Gilt für alle Formulare unter /betrieb,
+ * Felder 44 px hoch, weiß mit schwarzer Unterkante; Kästchen und Radios mit 44 px Klickziel. Gilt für alle Formulare unter /betrieb,
  * damit die Bausteine nicht in jedes Feld einzeln müssen.
  */
 const FORMULARE = [
   "[&_form_p]:my-3",
-  "[&_form_label]:font-semibold [&_form_label]:text-[14px]",
-  "[&_form_p>label]:flex [&_form_p>label]:flex-col [&_form_p>label]:gap-1",
+  // Beschriftung über dem Feld, nur bei Text- und Auswahlfeldern; Kästchen und Radios stehen neben ihrem Text.
+  "[&_form_label:not(:has(input[type=checkbox],input[type=radio]))]:text-[14px] [&_form_label:not(:has(input[type=checkbox],input[type=radio]))]:font-semibold",
+  "[&_form_p>label:not(:has(input[type=checkbox],input[type=radio]))]:flex [&_form_p>label:not(:has(input[type=checkbox],input[type=radio]))]:flex-col [&_form_p>label:not(:has(input[type=checkbox],input[type=radio]))]:gap-1",
+  "[&_label:has(input[type=checkbox],input[type=radio])]:inline-flex [&_label:has(input[type=checkbox],input[type=radio])]:min-h-11 [&_label:has(input[type=checkbox],input[type=radio])]:items-center [&_label:has(input[type=checkbox],input[type=radio])]:gap-2 [&_label:has(input[type=checkbox],input[type=radio])]:font-normal [&_fieldset_label]:mr-4",
   "[&_input:not([type=radio],[type=checkbox],[type=hidden])]:h-11 [&_input:not([type=radio],[type=checkbox],[type=hidden])]:w-full [&_input:not([type=radio],[type=checkbox],[type=hidden])]:rounded-t-md [&_input:not([type=radio],[type=checkbox],[type=hidden])]:border-0 [&_input:not([type=radio],[type=checkbox],[type=hidden])]:border-b-2 [&_input:not([type=radio],[type=checkbox],[type=hidden])]:border-schwarz [&_input:not([type=radio],[type=checkbox],[type=hidden])]:bg-weiss [&_input:not([type=radio],[type=checkbox],[type=hidden])]:px-2.5 [&_input:not([type=radio],[type=checkbox],[type=hidden])]:text-[16px] [&_input:not([type=radio],[type=checkbox],[type=hidden])]:font-normal",
   "[&_select]:h-11 [&_select]:w-full [&_select]:rounded-t-md [&_select]:border-0 [&_select]:border-b-2 [&_select]:border-schwarz [&_select]:bg-weiss [&_select]:px-2 [&_select]:text-[16px] [&_select]:font-normal",
   "[&_textarea]:w-full [&_textarea]:rounded-t-md [&_textarea]:border-0 [&_textarea]:border-b-2 [&_textarea]:border-schwarz [&_textarea]:bg-weiss [&_textarea]:p-2.5 [&_textarea]:text-[16px] [&_textarea]:font-normal",
   "[&_fieldset]:my-3 [&_fieldset]:border-0 [&_fieldset]:p-0 [&_legend]:mb-1 [&_legend]:text-[14px] [&_legend]:font-semibold",
-  "[&_fieldset_label]:mr-4 [&_fieldset_label]:inline-flex [&_fieldset_label]:min-h-11 [&_fieldset_label]:items-center [&_fieldset_label]:gap-2 [&_fieldset_label]:font-normal",
+  // Knöpfe ohne eigene Gestaltung (Seiten, die noch nicht umgebaut sind) sehen aus wie der Nebenknopf.
+  "[&_button:not([class])]:inline-flex [&_button:not([class])]:min-h-11 [&_button:not([class])]:cursor-pointer [&_button:not([class])]:items-center [&_button:not([class])]:rounded-full [&_button:not([class])]:px-4 [&_button:not([class])]:text-[14px] [&_button:not([class])]:font-semibold [&_button:not([class])]:shadow-[inset_0_0_0_1.5px_var(--color-schwarz)]",
   "[&_input[type=radio]]:size-5 [&_input[type=checkbox]]:size-5 [&_input[type=radio]]:accent-schwarz [&_input[type=checkbox]]:accent-schwarz",
 ].join(" ");
 
