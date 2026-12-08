@@ -85,7 +85,7 @@ function GruppenTeil({ p, g }: { p: Pruefansicht; g: Gruppe }) {
       {g.art === "ip" && (
         <p>
           Derselbe IP-Prüfwert kommt in der ganzen Aktion {g.anzahlInAktion}-mal vor, zwischen{" "}
-          {zeitpunkt(new Date(g.erste!))} und {zeitpunkt(new Date(g.letzte!))}. Hier steht nur der Anteil dieses Vereins.
+          {zeitpunkt(new Date(g.erste!))} und {zeitpunkt(new Date(g.letzte!))}. Hier stehen nur die offenen Teilnahmen dieses Vereins.
         </p>
       )}
       <table>
@@ -183,7 +183,7 @@ function Pruefung({ p }: { p: Pruefansicht }) {
   return (
     <>
       {(p.status !== "freigeschaltet" || new Date() < new Date(p.beginn)) && (
-        <p>Streichen geht erst ab dem Beginn einer freigeschalteten Aktion.</p>
+        <p>Streichen und Vermerken geht erst ab dem Beginn einer freigeschalteten Aktion.</p>
       )}
 
       <h2>Auffällige Gruppen</h2>
