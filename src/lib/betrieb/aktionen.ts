@@ -94,7 +94,8 @@ export interface Textversion {
 }
 
 export interface Auswahl {
-  sponsoren: { id: string; name: string }[];
+  /** gesperrt: Umbenennen geht nicht, solange eine freigeschaltete Aktion an ihm hängt. */
+  sponsoren: { id: string; name: string; gesperrt: boolean }[];
   texte: { datenschutz: Textversion[]; werbung: Textversion[]; verlosung: Textversion[] };
 }
 
@@ -109,6 +110,11 @@ export interface AktionInListe {
   beginn: string;
   ende: string;
   vereine: number;
+  /** Ab hier geht Einfrieren (intern.einfrieren_ab). */
+  einfrieren_ab: string;
+  abgerechnet: boolean;
+  /** Vereine mit offenem Betrag nach der Abrechnung. */
+  offene_auszahlungen: number;
 }
 
 export interface VereinDerAktion {
