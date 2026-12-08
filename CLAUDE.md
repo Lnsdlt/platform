@@ -42,7 +42,7 @@ Regeln für Next.js stehen in @AGENTS.md und gelten zusätzlich.
 ## Technik
 
 - Next.js mit App Router und TypeScript, Code unter `src/`, Importe über `@/`.
-- Tailwind CSS. Ein Designsystem gibt es noch nicht. Bis der Inhaber eines freigibt, keine eigenen Gestaltungsentscheidungen im Code.
+- Tailwind CSS. Das Designsystem C·c ist freigegeben und in `docs/design.md` verbindlich beschrieben. Gestaltet wird nur danach; was dort fehlt, wird beim Inhaber erfragt, nicht erfunden.
 - Tests mit Vitest, Dateien `*.test.ts` neben dem Code.
 - Hosting auf Vercel, Region `fra1` in `vercel.json`, nicht ändern. Zeitpläne (`crons`) nur mit Freigabe des Inhabers.
 - Umgebungen: lokal, test, produktion. Siehe `docs/umgebungen.md`.
