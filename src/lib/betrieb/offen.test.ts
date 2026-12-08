@@ -46,9 +46,10 @@ describe("offenePunkte", () => {
   });
 
   it("sammelt versendbare Benachrichtigungen in einem Punkt mit dem ältesten Datum", () => {
+    // Die Datenbank liefert nach faellig_seit sortiert.
     const p = offenePunkte({
       seite: LEER,
-      benachrichtigungen: [benachrichtigung("1", "2026-11-20T10:00:00Z"), benachrichtigung("2", "2026-11-15T10:00:00Z")],
+      benachrichtigungen: [benachrichtigung("2", "2026-11-15T10:00:00Z"), benachrichtigung("1", "2026-11-20T10:00:00Z")],
       mailsOffen: 0,
       jetzt: JETZT,
     });
@@ -94,7 +95,8 @@ describe("offenePunkte", () => {
       jetzt: JETZT,
     });
     expect(p.map((x) => x.art)).toEqual(["benachrichtigungen", "mails", "prueffrist", "verlosung", "auszahlung"]);
-    expect(p.find((x) => x.art === "prueffrist") && istDringend(p.find((x) => x.art === "prueffrist")!)).toBe(false);
+    const pruef = p.find((x) => x.art === "prueffrist")!;
+    expect(istDringend(pruef)).toBe(false);
     expect(istDringend(p.find((x) => x.art === "verlosung")!)).toBe(false);
   });
 
@@ -105,7 +107,23 @@ describe("offenePunkte", () => {
       mailsOffen: 0,
       jetzt: JETZT,
     });
-    expect(p[0]).toMatchObject({ art: "prueffrist", warnung: "faellig" });
+    expect(p[0]).toMatchObject({ art: "prueffrist", warnung: "faellig", faellig: { art: "seit" } });
+    expect(istDringend(p[0])).toBe(true);
+  });
+
+  it("macht eine verstrichene Antwortfrist des Gewinners dringend", () => {
+    const p = offenePunkte({
+      seite: {
+        ...LEER,
+        verlosungen: [
+          { id: "l", titel: "Herbstlauf", ausgelost: true, auslosen_bis: "2027-01-01T00:00:00Z", frist_bis: "2027-03-01T00:00:00Z", offene_plaetze: 1 },
+        ],
+      },
+      benachrichtigungen: [],
+      mailsOffen: 0,
+      jetzt: JETZT,
+    });
+    expect(p[0]).toMatchObject({ art: "verlosung", vorbei: true, faellig: { art: "seit" } });
     expect(istDringend(p[0])).toBe(true);
   });
 });

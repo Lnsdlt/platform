@@ -29,7 +29,10 @@ export type OffenerPunkt =
     }
   | { art: "auszahlung"; aktion: BetriebsStartseite["offeneAuszahlungen"][number]; faellig: Faelligkeit };
 
-/** Achtung-Farbe nur für Fälliges und Blockierendes (docs/design.md). */
+/**
+ * Achtung-Farbe nur für Fälliges und Blockierendes (docs/design.md): Systemwarnung, Prüffrist ab
+ * „fällig“, Verlosung mit verstrichener Frist (Auslosen oder Antwort des Gewinners).
+ */
 export function istDringend(p: OffenerPunkt): boolean {
   if (p.art === "fristen") return true;
   if (p.art === "prueffrist") return p.warnung !== "bald";
@@ -37,7 +40,12 @@ export function istDringend(p: OffenerPunkt): boolean {
   return false;
 }
 
-/** Rang für die Sortierung: „seit“ und „seit über 10 Min.“ vor „bis“, „ohne Frist“ zuletzt. */
+/**
+ * Rang für die Sortierung nach Frist (BV5): Verstrichenes („seit …“, ältestes zuerst) vor
+ * Kommendem („bis …“, nächstes zuerst), „ohne Frist“ zuletzt. Eine verstrichene Frist steht
+ * deshalb als „seit“ da. Die offenen Bestätigungsmails haben kein eigenes Datum; „seit über
+ * 10 Min.“ steht als jüngster verstrichener Punkt.
+ */
 function rang(f: Faelligkeit): [number, number] {
   if (f.art === "seit") return [0, f.zeitpunkt.getTime()];
   if (f.art === "minuten") return [0, Number.MAX_SAFE_INTEGER];
@@ -58,7 +66,8 @@ export function offenePunkte(e: {
   // eine Ansprechperson wartet, ist ein eigener Punkt mit dem Weg zum Verein.
   const versendbar = e.benachrichtigungen.filter((b) => !b.wartet_auf_person);
   if (versendbar.length > 0) {
-    const aeltester = versendbar.reduce((a, b) => (a.faellig_seit <= b.faellig_seit ? a : b));
+    // Die Datenbank liefert sie nach faellig_seit sortiert, der erste ist der älteste.
+    const aeltester = versendbar[0];
     punkte.push({
       art: "benachrichtigungen",
       anzahl: versendbar.length,
@@ -74,16 +83,19 @@ export function offenePunkte(e: {
 
   for (const a of seite.aktionen) {
     const warnung = pruefWarnung(a, jetzt, seite.letzterFristenlauf);
-    if (warnung) punkte.push({ art: "prueffrist", aktion: a, warnung, faellig: { art: "bis", zeitpunkt: pruefEndeVon(a) } });
+    if (!warnung) continue;
+    const ende = pruefEndeVon(a);
+    punkte.push({ art: "prueffrist", aktion: a, warnung, faellig: { art: warnung === "bald" ? "bis" : "seit", zeitpunkt: ende } });
   }
 
   for (const v of seite.verlosungen) {
     const bis = v.ausgelost ? v.frist_bis : v.auslosen_bis;
+    const vorbei = v.ausgelost ? bis !== null && jetzt.getTime() >= new Date(bis).getTime() : auslosenWarnung(v, jetzt) === "vorbei";
     punkte.push({
       art: "verlosung",
       aktion: v,
-      vorbei: auslosenWarnung(v, jetzt) === "vorbei",
-      faellig: bis ? { art: "bis", zeitpunkt: new Date(bis) } : { art: "ohne" },
+      vorbei,
+      faellig: bis ? { art: vorbei ? "seit" : "bis", zeitpunkt: new Date(bis) } : { art: "ohne" },
     });
   }
 
