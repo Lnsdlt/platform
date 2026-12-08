@@ -24,14 +24,14 @@ describe("vereinsHinweise", () => {
   it("ist leer, wenn alles passt", () => {
     expect(vereinsHinweise({ v: v({}), obergrenzeErreicht: false })).toEqual([]);
   });
-  it("nennt fehlende Ansprechperson statt „nicht eingeladen“", () => {
+  it("nennt je Zeile nur den nächsten fehlenden Schritt", () => {
     expect(vereinsHinweise({ v: v({ ansprechperson: false, eingeladen: false }), obergrenzeErreicht: false })).toEqual([
       "ohne_ansprechperson",
     ]);
     expect(vereinsHinweise({ v: v({ eingeladen: false, zugesagt: false }), obergrenzeErreicht: false })).toEqual([
       "nicht_eingeladen",
-      "keine_zusage",
     ]);
+    expect(vereinsHinweise({ v: v({ zugesagt: false }), obergrenzeErreicht: false })).toEqual(["keine_zusage"]);
   });
   it("zeigt bei Rückzug nur „zurückgezogen“", () => {
     expect(vereinsHinweise({ v: v({ zurueckgezogen: true, zugesagt: false }), obergrenzeErreicht: true })).toEqual(["zurueckgezogen"]);

@@ -58,7 +58,7 @@ export function ablauf(d: AblaufDaten, jetzt: Date, datum: (d: Date) => string):
   const laeuft: Schritt = {
     name: "läuft",
     zustand: beendet ? "erledigt" : begonnen ? "jetzt" : "später",
-    unterzeile: beendet ? `bis ${datum(d.ende)}` : begonnen ? `bis ${datum(d.ende)}` : `ab ${datum(d.beginn)}`,
+    unterzeile: begonnen ? `bis ${datum(d.ende)}` : `ab ${datum(d.beginn)}`,
   };
   let abrechnung: Schritt;
   if (d.abgerechnetAm) abrechnung = { name: "Abrechnung", zustand: "erledigt", unterzeile: `eingefroren ${datum(d.abgerechnetAm)}` };

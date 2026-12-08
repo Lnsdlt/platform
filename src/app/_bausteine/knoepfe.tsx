@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 // Ein Hauptknopf je Ansicht, nur wo ein Schritt ansteht.
 
 export const KNOPF_HAUPT =
-  "inline-flex max-w-full min-h-11 cursor-pointer items-center gap-2.5 rounded-full bg-orange py-1.5 pr-1.5 pl-[18px] text-left text-[15px] leading-tight font-bold text-schwarz no-underline disabled:cursor-not-allowed disabled:opacity-60";
+  "relative inline-flex max-w-full min-h-11 cursor-pointer items-center gap-2.5 rounded-full bg-orange py-1.5 pr-1.5 pl-[18px] text-left text-[15px] leading-tight font-bold text-schwarz no-underline disabled:cursor-not-allowed disabled:opacity-60";
 export const KNOPF_NEBEN =
-  "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-transparent px-4 text-[14px] leading-tight font-semibold whitespace-nowrap text-schwarz no-underline shadow-[inset_0_0_0_1.5px_var(--color-schwarz)] disabled:cursor-not-allowed disabled:opacity-60";
+  "relative inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-transparent px-4 text-[14px] leading-tight font-semibold whitespace-nowrap text-schwarz no-underline shadow-[inset_0_0_0_1.5px_var(--color-schwarz)] disabled:cursor-not-allowed disabled:opacity-60";
 const SYMBOL =
   "inline-grid size-11 cursor-pointer place-items-center rounded-full bg-transparent p-0 text-inherit hover:bg-creme";
 
