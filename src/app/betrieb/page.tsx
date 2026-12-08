@@ -238,7 +238,7 @@ async function Inhalt() {
 export default function BetriebSeite() {
   return (
     <main>
-      <h1>Betrieb</h1>
+      <h1>Offen</h1>
       <Suspense fallback={<p>Einen Moment …</p>}>
         <Inhalt />
       </Suspense>

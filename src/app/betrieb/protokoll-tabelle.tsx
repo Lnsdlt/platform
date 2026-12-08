@@ -1,5 +1,5 @@
 import type { ProtokollEintrag } from "@/lib/betrieb/zugang";
-import { HANDLUNG_TEXT, zeitpunkt } from "./texte";
+import { HANDLUNG_TEXT, zeitpunktGenau } from "./texte";
 
 /** Einträge des Betriebsprotokolls als schlichte Tabelle. Zeigt nur Ids, keine Adressen. */
 export function ProtokollTabelle({ eintraege }: { eintraege: ProtokollEintrag[] }) {
@@ -17,7 +17,7 @@ export function ProtokollTabelle({ eintraege }: { eintraege: ProtokollEintrag[] 
       <tbody>
         {eintraege.map((e, i) => (
           <tr key={i}>
-            <td>{zeitpunkt(e.zeitpunkt)}</td>
+            <td>{zeitpunktGenau(e.zeitpunkt)}</td>
             <td>{HANDLUNG_TEXT[e.handlung] ?? e.handlung}</td>
             <td>{e.betreiberId ?? "–"}</td>
             <td>{e.objekte.length ? e.objekte.join(", ") : "–"}</td>

@@ -241,7 +241,7 @@ function Pruefung({ p }: { p: Pruefansicht }) {
                 <Zellen t={t} />
                 <td>{t.grund ? STREICH_GRUND_TEXT[t.grund] : "–"}</td>
                 <td>
-                  <Formular aktion={streichungAufhebenAktion} knopf="Aufheben" texte={AUFGEHOBEN}>
+                  <Formular aktion={streichungAufhebenAktion} knopf="Streichung aufheben" texte={AUFGEHOBEN}>
                     <input type="hidden" name={FELD.teilnahme} value={t.id} />
                   </Formular>
                 </td>

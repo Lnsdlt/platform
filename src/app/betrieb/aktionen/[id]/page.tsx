@@ -11,7 +11,7 @@ import { euro } from "@/lib/geld";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
-import { zeitpunkt } from "../../texte";
+import { betriebZustand, zeitpunkt } from "../../texte";
 import { AUS_TEXT, LOGIN_TEXT } from "../../texte";
 import { AuskunftKnopf } from "../../vereine/auskunft-knopf";
 import { Formular } from "../../vereine/formular";
@@ -45,7 +45,6 @@ import {
   KAMPAGNENTYP_TEXT,
   KENNUNG_GEAENDERT,
   NAME_ENTFERNT,
-  ZUSTAND_TEXT,
 } from "../texte";
 
 // Seite einer Aktion (Plan 4a, Abschnitte 4 und 8): Einstellungen, Vereine mit Kennung, Zusage,
@@ -342,7 +341,7 @@ function Bereich({ a, f, sortierung }: { a: AktionSeite; f: FreigabenDerAktion; 
       <p>
         <Link href="/betrieb/aktionen">Zurück zur Liste</Link>
       </p>
-      <p>Zustand: {ZUSTAND_TEXT[a.zustand]}</p>
+      <p>{betriebZustand(a.zustand, new Date(a.beginn), a.abrechnung !== null)}</p>
 
       <h2>Einstellungen</h2>
       {a.status === "entwurf" ? (
