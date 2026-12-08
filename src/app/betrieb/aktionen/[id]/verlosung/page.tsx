@@ -58,7 +58,7 @@ function Zeile({ l, v }: { l: Los; v: Verlosung }) {
         {aktiv && !l.daten_geloescht && (
           <Formular
             aktion={gewinnerBenachrichtigenAktion}
-            knopf="Gewinnermail schicken" art="neben"
+            knopf="Gewinnermail schicken" art="neben" knopfZusatz={`Rang ${l.rang}`}
             texte={GEWINNER_BENACHRICHTIGT}
             ohneKnopf={!!l.benachrichtigt_am}
           >
@@ -66,12 +66,12 @@ function Zeile({ l, v }: { l: Los; v: Verlosung }) {
           </Formular>
         )}
         {aktiv && (l.daten_geloescht || !l.benachrichtigt_am || antwortVorbei) && (
-          <Formular aktion={losVerfallenAktion} knopf="Verfallen" art="neben" texte={LOS_VERFALLEN}>
+          <Formular aktion={losVerfallenAktion} knopf="Verfallen" art="neben" knopfZusatz={`Rang ${l.rang}`} texte={LOS_VERFALLEN}>
             {los}
           </Formular>
         )}
         {(aktiv || l.zustand === "abgelaufen") && (
-          <Formular aktion={preisUebergebenAktion} knopf="Preis übergeben" art="neben" texte={PREIS_UEBERGEBEN}>
+          <Formular aktion={preisUebergebenAktion} knopf="Preis übergeben" art="neben" knopfZusatz={`Rang ${l.rang}`} texte={PREIS_UEBERGEBEN}>
             {los}
           </Formular>
         )}
@@ -97,12 +97,12 @@ function Ziehung({ v }: { v: Verlosung }) {
         <table>
           <thead>
             <tr>
-              <th>Rang</th>
-              <th>Kurznummer</th>
-              <th>Stand</th>
-              <th>Erste Mail</th>
-              <th>Antwort bis</th>
-              <th>Handlung</th>
+              <th scope="col">Rang</th>
+              <th scope="col">Kurznummer</th>
+              <th scope="col">Stand</th>
+              <th scope="col">Erste Mail</th>
+              <th scope="col">Antwort bis</th>
+              <th scope="col">Handlung</th>
             </tr>
           </thead>
           <tbody>
@@ -187,9 +187,7 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="flex min-w-0 flex-col gap-7">
       <ReiterKopf id={id} aktiv="verlosung" />
-      <div className="flex min-w-0 flex-col">
-        <Bereich v={v} />
-      </div>
+      <Bereich v={v} />
     </div>
   );
 }

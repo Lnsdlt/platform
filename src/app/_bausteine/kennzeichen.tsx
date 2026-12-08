@@ -61,5 +61,8 @@ export function Panel({ children, label }: { children: ReactNode; label?: string
   );
 }
 
+/** Überschrift zweiter Ebene innerhalb einer Seite. */
+export const H2 = "m-0 text-[16px] leading-snug font-semibold";
+
 /** Nebentext in Grau. */
 export const META = "text-[13px] leading-snug text-grau";

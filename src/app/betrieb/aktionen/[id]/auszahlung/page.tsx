@@ -95,7 +95,7 @@ function Verein({ z, heute }: { z: AuszahlungsZeile; heute: string }) {
           ))}
         </ul>
       )}
-      <Formular aktion={korrekturAktion} knopf="Korrektur eintragen" texte={KORREKTUR_EINGETRAGEN} behalten art="neben">
+      <Formular aktion={korrekturAktion} knopf="Korrektur eintragen" texte={KORREKTUR_EINGETRAGEN} behalten art="neben" knopfZusatz={z.verein}>
         {verein}
         <div className="grid max-w-[640px] gap-3 sm:grid-cols-2 [&_label]:flex [&_label]:flex-col [&_label]:gap-1">
         <label>
@@ -127,7 +127,7 @@ function Verein({ z, heute }: { z: AuszahlungsZeile; heute: string }) {
           ))}
         </ul>
       )}
-      <Formular aktion={vermerkAktion} knopf="Vermerk eintragen" texte={VERMERKT} behalten art="neben">
+      <Formular aktion={vermerkAktion} knopf="Vermerk eintragen" texte={VERMERKT} behalten art="neben" knopfZusatz={z.verein}>
         {verein}
         <div className="grid max-w-[640px] gap-3 sm:grid-cols-2 [&_label]:flex [&_label]:flex-col [&_label]:gap-1">
         <label>

@@ -90,9 +90,7 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
     <div className="flex min-w-0 flex-col gap-7">
       <ReiterKopf id={id} aktiv="bericht" />
       <SponsorLink s={s} />
-      <section aria-label="Bericht" className="flex min-w-0 flex-col gap-2">
-        <BerichtAnsicht b={s.bericht} />
-      </section>
+      <BerichtAnsicht b={s.bericht} />
     </div>
   );
 }
