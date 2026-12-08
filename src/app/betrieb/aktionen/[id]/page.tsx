@@ -19,6 +19,7 @@ import { datum, zeitpunkt } from "../../texte";
 import { AUS_TEXT, LOGIN_TEXT } from "../../texte";
 import { AuskunftKnopf } from "../../vereine/auskunft-knopf";
 import { Formular } from "../../vereine/formular";
+import { Bestaetigung, MitErgebnis } from "./bestaetigung";
 import { AktionsKopf, Pruefliste, type PruefZeile } from "./kopf";
 import { VereineDerAktion, type VereineParameter } from "./vereine-tabelle";
 import {
@@ -266,9 +267,19 @@ function NaechsterSchritt({
             <StandDerVereine a={a} />
           </div>
           {fz === "freigegeben" ? (
-            <Formular aktion={freischaltenAktion} knopf="Aktion freischalten" texte={FREIGESCHALTET} art="haupt">
-              <input type="hidden" name={FELD.aktion} value={a.id} />
-            </Formular>
+            <Bestaetigung
+              aktion={freischaltenAktion}
+              knopf="Aktion freischalten"
+              titel="Aktion freischalten?"
+              feldText="Ja, die Aktion freischalten. Danach lässt sie sich nicht mehr ändern."
+              texte={FREIGESCHALTET}
+              felder={<input type="hidden" name={FELD.aktion} value={a.id} />}
+            >
+              <p className="m-0">{FREISCHALTEN_HINWEIS}</p>
+              <p className="m-0">
+                Beginn {zeitpunkt(new Date(a.beginn))}, Ende {zeitpunkt(new Date(a.ende))}.
+              </p>
+            </Bestaetigung>
           ) : (
             <div className="border-t border-linie-stark pt-4">
               <Freigabe a={a} f={f} gueltigTage={gueltigTage} mitAnfrage={a.zustand !== "beendet"} />
@@ -310,10 +321,30 @@ function NaechsterSchritt({
               },
             ]}
           />
-          {/* Bleibt nach dem Einfrieren stehen, damit die Meldung sichtbar bleibt. Der Knopf erst ab einfrieren_ab. */}
-          <Formular aktion={einfrierenAktion} knopf="Abrechnung einfrieren" texte={EINGEFROREN} ohneKnopf={!moeglich} art="haupt">
-            <input type="hidden" name={FELD.aktion} value={a.id} />
-          </Formular>
+          {/* Der Knopf erst ab einfrieren_ab. */}
+          {moeglich && (
+            <Bestaetigung
+              aktion={einfrierenAktion}
+              knopf="Abrechnung einfrieren"
+              titel="Abrechnung einfrieren?"
+              feldText="Ja, die Abrechnung jetzt einfrieren. Danach lässt sich nichts mehr streichen."
+              texte={EINGEFROREN}
+              felder={<input type="hidden" name={FELD.aktion} value={a.id} />}
+            >
+              <p className="m-0">{EINFRIEREN_HINWEIS.split(". ").slice(0, 2).join(". ")}.</p>
+              {s.offenAuffaellig > 0 && (
+                <p className="m-0">
+                  {`Noch ${s.offenAuffaellig === 1 ? "1 offene auffällige Teilnahme" : `${s.offenAuffaellig} offene auffällige Teilnahmen`} in ${
+                    s.vereineAuffaellig === 1 ? "1 Verein" : `${s.vereineAuffaellig} Vereinen`
+                  }.`}{" "}
+                  <Link href={`/betrieb/aktionen/${a.id}?filter=aufmerksamkeit#vereine`} className="font-semibold underline decoration-[1.5px] underline-offset-[3px]">
+                    Erst prüfen
+                  </Link>
+                </p>
+              )}
+              <p className="m-0">Korrekturen kommen danach als neue Einträge.</p>
+            </Bestaetigung>
+          )}
         </div>
       </Panel>
     );
@@ -475,13 +506,15 @@ function Bereich({
   );
   return (
     <div className="flex min-w-0 flex-col gap-7">
-      <AktionsKopf a={a} zahlen={kennzahlen(a)} schritte={schritte} aktiv="uebersicht" />
-      <NaechsterSchritt a={a} f={f} fz={fz} gueltigTage={gueltigTage} produktion={wirksameUmgebung(process.env) === "produktion"} />
-      <Abrechnung a={a} auszahlungOffen={auszahlungOffen} verlosungOffen={verlosungOffen} />
+      <MitErgebnis>
+        <AktionsKopf a={a} zahlen={kennzahlen(a)} schritte={schritte} aktiv="uebersicht" />
+        <NaechsterSchritt a={a} f={f} fz={fz} gueltigTage={gueltigTage} produktion={wirksameUmgebung(process.env) === "produktion"} />
+        <Abrechnung a={a} auszahlungOffen={auszahlungOffen} verlosungOffen={verlosungOffen} />
 
-      <VereineDerAktion a={a} p={vereineParameter} />
+        <VereineDerAktion a={a} p={vereineParameter} />
 
-      {a.status === "freigeschaltet" && <Freigabe a={a} f={f} gueltigTage={gueltigTage} mitAnfrage={false} />}
+        {a.status === "freigeschaltet" && <Freigabe a={a} f={f} gueltigTage={gueltigTage} mitAnfrage={false} />}
+      </MitErgebnis>
     </div>
   );
 }
