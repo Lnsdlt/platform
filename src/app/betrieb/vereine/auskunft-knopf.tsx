@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { KNOPF_NEBEN } from "@/app/_bausteine/knoepfe";
 import { FELD } from "./texte";
 
 // Auskunft herunterladen (Plan 4a, Abschnitt 3): per POST über fetch, nicht als Formular. Unter
@@ -42,10 +43,14 @@ export function AuskunftKnopf({ id, feld = FELD.ansprechperson, art = "ansprechp
 
   return (
     <>
-      <button type="button" onClick={laden} disabled={laeuft}>
+      <button type="button" onClick={laden} disabled={laeuft} className={KNOPF_NEBEN}>
         Auskunft herunterladen
       </button>
-      {fehler && <span role="alert"> {fehler}</span>}
+      {fehler && (
+        <span role="alert" className="text-[13px] text-fehler">
+          {fehler}
+        </span>
+      )}
     </>
   );
 }

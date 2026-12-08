@@ -6,6 +6,7 @@ import { betriebsCookie, protokollLesen, type ProtokollEintrag } from "@/lib/bet
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
+import { Seitentitel } from "@/app/_bausteine/kennzeichen";
 import { ProtokollTabelle } from "../protokoll-tabelle";
 import { AUS_TEXT, LOGIN_TEXT } from "../texte";
 
@@ -41,11 +42,8 @@ async function Inhalt() {
 
 export default function BetriebProtokollSeite() {
   return (
-    <main>
-      <h1>Betriebsprotokoll</h1>
-      <p>
-        <Link href="/betrieb">Zurück zum Betrieb</Link>
-      </p>
+    <main className="flex min-w-0 flex-col gap-7">
+      <Seitentitel>Protokoll</Seitentitel>
       <Suspense fallback={<p>Einen Moment …</p>}>
         <Inhalt />
       </Suspense>

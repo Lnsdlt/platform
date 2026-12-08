@@ -17,6 +17,10 @@ import {
   rueckzugAktion,
   vereinAendernAktion,
 } from "../aktionen";
+import { Chip, META, Seitentitel } from "@/app/_bausteine/kennzeichen";
+import { Brotkrume } from "@/app/_bausteine/navigation";
+import { KOPF, RECHTS, TABELLE, ZEILENKOPF, ZELLE } from "@/app/_bausteine/tabelle";
+import { H2 } from "../../aktionen/[id]/reiter-kopf";
 import { AuskunftKnopf } from "../auskunft-knopf";
 import { PersonFelder, VereinFelder } from "../felder";
 import { Formular } from "../formular";
@@ -45,153 +49,216 @@ function Zusage({ a }: { a: AktionDesVereins }) {
   return <>{a.zugesagt ? "zugesagt" : "keine Zusage"}</>;
 }
 
+const ABSCHNITT = "flex min-w-0 flex-col gap-3";
+const UNTERTITEL = "m-0 text-[15px] leading-snug font-semibold";
+
+function Kopfzeile({ titel, rechts = [] }: { titel: string[]; rechts?: string[] }) {
+  return (
+    <thead>
+      <tr>
+        {titel.map((t) => (
+          <th key={t} scope="col" className={`${KOPF} ${rechts.includes(t) ? RECHTS : ""}`}>
+            {t}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+}
+
 /** Aktionen des Vereins mit Zusage-Zustand und Rückzug (Abschnitte 7 und 8). */
 function Aktionen({ aktionen }: { aktionen: AktionDesVereins[] }) {
-  if (aktionen.length === 0) return <p>Keine.</p>;
+  if (aktionen.length === 0) return <p className="m-0 text-[14px]">Keine.</p>;
   return (
-    <table>
-      <thead>
-        <tr>
-          <th>Aktion</th>
-          <th>Kennung</th>
-          <th>Status</th>
-          <th>Zusage</th>
-          <th>Rückzug</th>
-        </tr>
-      </thead>
-      <tbody>
-        {aktionen.map((a) => (
-          <tr key={a.aktion_je_verein_id}>
-            <td>{a.titel}</td>
-            <td>{a.kennung}</td>
-            <td>{a.status === "freigeschaltet" ? "freigeschaltet" : "Entwurf"}</td>
-            <td>
-              <Zusage a={a} />
-            </td>
-            <td>
-              {a.rueckzug_moeglich ? (
-                <Formular aktion={rueckzugAktion} knopf="Rückzug eintragen" texte={ZURUECKGEZOGEN}>
-                  <input type="hidden" name={FELD.aktionJeVerein} value={a.aktion_je_verein_id} />
-                  <label>
-                    Grund{" "}
-                    <select name={FELD.grund} required defaultValue="">
-                      <option value="" disabled>
-                        bitte wählen
-                      </option>
-                      {RUECKZUG_GRUENDE.map((g) => (
-                        <option key={g} value={g}>
-                          {RUECKZUG_GRUND_TEXT[g]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>{" "}
-                  <label>
-                    <input type="checkbox" name={FELD.bestaetigt} required /> Ja, endgültig zurückziehen
-                  </label>
-                </Formular>
-              ) : (
-                "–"
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div role="region" aria-label="Aktionen des Vereins, Tabelle" tabIndex={0} className="relative max-w-full overflow-x-auto">
+      <table className={TABELLE}>
+        <Kopfzeile titel={["Aktion", "Kennung", "Status", "Zusage", "Rückzug"]} />
+        <tbody>
+          {aktionen.map((a) => (
+            <tr key={a.aktion_je_verein_id}>
+              <th scope="row" className={`${ZEILENKOPF} min-w-[160px]`}>
+                {a.titel}
+              </th>
+              <td className={`${ZELLE} whitespace-nowrap`}>{a.kennung}</td>
+              <td className={ZELLE}>
+                <Chip art={a.status === "freigeschaltet" ? "erledigt" : "neutral"}>
+                  {a.status === "freigeschaltet" ? "freigeschaltet" : "Entwurf"}
+                </Chip>
+              </td>
+              <td className={ZELLE}>
+                <Zusage a={a} />
+              </td>
+              <td className={`${ZELLE} min-w-[240px]`}>
+                {a.rueckzug_moeglich ? (
+                  <Formular aktion={rueckzugAktion} knopf="Rückzug eintragen" texte={ZURUECKGEZOGEN} art="neben" knopfZusatz={a.titel}>
+                    <input type="hidden" name={FELD.aktionJeVerein} value={a.aktion_je_verein_id} />
+                    <div className="flex flex-col gap-2 py-1 [&>label:first-child]:flex [&>label:first-child]:flex-col [&>label:first-child]:gap-1">
+                      <label>
+                        Grund
+                        <select name={FELD.grund} required defaultValue="">
+                          <option value="" disabled>
+                            bitte wählen
+                          </option>
+                          {RUECKZUG_GRUENDE.map((g) => (
+                            <option key={g} value={g}>
+                              {RUECKZUG_GRUND_TEXT[g]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        <input type="checkbox" name={FELD.bestaetigt} required /> Ja, endgültig zurückziehen
+                      </label>
+                    </div>
+                  </Formular>
+                ) : (
+                  "–"
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Kennung gekürzt auf 8 Zeichen, die volle im title (wie im Protokoll). */
+function Kennung({ id }: { id: string }) {
+  return (
+    <span title={id} className="tabular-nums">
+      {id.slice(0, 8)}
+    </span>
   );
 }
 
 function Bereich({ v }: { v: VereinSeite }) {
   const hidden = <input type="hidden" name={FELD.verein} value={v.id} />;
+  const p = v.ansprechperson;
   return (
     <>
-      <h1>{v.name}</h1>
-      <p>
-        <Link href="/betrieb/vereine">Zurück zur Liste</Link>
-      </p>
-      <h2>Name ändern</h2>
-      <Formular aktion={vereinAendernAktion} knopf="Speichern" texte={GEAENDERT}>
-        {hidden}
-        <VereinFelder name={v.name} kurzname={v.kurzname} />
-      </Formular>
+      <div className="flex flex-col gap-3">
+        <Brotkrume ziele={[{ href: "/betrieb/vereine", text: "Vereine" }, { href: `/betrieb/vereine/${v.id}`, text: v.name }]} />
+        <Seitentitel>{v.name}</Seitentitel>
+        <p className={`m-0 ${META} text-[14px]`}>Kurzname: {v.kurzname}</p>
+      </div>
 
-      <h2>Ansprechperson</h2>
-      {v.ansprechperson ? (
-        <>
-          <p>
-            {v.ansprechperson.vorname} {v.ansprechperson.nachname}, {v.ansprechperson.email}, seit{" "}
-            {zeitpunkt(new Date(v.ansprechperson.erstellt_am))}.
-          </p>
-          <Formular aktion={einladenAktion} knopf="Einladen" texte={EINGELADEN}>
-            {hidden}
-          </Formular>
-          <AuskunftKnopf id={v.ansprechperson.id} />
-          <h3>Ersetzen</h3>
-          <Formular aktion={ersetzenAktion} knopf="Ersetzen und neue Person einladen" texte={ERSETZT}>
-            <input type="hidden" name={FELD.ansprechperson} value={v.ansprechperson.id} />
-            <PersonFelder />
-            <p>
-              <label>
-                <input type="checkbox" name={FELD.datenEntfernen} value="ja" /> Name und Mail der bisherigen Person
-                sofort löschen
-              </label>
+      <section aria-labelledby="ansprechperson" className={`${ABSCHNITT} rounded-xl bg-creme p-5`}>
+        <h2 id="ansprechperson" className={H2}>
+          Ansprechperson
+        </h2>
+        {p ? (
+          <>
+            <p className="m-0 text-[14px]">
+              <span className="font-semibold">
+                {p.vorname} {p.nachname}
+              </span>
+              , <span className="break-all">{p.email}</span>, seit {zeitpunkt(new Date(p.erstellt_am))}.
             </p>
-          </Formular>
-          <h3>Löschen</h3>
-          <p>Entfernt Name und Mail sofort und beendet Sitzungen und Links. Zusagen bleiben ohne Personendaten.</p>
-          <Formular aktion={loeschenAktion} knopf="Ansprechperson löschen" texte={GELOESCHT}>
-            <input type="hidden" name={FELD.ansprechperson} value={v.ansprechperson.id} />
-            <label>
-              <input type="checkbox" name={FELD.bestaetigt} required /> Ja, Name und Mail endgültig löschen
-            </label>
-          </Formular>
-        </>
-      ) : (
-        <>
-          <p>Keine aktive Ansprechperson.</p>
-          <h3>Einsetzen</h3>
-          <Formular aktion={einsetzenAktion} knopf="Einsetzen und einladen" texte={EINGESETZT}>
-            {hidden}
-            <PersonFelder />
-          </Formular>
-        </>
-      )}
+            <div className="flex flex-wrap items-start gap-3">
+              <Formular aktion={einladenAktion} knopf="Einladen" texte={EINGELADEN} art="neben">
+                {hidden}
+              </Formular>
+              <AuskunftKnopf id={p.id} />
+            </div>
+            <details className="group border-t border-linie-stark pt-3">
+              <summary className="cursor-pointer py-1.5 text-[14px] font-semibold">Ersetzen</summary>
+              <div className="pt-2">
+                <Formular aktion={ersetzenAktion} knopf="Ersetzen und neue Person einladen" texte={ERSETZT} art="neben">
+                  <input type="hidden" name={FELD.ansprechperson} value={p.id} />
+                  <PersonFelder />
+                  <p className="my-2">
+                    <label>
+                      <input type="checkbox" name={FELD.datenEntfernen} value="ja" /> Name und Mail der bisherigen Person
+                      sofort löschen
+                    </label>
+                  </p>
+                </Formular>
+              </div>
+            </details>
+            <details className="border-t border-linie-stark pt-3">
+              <summary className="cursor-pointer py-1.5 text-[14px] font-semibold">Löschen</summary>
+              <div className="flex flex-col gap-2 pt-2">
+                <p className="m-0 text-[14px]">
+                  Entfernt Name und Mail sofort und beendet Sitzungen und Links. Zusagen bleiben ohne Personendaten.
+                </p>
+                <Formular aktion={loeschenAktion} knopf="Ansprechperson löschen" texte={GELOESCHT} art="neben">
+                  <input type="hidden" name={FELD.ansprechperson} value={p.id} />
+                  <p className="mt-0 mb-2">
+                    <label>
+                      <input type="checkbox" name={FELD.bestaetigt} required /> Ja, Name und Mail endgültig löschen
+                    </label>
+                  </p>
+                </Formular>
+              </div>
+            </details>
+          </>
+        ) : (
+          <>
+            <p className="m-0 text-[14px]">
+              <Chip art="achtung">Keine aktive Ansprechperson</Chip>
+            </p>
+            <h3 className={UNTERTITEL}>Einsetzen</h3>
+            <Formular aktion={einsetzenAktion} knopf="Einsetzen und einladen" texte={EINGESETZT} art="haupt">
+              {hidden}
+              <PersonFelder />
+            </Formular>
+          </>
+        )}
+      </section>
 
-      <h2>Aktionen</h2>
-      <p>
-        Einen Rückzug meldet der Verein per Mail. Danach nimmt seine Aktionsseite keine Anmeldungen mehr an; bis
-        dahin bestätigte Teilnahmen bleiben gezählt. Eine Wiederaufnahme in derselben Aktion gibt es nicht.
-      </p>
-      <Aktionen aktionen={v.aktionen} />
+      <section aria-labelledby="aktionen" className={ABSCHNITT}>
+        <h2 id="aktionen" className={H2}>
+          Aktionen
+        </h2>
+        <p className={`m-0 max-w-[760px] ${META} text-[14px]`}>
+          Einen Rückzug meldet der Verein per Mail. Danach nimmt seine Aktionsseite keine Anmeldungen mehr an; bis
+          dahin bestätigte Teilnahmen bleiben gezählt. Eine Wiederaufnahme in derselben Aktion gibt es nicht.
+        </p>
+        <Aktionen aktionen={v.aktionen} />
+      </section>
 
-      <h2>Frühere Ansprechpersonen</h2>
-      {v.fruehere.length === 0 ? (
-        <p>Keine.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Kennung</th>
-              <th>Seit</th>
-              <th>Ersetzt</th>
-              <th>Daten gelöscht</th>
-              <th>Auskunft</th>
-            </tr>
-          </thead>
-          <tbody>
-            {v.fruehere.map((p) => (
-              <tr key={p.id}>
-                <td>{p.id}</td>
-                <td>{zeitpunkt(new Date(p.erstellt_am))}</td>
-                <td>{zeitpunkt(new Date(p.ersetzt_am))}</td>
-                <td>{p.daten_entfernt_am ? zeitpunkt(new Date(p.daten_entfernt_am)) : "–"}</td>
-                <td>
-                  <AuskunftKnopf id={p.id} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      <section aria-labelledby="name-aendern" className={ABSCHNITT}>
+        <h2 id="name-aendern" className={H2}>
+          Name ändern
+        </h2>
+        <Formular aktion={vereinAendernAktion} knopf="Speichern" texte={GEAENDERT} art="neben">
+          {hidden}
+          <VereinFelder name={v.name} kurzname={v.kurzname} />
+        </Formular>
+      </section>
+
+      <section aria-labelledby="fruehere" className={ABSCHNITT}>
+        <h2 id="fruehere" className={H2}>
+          Frühere Ansprechpersonen
+        </h2>
+        {v.fruehere.length === 0 ? (
+          <p className="m-0 text-[14px]">Keine.</p>
+        ) : (
+          <div role="region" aria-label="Frühere Ansprechpersonen, Tabelle" tabIndex={0} className="relative max-w-full overflow-x-auto">
+            <table className={TABELLE}>
+              <Kopfzeile titel={["Kennung", "Seit", "Ersetzt", "Daten gelöscht", "Auskunft"]} />
+              <tbody>
+                {v.fruehere.map((f) => (
+                  <tr key={f.id}>
+                    <th scope="row" className={ZEILENKOPF}>
+                      <Kennung id={f.id} />
+                    </th>
+                    <td className={`${ZELLE} whitespace-nowrap`}>{zeitpunkt(new Date(f.erstellt_am))}</td>
+                    <td className={`${ZELLE} whitespace-nowrap`}>{zeitpunkt(new Date(f.ersetzt_am))}</td>
+                    <td className={`${ZELLE} whitespace-nowrap`}>
+                      {f.daten_entfernt_am ? zeitpunkt(new Date(f.daten_entfernt_am)) : "–"}
+                    </td>
+                    <td className={ZELLE}>
+                      <AuskunftKnopf id={f.id} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </>
   );
 }
@@ -228,7 +295,7 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
 
 export default function BetriebVereinSeite({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <main>
+    <main className="flex min-w-0 flex-col gap-7">
       <Suspense fallback={<p>Einen Moment …</p>}>
         <Inhalt params={params} />
       </Suspense>

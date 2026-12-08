@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState } from "react";
+import { KNOPF_HAUPT, Marke } from "@/app/_bausteine/knoepfe";
 import { CODE_FELD, CODE_TEXT, type CodeAntwort } from "../texte";
 
 type Aktion = (vorher: CodeAntwort | null, formData: FormData) => Promise<CodeAntwort>;
 
-/** Eingabe des Codes aus der Authenticator-App. Schlichtes HTML ohne eigene Gestaltung. */
+/** Eingabe des Codes aus der Authenticator-App. */
 export function CodeFormular({ aktion, knopf }: { aktion: Aktion; knopf: string }) {
   const [antwort, absenden, laeuft] = useActionState(aktion, null);
   // Nach diesen Antworten hilft ein weiterer Code nicht, es braucht einen neuen Link oder Hometurf.
@@ -20,7 +21,7 @@ export function CodeFormular({ aktion, knopf }: { aktion: Aktion; knopf: string 
   return (
     <form action={absenden}>
       {antwort && <p role="alert">{CODE_TEXT[antwort.art]}</p>}
-      <p>
+      <p className="my-0 [&_label]:flex [&_label]:flex-col [&_label]:gap-1">
         <label>
           Code{" "}
           <input
@@ -34,9 +35,10 @@ export function CodeFormular({ aktion, knopf }: { aktion: Aktion; knopf: string 
           />
         </label>
       </p>
-      <p>
-        <button type="submit" disabled={laeuft}>
-          {knopf}
+      <p className="mt-4 mb-0">
+        <button type="submit" disabled={laeuft} className={KNOPF_HAUPT}>
+          <span>{knopf}</span>
+          <Marke />
         </button>
       </p>
     </form>
