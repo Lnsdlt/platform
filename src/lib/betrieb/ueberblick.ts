@@ -102,6 +102,8 @@ export interface VereinsZeile {
   /** Volle Tage seit der letzten zählenden Teilnahme, oder null ohne Teilnahme. */
   tageSeitLetzter: number | null;
   obergrenzeErreicht: boolean;
+  /** Betrag bis jetzt nach dem Kampagnentyp, höchstens die Obergrenze, in ganzen Cent (Regel 14). */
+  betragCent: number;
 }
 
 /** Zeilen der Vereinstabelle mit den Spalten des Überblicks, sortiert. */
@@ -115,6 +117,7 @@ export function vereinsZeilen(
     tageSeitLetzter:
       v.letzte_teilnahme == null ? null : Math.max(0, Math.floor((jetzt.getTime() - new Date(v.letzte_teilnahme).getTime()) / TAG)),
     obergrenzeErreicht: erreicht(a, v.teilnahmen).grenze,
+    betragCent: erreicht(a, v.teilnahmen).cent,
   }));
   const nachName = (x: VereinsZeile, y: VereinsZeile) => x.v.name.localeCompare(y.v.name, "de");
   const letzte = (x: VereinsZeile) => (x.v.letzte_teilnahme == null ? -Infinity : new Date(x.v.letzte_teilnahme).getTime());
@@ -125,4 +128,36 @@ export function vereinsZeilen(
     sieben_tage: (x, y) => y.v.teilnahmen_7_tage - x.v.teilnahmen_7_tage || nachName(x, y),
   };
   return zeilen.sort(vergleich[sortierung]);
+}
+
+/** Hinweise je Verein in der Vereinstabelle (Entwurf BV5), in fester Reihenfolge. */
+export type VereinsHinweis = "ohne_ansprechperson" | "nicht_eingeladen" | "keine_zusage" | "zurueckgezogen" | "obergrenze";
+
+export function vereinsHinweise(z: Pick<VereinsZeile, "v" | "obergrenzeErreicht">): VereinsHinweis[] {
+  const h: VereinsHinweis[] = [];
+  if (z.v.zurueckgezogen) return ["zurueckgezogen"];
+  if (!z.v.ansprechperson) h.push("ohne_ansprechperson");
+  else if (!z.v.eingeladen) h.push("nicht_eingeladen");
+  if (!z.v.zugesagt) h.push("keine_zusage");
+  if (z.obergrenzeErreicht) h.push("obergrenze");
+  return h;
+}
+
+/**
+ * Filter „Braucht Aufmerksamkeit“ (BV5): ohne Ansprechperson, nicht eingeladen, keine Zusage
+ * (ohne Rückzug) oder mindestens eine offen auffällige Teilnahme. Ein Verein, dessen
+ * Auffälligkeiten alle als geprüft vermerkt sind, fällt heraus.
+ */
+export function brauchtAufmerksamkeit(z: Pick<VereinsZeile, "v">): boolean {
+  if (z.v.auffaellig > 0) return true;
+  if (z.v.zurueckgezogen) return false;
+  return !z.v.ansprechperson || !z.v.eingeladen || !z.v.zugesagt;
+}
+
+export const FILTER = ["alle", "aufmerksamkeit"] as const;
+export type Filter = (typeof FILTER)[number];
+
+/** Filter aus dem Parameter der Adresse. Alles Unbekannte heißt: alle. */
+export function filterLesen(roh: unknown): Filter {
+  return roh === "aufmerksamkeit" ? "aufmerksamkeit" : "alle";
 }
