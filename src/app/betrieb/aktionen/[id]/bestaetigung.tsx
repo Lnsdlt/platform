@@ -20,7 +20,7 @@ function ErgebnisBanner({ e }: { e: Ergebnis }) {
   return (
     <Banner art={e.erfolg ? "erfolg" : "achtung"}>
       {e.text}{" "}
-      <Link href="/betrieb" className="font-semibold underline decoration-[1.5px] underline-offset-[3px]">
+      <Link href="/betrieb" prefetch={false} className="font-semibold underline decoration-[1.5px] underline-offset-[3px]">
         Zu „Offen“
       </Link>
     </Banner>

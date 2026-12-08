@@ -337,7 +337,7 @@ function NaechsterSchritt({
                   {`Noch ${s.offenAuffaellig === 1 ? "1 offene auffällige Teilnahme" : `${s.offenAuffaellig} offene auffällige Teilnahmen`} in ${
                     s.vereineAuffaellig === 1 ? "1 Verein" : `${s.vereineAuffaellig} Vereinen`
                   }.`}{" "}
-                  <Link href={`/betrieb/aktionen/${a.id}?filter=aufmerksamkeit#vereine`} className="font-semibold underline decoration-[1.5px] underline-offset-[3px]">
+                  <Link href={`/betrieb/aktionen/${a.id}?filter=aufmerksamkeit#vereine`} prefetch={false} className="font-semibold underline decoration-[1.5px] underline-offset-[3px]">
                     Erst prüfen
                   </Link>
                 </p>
