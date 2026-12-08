@@ -97,7 +97,7 @@ function gruppenTitel(g: Gruppe): string {
 
 function GruppenTeil({ p, g }: { p: Pruefansicht; g: Gruppe }) {
   return (
-    <section aria-label={gruppenTitel(g)} className="flex min-w-0 flex-col gap-2 rounded-xl bg-creme p-5">
+    <section className="flex min-w-0 flex-col gap-2 rounded-xl bg-creme p-5">
       <h3 className="m-0 text-[15px] leading-snug font-semibold">{gruppenTitel(g)}</h3>
       {g.art === "ip" && (
         <p className="m-0 text-[14px]">
@@ -105,7 +105,7 @@ function GruppenTeil({ p, g }: { p: Pruefansicht; g: Gruppe }) {
           {zeitpunkt(new Date(g.erste!))} und {zeitpunkt(new Date(g.letzte!))}. Hier stehen nur die offenen Teilnahmen dieses Vereins.
         </p>
       )}
-      <Bereichstabelle label={gruppenTitel(g)}>
+      <Bereichstabelle label={`Teilnahmen der Gruppe, Tabelle`}>
         <thead>
           <tr>{KOPFZEILE}</tr>
         </thead>
@@ -117,23 +117,23 @@ function GruppenTeil({ p, g }: { p: Pruefansicht; g: Gruppe }) {
           ))}
         </tbody>
       </Bereichstabelle>
-      {/* Genau die gezeigten Kennungen: Der Server rechnet die Gruppe nicht neu. Die Gruppen-Knöpfe sind der Hauptweg. */}
+      {/* Genau die gezeigten Kennungen: Der Server rechnet die Gruppe nicht neu. */}
       <div className="flex flex-wrap items-end gap-x-3 gap-y-2 [&>form]:flex [&>form]:flex-wrap [&>form]:items-end [&>form]:gap-3 [&_p]:my-0!">
-      <Formular aktion={streichenAktion} knopf={`Diese ${g.teilnahmen.length} streichen`} texte={GESTRICHEN} art="neben">
-        <input type="hidden" name={FELD.aktionJeVerein} value={p.aktion_je_verein_id} />
-        {g.teilnahmen.map((t) => (
-          <input key={t.id} type="hidden" name={FELD.teilnahme} value={t.id} />
-        ))}
-        <p>
-          <GrundWahl vorschlag={VORSCHLAG[g.art]} />
-        </p>
-      </Formular>
-      <Formular aktion={behaltenAktion} knopf={`Diese ${g.teilnahmen.length}: geprüft, bleiben`} texte={BEHALTEN} art="neben">
-        <input type="hidden" name={FELD.aktionJeVerein} value={p.aktion_je_verein_id} />
-        {g.teilnahmen.map((t) => (
-          <input key={t.id} type="hidden" name={FELD.teilnahme} value={t.id} />
-        ))}
-      </Formular>
+        <Formular aktion={streichenAktion} knopf={`Diese ${g.teilnahmen.length} streichen`} texte={GESTRICHEN} art="neben" knopfZusatz={gruppenTitel(g)}>
+          <input type="hidden" name={FELD.aktionJeVerein} value={p.aktion_je_verein_id} />
+          {g.teilnahmen.map((t) => (
+            <input key={t.id} type="hidden" name={FELD.teilnahme} value={t.id} />
+          ))}
+          <p>
+            <GrundWahl vorschlag={VORSCHLAG[g.art]} />
+          </p>
+        </Formular>
+        <Formular aktion={behaltenAktion} knopf={`Diese ${g.teilnahmen.length}: geprüft, bleiben`} texte={BEHALTEN} art="neben" knopfZusatz={gruppenTitel(g)}>
+          <input type="hidden" name={FELD.aktionJeVerein} value={p.aktion_je_verein_id} />
+          {g.teilnahmen.map((t) => (
+            <input key={t.id} type="hidden" name={FELD.teilnahme} value={t.id} />
+          ))}
+        </Formular>
       </div>
     </section>
   );
@@ -152,7 +152,7 @@ function Zaehler({ p }: { p: Pruefansicht }) {
   const anzahl = (x: GepruefteTeilnahme["streichung"]) => p.teilnahmen.filter((t) => t.streichung === x).length;
   const z: [number, string, ChipArt][] = [
     // Offen auffällig: mit Merkmal und ohne Eintrag (nicht gestrichen, nicht aufgehoben, nicht als geprüft vermerkt).
-    [p.teilnahmen.filter((t) => t.streichung === null && merkmale(t) !== "–").length, "offen auffällig", "achtung"],
+    [new Set(gruppen(p.teilnahmen).flatMap((g) => g.teilnahmen.map((t) => t.id))).size, "offen auffällig", "achtung"],
     [anzahl("gestrichen"), "gestrichen", "neutral"],
     [anzahl("behalten"), "geprüft, bleibt", "neutral"],
     [anzahl("aufgehoben"), "Streichung aufgehoben", "neutral"],
@@ -266,7 +266,7 @@ function Pruefung({ p }: { p: Pruefansicht }) {
         {gestrichen.length === 0 ? (
           <p className="m-0 text-[14px] text-grau">Keine.</p>
         ) : (
-          <Bereichstabelle label="Gestrichene Teilnahmen">
+          <Bereichstabelle label="Gestrichene Teilnahmen, Tabelle">
             <thead>
               <tr>
                 {KOPFZEILE}
@@ -304,7 +304,7 @@ function Pruefung({ p }: { p: Pruefansicht }) {
         ) : (
           <Formular aktion={streichenAktion} knopf="Ausgewählte streichen" texte={GESTRICHEN} art="neben">
             <input type="hidden" name={FELD.aktionJeVerein} value={p.aktion_je_verein_id} />
-            <Bereichstabelle label="Alle zählenden Teilnahmen">
+            <Bereichstabelle label="Auswahl der Teilnahmen, Tabelle">
               <thead>
                 <tr>
                   <th scope="col" className={KOPF}>
@@ -356,7 +356,8 @@ async function Inhalt({ params }: { params: Promise<{ id: string; av: string }> 
     const token = d ? speicher.get(betriebsCookie(d.umgebung, "sitzung").name)?.value : undefined;
     seite = d ? await pruefansichtLesen(d, token, av) : "aus";
     // Für die Zeile „Läuft bis …“ / „Ende der Prüffrist …“ (BV5).
-    if (d && seite && seite !== "aus") aktion = await aktionLesen(d, token, seite.aktion_id);
+    // Nur eine Zusatzzeile: ein Fehler hier darf die Prüfung nicht verhindern.
+    if (d && seite && seite !== "aus") aktion = await aktionLesen(d, token, seite.aktion_id).catch(() => null);
   } catch (fehler) {
     protokolliereFehler("betrieb_pruefung", fehler);
     return <p>{LOGIN_TEXT.fehler}</p>;
