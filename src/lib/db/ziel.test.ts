@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leseLokalesZiel } from "./ziel";
+import { leseLokalesZiel, leseTestZiel } from "./ziel";
 
 describe("leseLokalesZiel", () => {
   it("zerlegt eine lokale Adresse in einzeln geprüfte Angaben", () => {
@@ -71,6 +71,50 @@ describe("leseLokalesZiel", () => {
         const text = String((fehler as Error).message);
         expect(text).not.toContain("sehrgeheim");
         expect(text).not.toContain("nutzername");
+      }
+    }
+  });
+});
+
+describe("leseTestZiel", () => {
+  const GUT = "postgresql://postgres.abcdefghijklmnopqrst:geheim@aws-1-eu-central-1.pooler.supabase.com:5432/postgres";
+
+  it("nimmt den Session-Pooler in Frankfurt mit Rolle postgres des Projekts", () => {
+    expect(leseTestZiel(GUT, "test")).toEqual({
+      host: "aws-1-eu-central-1.pooler.supabase.com",
+      port: 5432,
+      user: "postgres.abcdefghijklmnopqrst",
+      password: new URL(GUT).password,
+      database: "postgres",
+    });
+  });
+
+  it("läuft nur mit APP_UMGEBUNG=test", () => {
+    expect(() => leseTestZiel(GUT, "produktion")).toThrow(/nur mit APP_UMGEBUNG=test/);
+    expect(() => leseTestZiel(GUT, "lokal")).toThrow(/nur mit APP_UMGEBUNG=test/);
+  });
+
+  it("weist andere Regionen, Hosts, Ports und Nutzer ab", () => {
+    for (const [url, meldung] of [
+      [GUT.replace("eu-central-1", "ap-southeast-1"), /Frankfurt/],
+      [GUT.replace("aws-1-eu-central-1.pooler.supabase.com", "db.abcdefghijklmnopqrst.supabase.co"), /Frankfurt/],
+      [GUT.replace("aws-1-eu-central-1.pooler.supabase.com", "localhost"), /Frankfurt/],
+      [GUT.replace(":5432/", ":6543/"), /Port 5432/],
+      [GUT.replace("postgres.abcdefghijklmnopqrst", "postgres"), /Nutzer/],
+      [GUT.replace("/postgres", "/hometurf"), /Nutzer/],
+      [GUT.replace(":geheim", ""), /Nutzer/],
+    ] as const) {
+      expect(() => leseTestZiel(url, "test")).toThrow(meldung);
+    }
+  });
+
+  it("weist Adressen mit Zusätzen ab und nennt dabei nie das Passwort", () => {
+    for (const url of [`${GUT}?host=beispiel.invalid`, GUT.replace("@aws", "@x@aws"), GUT.replace("geheim", "p%40ss")]) {
+      expect(() => leseTestZiel(url, "test")).toThrow(/die Form/);
+      try {
+        leseTestZiel(url, "test");
+      } catch (fehler) {
+        expect(String(fehler)).not.toContain("geheim");
       }
     }
   });

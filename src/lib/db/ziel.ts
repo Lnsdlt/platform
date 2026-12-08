@@ -53,3 +53,37 @@ export function leseLokalesZiel(url: string, umgebung: Umgebung): LokalesZiel {
     database,
   };
 }
+
+/** Session-Pooler von Supabase in Frankfurt (Regel 5). Nur dorthin laufen Migrationen für Test. */
+const SUPABASE_FRANKFURT = /^aws-\d+-eu-central-1\.pooler\.supabase\.com$/;
+const SUPABASE_NUTZER = /^postgres\.[a-z0-9]{20}$/;
+
+/**
+ * Ziel für die Migrationen auf Supabase Test (Plan 5-F). Nur der Session-Pooler in Frankfurt
+ * (Port 5432, Transaktionen über mehrere Befehle), nur als Rolle postgres des Projekts, und nie,
+ * wenn die Umgebung Produktion ist. Dieselbe strenge Form wie lokal. Fehlermeldungen nennen
+ * weder Nutzer noch Passwort noch Host.
+ */
+export function leseTestZiel(url: string, umgebung: Umgebung): LokalesZiel {
+  if (umgebung !== "test") {
+    throw new Error("Migrationen auf Supabase Test laufen nur mit APP_UMGEBUNG=test (Regel 8).");
+  }
+  const treffer = ADRESSE.exec(url);
+  if (!treffer) {
+    throw new Error(
+      "TEST_MIGRATION_URL hat nicht die Form postgresql://postgres.<projekt>:<passwort>@<host>:5432/postgres. " +
+        "Das Passwort darf nur Buchstaben, Ziffern und _ . - enthalten; sonst in Supabase ein neues setzen.",
+    );
+  }
+  const [, user, password, host, port, database] = treffer;
+  if (!SUPABASE_FRANKFURT.test(host)) {
+    throw new Error("TEST_MIGRATION_URL zeigt nicht auf den Session-Pooler von Supabase in Frankfurt (Regel 5).");
+  }
+  if (port !== "5432") {
+    throw new Error("TEST_MIGRATION_URL braucht den Session-Pooler mit Port 5432, nicht den Transaktions-Pooler.");
+  }
+  if (!SUPABASE_NUTZER.test(user) || database !== "postgres" || !password) {
+    throw new Error("TEST_MIGRATION_URL braucht Nutzer postgres.<projekt>, ein Passwort und die Datenbank postgres.");
+  }
+  return { host, port: 5432, user, password, database };
+}

@@ -1,0 +1,38 @@
+name: Migrationen Test
+
+# Bringt die Datenbankstruktur auf Supabase Test (Plan 5-F, erster Teil).
+# Läuft nach jedem Zusammenführen in main und auf Knopfdruck. Produktion folgt später
+# über die GitHub-Umgebung "produktion", nur für main (Regel 8).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+      - "src/lib/db/migrationen.ts"
+      - "scripts/migrationen-test.ts"
+      - ".github/workflows/migrationen-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrationen-test
+  cancel-in-progress: false
+
+jobs:
+  migrieren:
+    name: Migrationen auf Supabase Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Migrationen anwenden
+        env:
+          APP_UMGEBUNG: test
+          TEST_MIGRATION_URL: ${{ secrets.TEST_MIGRATION_URL }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/migrationen-test.ts
