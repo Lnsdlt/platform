@@ -8,6 +8,13 @@
 
 Die Umgebung steht in der Variable `APP_UMGEBUNG` (`lokal`, `test`, `produktion`). Fehlt sie, gilt `lokal`. Die Prüfung liegt in `src/lib/umgebung.ts` und weist unbekannte Werte ab. Beim Start jeder Server-Instanz ruft `src/instrumentation.ts` sie auf. Ein unbekannter Wert bricht den Start ab.
 
+## Supabase Test
+
+- Projekt `hometurf-test` in Frankfurt (`eu-central-1`). Ein Projekt in einer anderen Region wird nicht genutzt (Regel 5).
+- Migrationen bringt der GitHub-Ablauf „Migrationen Test“ (`.github/workflows/migrationen-test.yml`) auf das Projekt: nach jedem Zusammenführen in `main`, wenn sich Migrationen ändern, und auf Knopfdruck (Actions → Migrationen Test → Run workflow). Er nutzt den vorhandenen Runner `src/lib/db/migrationen.ts`.
+- Zugang: Repository-Secret `TEST_MIGRATION_URL`, die Adresse des Session-Poolers (Port 5432) mit der Rolle `postgres.<projekt>` und ihrem Passwort. `leseTestZiel` in `src/lib/db/ziel.ts` nimmt nur den Session-Pooler in Frankfurt an, nur mit `APP_UMGEBUNG=test`. Das Passwort darf nur Buchstaben, Ziffern und `_ . -` enthalten. Der Ablauf bricht ab, wenn die Rolle kein BYPASSRLS hat, und gibt nur Versionen und Fehlercodes aus.
+- Produktion folgt später über die GitHub-Umgebung `produktion`, nur für `main` (Plan 5-F).
+
 ## Lokale Datenbank
 
 Lokal und in der Prüfkette läuft Postgres 17 ohne Supabase. Was Supabase von sich aus mitbringt (Rollen `anon`, `authenticated`, `service_role`, Schema `auth`, Voreinstellungen für Rechte), bildet `db/lokal/supabase-nachbau.sql` nach. Diese Datei läuft nie gegen Supabase. Weil `postgres` auf Supabase kein Superuser ist, laufen die Migrationen lokal über eine eigene Verbindung als nachgebaute Rolle `nachbau_postgres`: kein Superuser, mit CREATEROLE, CREATEDB und BYPASSRLS, Mitglied von `anon`, `authenticated` und `service_role` und Eigentümerin der Datenbank. `pgcrypto` und `uuid-ossp` liegen wie auf Supabase im Schema `extensions`, das im Suchpfad steht.
