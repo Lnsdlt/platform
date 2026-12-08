@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 // Reiter, Filter und Brotkrume nach docs/design.md. Alles Links mit Parametern in der URL,
-// damit es ohne JavaScript geht. Reiter sind eigene Seiten, kein role="tab".
+// damit es ohne JavaScript geht. Reiter sind eigene Seiten, kein role="tab". Die Scroll-Behälter
+// haben oben und unten Luft, damit der Fokusring nicht abgeschnitten wird.
 
 export interface Ziel {
   href: string;
@@ -16,7 +17,7 @@ const ZAEHLER =
 /** Reiter unter dem Kopf einer Aktion. Waagerecht scrollbar am Handy. */
 export function Reiter({ ziele, label }: { ziele: Ziel[]; label: string }) {
   return (
-    <nav aria-label={label} className="overflow-x-auto">
+    <nav aria-label={label} className="-my-1.5 overflow-x-auto py-1.5">
       <ul className="m-0 flex list-none gap-1 border-b border-linie-stark p-0">
         {ziele.map((z) => (
           <li key={z.href}>
@@ -39,7 +40,7 @@ export function Reiter({ ziele, label }: { ziele: Ziel[]; label: string }) {
 /** Filter als Segmente, etwa „Braucht Aufmerksamkeit (6)“ | „Alle (28)“. */
 export function Filter({ ziele, label }: { ziele: Ziel[]; label: string }) {
   return (
-    <nav aria-label={label} className="max-w-full overflow-x-auto">
+    <nav aria-label={label} className="-my-1.5 max-w-full overflow-x-auto py-1.5">
       <ul className="m-0 inline-flex list-none gap-0.5 rounded-full bg-creme p-[3px]">
         {ziele.map((z) => (
           <li key={z.href}>
