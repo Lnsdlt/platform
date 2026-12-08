@@ -16,7 +16,7 @@ Ohne Rückfrage entschieden: nur heller Modus, keine UI-Bibliothek, Schriften au
 
 1. Freigabe festhalten: `docs/design.md`, Verweis in CLAUDE.md
 2. Grundlagen: Tokens, Schriften über `next/font/local`, Dunkelmodus raus
-3. Prüfwerkzeug: Playwright und axe-core (devDependencies), Fotos 390/1440 px und axe-Lauf
+3. Prüfwerkzeug: playwright und @axe-core/playwright (devDependencies), Fotos 390/1440 px und axe-Lauf
 4. Bausteine
 5. Texte nach den BV5-Notizen
 6. Daten für die Startseite „Offen“
