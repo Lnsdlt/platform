@@ -90,7 +90,7 @@ function Menuepunkte({ a, z, p, amHandy }: { a: AktionSeite; z: VereinsZeile; p:
         {av}
       </Formular>
     ),
-    amHandy && a.status === "freigeschaltet" && (
+    amHandy && a.status === "freigeschaltet" && !a.abrechnung && (
       <Link key="pruefen" href={`/betrieb/aktionen/${a.id}/pruefung/${v.aktion_je_verein_id}`} prefetch={false} className={MENUEPUNKT}>
         {`${v.auffaellig} prüfen`}
       </Link>
@@ -174,7 +174,7 @@ const SORTIERUNG_TEXT: Record<Sortierung, string> = {
 };
 
 export function VereineDerAktion({ a, p }: { a: AktionSeite; p: VereineParameter }) {
-  const alle = vereinsZeilen(a, p.sortierung, new Date());
+  const alle = vereinsZeilen(a, a.abrechnung !== null && p.sortierung !== "name" ? "name" : p.sortierung, new Date());
   const offen = alle.filter(brauchtAufmerksamkeit);
   const zeilen = p.filter === "aufmerksamkeit" ? offen : alle;
   const zahlen = a.status === "freigeschaltet";
@@ -184,6 +184,10 @@ export function VereineDerAktion({ a, p }: { a: AktionSeite; p: VereineParameter
   const eingefroren = a.abrechnung !== null;
   const betragVon = (z: VereinsZeile) => (eingefroren ? (z.v.abrechnung?.grundbetrag_cent ?? 0) : z.betragCent);
   const teilnahmenVon = (z: VereinsZeile) => (eingefroren ? (z.v.abrechnung?.gezaehlt ?? 0) : z.v.teilnahmen);
+  // Nach dem Einfrieren: Obergrenze aus dem eingefrorenen Grundbetrag; Spalten, die nur laufend Sinn haben, entfallen.
+  const zeile = (z: VereinsZeile): VereinsZeile =>
+    eingefroren ? { ...z, obergrenzeErreicht: a.obergrenze_cent != null && (z.v.abrechnung?.grundbetrag_cent ?? 0) >= a.obergrenze_cent } : z;
+  const laufend = zahlen && !eingefroren;
   return (
     <section aria-labelledby="vereine" className="flex min-w-0 scroll-mt-4 flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
@@ -263,21 +267,29 @@ export function VereineDerAktion({ a, p }: { a: AktionSeite; p: VereineParameter
                           </span>
                         </span>
                       </th>
-                      <Sortierkopf a={a} p={p} s="teilnahmen" rechts>
-                        {eingefroren ? "Gezählt" : "Teilnahmen"}
-                      </Sortierkopf>
-                      <Sortierkopf a={a} p={p} s="sieben_tage" rechts>
-                        Letzte 7 Tage
-                      </Sortierkopf>
-                      <Sortierkopf a={a} p={p} s="letzte" rechts>
-                        Letzte Teilnahme vor Tagen
-                      </Sortierkopf>
+                      {eingefroren ? (
+                        <th scope="col" className={`${KOPF} ${RECHTS}`}>
+                          <span className={KOPFTEXT}>Gezählt</span>
+                        </th>
+                      ) : (
+                        <>
+                          <Sortierkopf a={a} p={p} s="teilnahmen" rechts>
+                            Teilnahmen
+                          </Sortierkopf>
+                          <Sortierkopf a={a} p={p} s="sieben_tage" rechts>
+                            Letzte 7 Tage
+                          </Sortierkopf>
+                          <Sortierkopf a={a} p={p} s="letzte" rechts>
+                            Letzte Teilnahme vor Tagen
+                          </Sortierkopf>
+                        </>
+                      )}
                     </>
                   )}
                   <th scope="col" className={KOPF}>
                     <span className={KOPFTEXT}>Hinweise</span>
                   </th>
-                  {zahlen && (
+                  {laufend && (
                     <th scope="col" className={KOPF}>
                       <span className={KOPFTEXT}>Offen auffällig</span>
                     </th>
@@ -294,50 +306,54 @@ export function VereineDerAktion({ a, p }: { a: AktionSeite; p: VereineParameter
                   const kennungOffen = p.kennung === v.aktion_je_verein_id && a.status === "entwurf";
                   return (
                     <Fragment key={v.aktion_je_verein_id}>
-                    <tr>
-                      <th scope="row" className={ZEILENKOPF}>
-                        <span className="flex flex-col">
-                          <span>
-                            <NamensLink href={`/betrieb/vereine/${v.verein_id}`}>{v.name}</NamensLink>
-                          </span>
-                          <span className={`${META} font-normal`}>{v.kennung}</span>
-                        </span>
-                      </th>
-                      {zahlen && (
-                        <>
-                          <td className={`${ZELLE} ${RECHTS} whitespace-nowrap`}>{euro(betragVon(z))}</td>
-                          <td className={`${ZELLE} ${RECHTS}`}>{teilnahmenVon(z)}</td>
-                          <td className={`${ZELLE} ${RECHTS}`}>{v.teilnahmen_7_tage}</td>
-                          <td className={`${ZELLE} ${RECHTS}`}>{z.tageSeitLetzter ?? "–"}</td>
-                        </>
-                      )}
-                      <td className={ZELLE}>
-                        <Hinweise z={z} />
-                      </td>
-                      {zahlen && (
-                        <td className={ZELLE}>
-                          <Pruefen a={a} z={z} />
-                        </td>
-                      )}
-                      <td className={`${ZELLE} ${RECHTS}`}>
-                        <span className="inline-flex items-center justify-end gap-1 [&_p]:my-0">
-                          {einladen && (
-                            <Formular aktion={einladenAktion} knopf="Einladen" texte={EINGELADEN} art="neben" knopfZusatz={v.name}>
-                              <input type="hidden" name={FELD.verein} value={v.verein_id} />
-                              <input type="hidden" name={FELD.aktionJeVerein} value={v.aktion_je_verein_id} />
-                            </Formular>
-                          )}
-                          <Menuepunkte a={a} z={z} p={p} amHandy={false} />
-                        </span>
-                      </td>
-                    </tr>
-                    {kennungOffen && (
                       <tr>
-                        <td colSpan={zahlen ? 8 : 3} className="border-b border-linie pb-3">
-                          <KennungAendern z={z} p={p} a={a} />
+                        <th scope="row" className={ZEILENKOPF}>
+                          <span className="flex flex-col">
+                            <span>
+                              <NamensLink href={`/betrieb/vereine/${v.verein_id}`}>{v.name}</NamensLink>
+                            </span>
+                            <span className={`${META} font-normal`}>{v.kennung}</span>
+                          </span>
+                        </th>
+                        {zahlen && (
+                          <>
+                            <td className={`${ZELLE} ${RECHTS} whitespace-nowrap`}>{euro(betragVon(z))}</td>
+                            <td className={`${ZELLE} ${RECHTS}`}>{teilnahmenVon(z)}</td>
+                            {!eingefroren && (
+                              <>
+                                <td className={`${ZELLE} ${RECHTS}`}>{v.teilnahmen_7_tage}</td>
+                                <td className={`${ZELLE} ${RECHTS}`}>{z.tageSeitLetzter ?? "–"}</td>
+                              </>
+                            )}
+                          </>
+                        )}
+                        <td className={ZELLE}>
+                          <Hinweise z={zeile(z)} />
+                        </td>
+                        {laufend && (
+                          <td className={ZELLE}>
+                            <Pruefen a={a} z={z} />
+                          </td>
+                        )}
+                        <td className={`${ZELLE} ${RECHTS}`}>
+                          <span className="inline-flex items-center justify-end gap-1 [&_p]:my-0">
+                            {einladen && (
+                              <Formular aktion={einladenAktion} knopf="Einladen" texte={EINGELADEN} art="neben" knopfZusatz={v.name}>
+                                <input type="hidden" name={FELD.verein} value={v.verein_id} />
+                                <input type="hidden" name={FELD.aktionJeVerein} value={v.aktion_je_verein_id} />
+                              </Formular>
+                            )}
+                            <Menuepunkte a={a} z={z} p={p} amHandy={false} />
+                          </span>
                         </td>
                       </tr>
-                    )}
+                      {kennungOffen && (
+                        <tr>
+                          <td colSpan={3} className="border-b border-linie pb-3">
+                            <KennungAendern z={z} p={p} a={a} />
+                          </td>
+                        </tr>
+                      )}
                     </Fragment>
                   );
                 })}
@@ -363,8 +379,8 @@ export function VereineDerAktion({ a, p }: { a: AktionSeite; p: VereineParameter
                         ) : (
                           <span className={META}>{v.kennung}</span>
                         )}
-                        {v.auffaellig > 0 && <Chip art="achtung">{`${v.auffaellig} offen auffällig`}</Chip>}
-                        <Hinweise z={z} />
+                        {laufend && v.auffaellig > 0 && <Chip art="achtung">{`${v.auffaellig} offen auffällig`}</Chip>}
+                        <Hinweise z={zeile(z)} />
                       </span>
                     </span>
                     <Menuepunkte a={a} z={z} p={p} amHandy />

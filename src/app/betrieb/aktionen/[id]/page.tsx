@@ -33,6 +33,7 @@ import {
 import {
   ALLE_EINGELADEN,
   EINFRIEREN_HINWEIS,
+  EINFRIEREN_KURZ,
   EINGEFROREN,
   FELD,
   FREIGABE_ANGEFRAGT,
@@ -266,7 +267,7 @@ function NaechsterSchritt({
                 { text: `Freigabe zum aktuellen Stand: ${fz === "freigegeben" ? "ja" : "nein"}`, stand: fz === "freigegeben" ? "erledigt" : "fehlt" },
                 { text: "Texte ohne „ENTWURF“ (nur in Produktion geprüft)", stand: produktion ? undefined : "erledigt" },
                 ...(ohneGeld ? [{ text: "Betrag und Obergrenze eingetragen: nein", stand: "fehlt" as const }] : []),
-                ...(vorbei ? [{ text: `Ende noch nicht erreicht: nein (Ende ${zeitpunkt(new Date(a.ende))})`, stand: "fehlt" as const }] : []),
+                ...(vorbei ? [{ text: `Aktion beendet am ${zeitpunkt(new Date(a.ende))}`, stand: "fehlt" as const }] : []),
               ]}
             />
             <StandDerVereine a={a} />
@@ -336,7 +337,7 @@ function NaechsterSchritt({
               texte={EINGEFROREN}
               felder={<input type="hidden" name={FELD.aktion} value={a.id} />}
             >
-              <p className="m-0">{EINFRIEREN_HINWEIS.split(". ").slice(0, 2).join(". ")}.</p>
+              <p className="m-0">{EINFRIEREN_KURZ}</p>
               {s.offenAuffaellig > 0 && (
                 <p className="m-0">
                   {`Noch ${s.offenAuffaellig === 1 ? "1 offene auffällige Teilnahme" : `${s.offenAuffaellig} offene auffällige Teilnahmen`} in ${

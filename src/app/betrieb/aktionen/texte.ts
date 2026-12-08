@@ -10,6 +10,7 @@ export type AktionsAntwort =
   | "nicht_versandt"
   | "unvollstaendig"
   | "teilweise"
+  | "unbestaetigt"
   | "fehler";
 
 const ABLEHNUNG: Record<Exclude<AktionsAntwort, "erledigt">, string> = {
@@ -26,6 +27,7 @@ const ABLEHNUNG: Record<Exclude<AktionsAntwort, "erledigt">, string> = {
     "Nur ein Teil ist eingeladen, dann brach es ab. Die Mails der Eingeladenen sind verschickt. Bitte lade die Seite neu und versuch es noch einmal.",
   nicht_versandt:
     "Eingetragen, aber mindestens eine Mail ging nicht hinaus. Bitte lade mit dem Knopf „Einladen“ in der Zeile des Vereins erneut ein.",
+  unbestaetigt: "Bitte bestätige den Schritt zuerst. Er lässt sich nicht zurücknehmen.",
   teilweise:
     "Freigeschaltet, aber nicht alle Benachrichtigungen gingen hinaus. Sie bleiben offen und gehen mit dem Knopf auf der Startseite erneut.",
 };
@@ -112,6 +114,8 @@ export const FELD = {
   betrag: "betrag",
   datum: "datum",
   los: "los",
+  /** Bestätigung vor Freischalten und Einfrieren (Entwurf BV5), Wert "ja". */
+  bestaetigt: "bestaetigt",
 } as const;
 
 export const GESTRICHEN = texte(
@@ -134,6 +138,9 @@ export const AUSZAHLUNG_HINWEIS =
   "Hometurf zahlt von Hand aus. Ein Vermerk ist nur ein Eintrag mit Datum und Betrag, keine Zahlung: plus für ausgezahlt, minus für zurückerhalten oder als Gegenbuchung zu einem Tippfehler. Nichts lässt sich ändern oder löschen, jeder Eintrag kommt neu dazu.";
 export const KORREKTUR_HINWEIS =
   "Korrektur nach dem Stichtag: plus oder minus, mit Grund. Die Obergrenze gilt hier nicht, die Summe des Vereins fällt aber nie unter 0 €. Der Verein sieht Betrag und Grund in seinem Stand, eine Mail bekommt er nicht.";
+/** Anfang von EINFRIEREN_HINWEIS für den Bestätigungsdialog (BV5). */
+export const EINFRIEREN_KURZ =
+  "Einfrieren rechnet je Verein mit Zusage gezählte und gestrichene Teilnahmen und den Grundbetrag. Danach lässt sich nichts mehr streichen.";
 export const EINFRIEREN_HINWEIS =
   "Einfrieren rechnet je Verein mit Zusage gezählte und gestrichene Teilnahmen und den Grundbetrag. Danach lässt sich nichts mehr streichen. Hast du bis zum Ende der Prüffrist nicht eingefroren, friert der tägliche Lauf ein.";
 
