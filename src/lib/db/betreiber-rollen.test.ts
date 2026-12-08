@@ -53,6 +53,7 @@ const FUNKTIONEN: Record<string, string[]> = {
     "intern.betreiber_auslosen",
     "intern.betreiber_auszahlung_vermerken",
     "intern.betreiber_auszahlungsliste",
+    "intern.betreiber_behalten",
     "intern.betreiber_benachrichtigung_versendet",
     "intern.betreiber_benachrichtigungen",
     "intern.betreiber_benachrichtigungen_offen",

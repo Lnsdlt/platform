@@ -16,7 +16,14 @@ import { imVereinsvorgang } from "@/lib/db/vereinsvorgang";
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schluessel";
 import { aktionLesen } from "./aktionen";
-import { gruppen, pruefansichtLesen, streichen, streichungAufheben, type GepruefteTeilnahme } from "./streichen";
+import {
+  behalten,
+  gruppen,
+  pruefansichtLesen,
+  streichen,
+  streichungAufheben,
+  type GepruefteTeilnahme,
+} from "./streichen";
 import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugang";
 
 // Prüfen und Streichen (Plan 4b, Abschnitt 4, Zeile B) gegen eine echte Testdatenbank.
@@ -86,12 +93,13 @@ async function teilnahme(av: string, verein: string, a: Art = {}) {
 }
 
 /** Freigeschaltete laufende Aktion mit zwei Vereinen. */
-async function laufend(o: { freischalten?: boolean; beginn?: Date } = {}) {
+async function laufend(o: { freischalten?: boolean; beginn?: Date; ende?: Date } = {}) {
   const sponsor = await legeSponsorAn(db.sql);
   const aktion = await legeAktionAn(db.sql, {
     sponsorId: sponsor,
     texte,
     beginn: o.beginn ?? new Date(Date.now() - 10 * TAG),
+    ende: o.ende,
     freischalten: o.freischalten,
   });
   const a = await legeVereinAn(db.sql, `TSV Prüfung A ${++nummer}`);
@@ -406,18 +414,130 @@ describe("gruppen", () => {
     wegwerf: false, ip_haeufung: false, ip_gruppe: null, ip_anzahl: null, ip_erste: null, ip_letzte: null,
     schnell: false, streichung: null, grund: null,
   };
-  it("lässt gestrichene weg, hält aufgehobene drin und ordnet IP-Gruppen nach Nummer", () => {
+  it("zeigt nur offene: lässt gestrichene, aufgehobene und als geprüft vermerkte weg und ordnet IP-Gruppen nach Nummer", () => {
     const g = gruppen([
       { ...basis, id: "a", ip_haeufung: true, ip_gruppe: 2, ip_anzahl: 4 },
       { ...basis, id: "b", ip_haeufung: true, ip_gruppe: 1, ip_anzahl: 3 },
       { ...basis, id: "c", ip_haeufung: true, ip_gruppe: 1, ip_anzahl: 3, streichung: "gestrichen", grund: "haeufung" },
       { ...basis, id: "d", wegwerf: true, streichung: "aufgehoben" },
       { ...basis, id: "e" },
+      { ...basis, id: "f", wegwerf: true, streichung: "behalten" },
+      { ...basis, id: "g", wegwerf: true },
     ]);
     expect(g.map((x) => [x.art, x.nummer, x.teilnahmen.map((t) => t.id)])).toEqual([
-      ["wegwerf", undefined, ["d"]],
+      ["wegwerf", undefined, ["g"]],
       ["ip", 1, ["b"]],
       ["ip", 2, ["a"]],
     ]);
+  });
+});
+
+describe("Geprüft, bleibt", () => {
+  it("vermerkt offene Teilnahmen als geprüft: sie zählen weiter, sind nicht mehr offen auffällig, mit Protokoll", async () => {
+    const b = await betreiber();
+    const x = await laufend();
+    const t1 = await teilnahme(x.avA, x.a, { wegwerf: true });
+    const t2 = await teilnahme(x.avA, x.a, { wegwerf: true });
+    const e = { token: b.token, origin: ORIGIN };
+    const r = await behalten(b.d, { ...e, aktionJeVereinId: x.avA, teilnahmen: [t1] });
+    expect(r).toEqual({ art: "erledigt", behalten: 1 });
+    expect(await stand(t1)).toEqual({ art: "behalten", grund: null });
+    expect(await stand(t2)).toBeNull();
+    expect(await zaehlend(x.avA)).toBe(2);
+    const seite = await aktionLesen(b.d, b.token, x.aktion);
+    const verein = seite!.vereine.find((v) => v.verein_id === x.a)!;
+    expect(verein.teilnahmen).toBe(2);
+    expect(verein.auffaellig).toBe(1);
+    const p = await pruefansichtLesen(b.d, b.token, x.avA);
+    expect(p!.teilnahmen.find((t) => t.id === t1)).toMatchObject({ streichung: "behalten", grund: null });
+    expect(gruppen(p!.teilnahmen).flatMap((g) => g.teilnahmen.map((t) => t.id))).toEqual([t2]);
+    const [h] = await db.sql`
+      select objekte from betreiber_protokoll where betreiber_id = ${b.id} and handlung = 'teilnahme_behalten'`;
+    expect(h.objekte).toEqual([x.a, x.avA, t1]);
+  });
+
+  it("nur offene: zweites Vermerken, Gestrichene und Aufgehobene lehnt es ab; Streichen geht danach weiter", async () => {
+    const b = await betreiber();
+    const x = await laufend();
+    const t = await teilnahme(x.avA, x.a);
+    const e = { token: b.token, origin: ORIGIN };
+    const v = (teilnahmen: unknown) => behalten(b.d, { ...e, aktionJeVereinId: x.avA, teilnahmen });
+    expect(await v([t])).toMatchObject({ art: "erledigt" });
+    expect(await v([t])).toEqual({ art: "passt_nicht" });
+    expect(await streichen(b.d, { ...e, aktionJeVereinId: x.avA, teilnahmen: [t], grund: "hinweis" })).toMatchObject({
+      art: "erledigt",
+    });
+    expect(await stand(t)).toEqual({ art: "gestrichen", grund: "hinweis" });
+    expect(await v([t])).toEqual({ art: "passt_nicht" });
+    await streichungAufheben(b.d, { ...e, teilnahme: t });
+    expect(await v([t])).toEqual({ art: "passt_nicht" });
+    const eintraege = await db.sql`select art from teilnahme_streichung where teilnahme_id = ${t} order by nr`;
+    expect(eintraege.map((z) => z.art)).toEqual(["behalten", "gestrichen", "aufgehoben"]);
+  });
+
+  it("lehnt ab: fremde Fassung oder nicht zählend (HTF28), unbekannt, vor Beginn oder Entwurf (HTF27), nach dem Einfrieren (HTF29)", async () => {
+    const b = await betreiber();
+    const x = await laufend();
+    const e = { token: b.token, origin: ORIGIN };
+    const eigene = await teilnahme(x.avA, x.a);
+    const fremde = await teilnahme(x.avB, x.b);
+    const unbestaetigt = await teilnahme(x.avA, x.a, { bestaetigt: null });
+    const v = (teilnahmen: unknown, av = x.avA) => behalten(b.d, { ...e, aktionJeVereinId: av, teilnahmen });
+    expect(await v([eigene, fremde])).toEqual({ art: "passt_nicht" });
+    expect(await v([unbestaetigt])).toEqual({ art: "passt_nicht" });
+    expect(await stand(eigene)).toBeNull(); // nichts halb vermerkt
+    expect(await v([eigene], crypto.randomUUID())).toEqual({ art: "nicht_gefunden" });
+
+    const entwurf = await laufend({ freischalten: false });
+    expect(await v([await teilnahme(entwurf.avA, entwurf.a)], entwurf.avA)).toEqual({ art: "zu_frueh" });
+    const zukunft = await laufend({ beginn: new Date(Date.now() + TAG) });
+    const tz = await teilnahme(zukunft.avA, zukunft.a, { bestaetigt: new Date() });
+    expect(await v([tz], zukunft.avA)).toEqual({ art: "zu_frueh" });
+
+    const beendet = await laufend({ beginn: new Date(Date.now() - 20 * TAG), ende: new Date(Date.now() - 5 * TAG) });
+    const tb = await teilnahme(beendet.avA, beendet.a, { bestaetigt: new Date(Date.now() - 10 * TAG) });
+    await db.sql`select intern.abrechnung_einfrieren(${beendet.aktion}, 'hand', ${b.id})`;
+    expect(await v([tb], beendet.avA)).toEqual({ art: "schon_eingefroren" });
+  });
+
+  it("zählt in der Abrechnung als gezählt, nur Gestrichene fallen heraus (Regel 10)", async () => {
+    const b = await betreiber();
+    const x = await laufend({ beginn: new Date(Date.now() - 20 * TAG), ende: new Date(Date.now() - 5 * TAG) });
+    const zeit = { bestaetigt: new Date(Date.now() - 10 * TAG) };
+    const geprueft = await teilnahme(x.avA, x.a, { ...zeit, wegwerf: true });
+    const gestrichen = await teilnahme(x.avA, x.a, { ...zeit, wegwerf: true });
+    await teilnahme(x.avA, x.a, zeit);
+    const e = { token: b.token, origin: ORIGIN, aktionJeVereinId: x.avA };
+    expect(await behalten(b.d, { ...e, teilnahmen: [geprueft] })).toMatchObject({ art: "erledigt" });
+    expect(await streichen(b.d, { ...e, teilnahmen: [gestrichen], grund: "wegwerf" })).toMatchObject({ art: "erledigt" });
+    await db.sql`select intern.abrechnung_einfrieren(${x.aktion}, 'hand', ${b.id})`;
+    const [z] = await db.sql`
+      select v.gezaehlt, v.gestrichen from abrechnung_verein v where v.aktion_je_verein_id = ${x.avA}`;
+    expect(z).toEqual({ gezaehlt: 2, gestrichen: 1 });
+  });
+
+  it("prüft Eingaben vor der Datenbank: Kennungen als UUID, Herkunft, Sitzung", async () => {
+    const b = await betreiber();
+    const x = await laufend();
+    const t = await teilnahme(x.avA, x.a);
+    const e = { token: b.token, origin: ORIGIN, aktionJeVereinId: x.avA };
+    expect(await behalten(b.d, { ...e, teilnahmen: [] })).toEqual({ art: "eingabe_fehler" });
+    expect(await behalten(b.d, { ...e, teilnahmen: ["x"] })).toEqual({ art: "eingabe_fehler" });
+    expect(await behalten(b.d, { ...e, origin: "https://fremd.invalid", teilnahmen: [t] })).toEqual({ art: "abgelehnt" });
+    expect(await behalten(b.d, { ...e, token: neuesToken(), teilnahmen: [t] })).toEqual({ art: "ungueltig" });
+    expect(await stand(t)).toBeNull();
+    expect(await behalten(b.d, { ...e, teilnahmen: t })).toEqual({ art: "erledigt", behalten: 1 });
+  });
+
+  it("verlangt beim Vermerk keinen Grund und lässt keinen zu", async () => {
+    const b = await betreiber();
+    const x = await laufend();
+    const t = await teilnahme(x.avA, x.a);
+    await expect(
+      db.sql`insert into teilnahme_streichung (teilnahme_id, art, grund, betreiber_id) values (${t}, 'behalten', 'muster', ${b.id})`,
+    ).rejects.toThrow(/check/);
+    await expect(
+      db.sql`insert into teilnahme_streichung (teilnahme_id, art, grund, betreiber_id) values (${t}, 'unbekannt', null, ${b.id})`,
+    ).rejects.toThrow(/check/);
   });
 });

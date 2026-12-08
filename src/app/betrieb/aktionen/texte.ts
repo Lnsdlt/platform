@@ -118,6 +118,7 @@ export const GESTRICHEN = texte(
   "Gestrichen. Der sichtbare Zähler bleibt bis zum Stichtag gleich, die Streichung wirkt in der Abrechnung.",
 );
 export const AUFGEHOBEN = texte("Die Streichung ist aufgehoben.");
+export const BEHALTEN = texte("Als geprüft vermerkt. Die Teilnahmen zählen weiter; offen auffällig sind sie nicht mehr.");
 export const EINGEFROREN = texte(
   "Die Abrechnung ist eingefroren. Streichen und Aufheben gehen nicht mehr; Korrekturen kommen als neue Einträge.",
 );
