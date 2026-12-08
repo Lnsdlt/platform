@@ -50,6 +50,7 @@ const ALLE_TABELLEN = [
   "fristen_lauf",
   "ki_aufruf",
   "link_token",
+  "mail_offen",
   "sponsor",
   "sponsor_freigabe",
   "sponsor_freigabe_anfrage",
@@ -339,7 +340,7 @@ describe("Mandantentrennung", () => {
 
   it("verweigert den Zugriff auf Prüfwerte, Ratenbegrenzung, Betriebseinstellung und Vereinszugang ganz", async () => {
     for (const tabelle of ["adress_pruefwert", "anfrage_zaehler", "betrieb_einstellung",
-      "ansprechperson", "verein_link", "verein_sitzung", "datenschutzhinweis_verein"]) {
+      "ansprechperson", "verein_link", "verein_sitzung", "datenschutzhinweis_verein", "mail_offen"]) {
       await expect(alsVerein(a.vereinId, `select * from public.${tabelle}`)).rejects.toThrow(
         /permission denied/,
       );
@@ -397,6 +398,7 @@ describe("Mandantentrennung", () => {
       "formular_zeiten",
       "geldzaehler",
       "loeschen",
+      "mail_versendet",
       "rate_zaehlen",
       "verein_id",
     ]);
@@ -454,6 +456,9 @@ describe("Mandantentrennung", () => {
       "betreiber_link_einloesen",
       "betreiber_login_anfordern",
       "betreiber_los_verfallen",
+      "betreiber_mail_erneuern",
+      "betreiber_mail_nachgeholt",
+      "betreiber_mails_offen",
       "betreiber_preis_uebergeben",
       "betreiber_protokoll_lesen",
       "betreiber_pruefansicht",
@@ -484,6 +489,7 @@ describe("Mandantentrennung", () => {
       "fristen_schritt3",
       "geldzaehler",
       "loeschen",
+      "mail_versendet",
       "rate_zaehlen",
       "sponsor_freigeben",
       "sponsor_rate_zaehlen",

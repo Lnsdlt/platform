@@ -44,7 +44,8 @@ export type Feld = "vorname" | "nachname" | "email" | "werbung" | "alter";
 
 export type AnmeldeErgebnis =
   /** Neutral: gleich, ob gespeichert, schon dabei, begrenzt oder als Bot erkannt. */
-  | { art: "angenommen"; mail: Mail | null }
+  /** kennung: Prüfwert des Bestätigungslinks, um den Eintrag "Mail offen" nach dem Versand zu erledigen. */
+  | { art: "angenommen"; mail: Mail | null; kennung?: string }
   | { art: "eingabe_fehler"; felder: Feld[] }
   | { art: "nicht_offen" }
   | { art: "gesperrt" }
@@ -194,6 +195,7 @@ export async function anmelden(d: Abhaengigkeiten, e: AnmeldeEingabe): Promise<A
       if (!ergebnis.daten) return NEUTRAL;
       return {
         art: "angenommen",
+        kennung: tokenPruefwert(d.schluessel, links.bestaetigen),
         mail: baueBestaetigungsmail({
           an: ergebnis.daten.an,
           verein: ergebnis.daten.verein,
