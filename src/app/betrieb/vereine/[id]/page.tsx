@@ -17,10 +17,9 @@ import {
   rueckzugAktion,
   vereinAendernAktion,
 } from "../aktionen";
-import { Chip, META, Seitentitel } from "@/app/_bausteine/kennzeichen";
+import { Chip, H2, Kennung, META, Seitentitel } from "@/app/_bausteine/kennzeichen";
 import { Brotkrume } from "@/app/_bausteine/navigation";
 import { KOPF, RECHTS, TABELLE, ZEILENKOPF, ZELLE } from "@/app/_bausteine/tabelle";
-import { H2 } from "../../aktionen/[id]/reiter-kopf";
 import { AuskunftKnopf } from "../auskunft-knopf";
 import { PersonFelder, VereinFelder } from "../felder";
 import { Formular } from "../formular";
@@ -123,15 +122,6 @@ function Aktionen({ aktionen }: { aktionen: AktionDesVereins[] }) {
   );
 }
 
-/** Kennung gekürzt auf 8 Zeichen, die volle im title (wie im Protokoll). */
-function Kennung({ id }: { id: string }) {
-  return (
-    <span title={id} className="tabular-nums">
-      {id.slice(0, 8)}
-    </span>
-  );
-}
-
 function Bereich({ v }: { v: VereinSeite }) {
   const hidden = <input type="hidden" name={FELD.verein} value={v.id} />;
   const p = v.ansprechperson;
@@ -161,13 +151,13 @@ function Bereich({ v }: { v: VereinSeite }) {
               </Formular>
               <AuskunftKnopf id={p.id} />
             </div>
-            <details className="group border-t border-linie-stark pt-3">
+            <details className="border-t border-linie-stark pt-3">
               <summary className="cursor-pointer py-1.5 text-[14px] font-semibold">Ersetzen</summary>
               <div className="pt-2">
                 <Formular aktion={ersetzenAktion} knopf="Ersetzen und neue Person einladen" texte={ERSETZT} art="neben">
                   <input type="hidden" name={FELD.ansprechperson} value={p.id} />
                   <PersonFelder />
-                  <p className="my-2">
+                  <p>
                     <label>
                       <input type="checkbox" name={FELD.datenEntfernen} value="ja" /> Name und Mail der bisherigen Person
                       sofort löschen
@@ -184,7 +174,7 @@ function Bereich({ v }: { v: VereinSeite }) {
                 </p>
                 <Formular aktion={loeschenAktion} knopf="Ansprechperson löschen" texte={GELOESCHT} art="neben">
                   <input type="hidden" name={FELD.ansprechperson} value={p.id} />
-                  <p className="mt-0 mb-2">
+                  <p>
                     <label>
                       <input type="checkbox" name={FELD.bestaetigt} required /> Ja, Name und Mail endgültig löschen
                     </label>
@@ -250,7 +240,7 @@ function Bereich({ v }: { v: VereinSeite }) {
                       {f.daten_entfernt_am ? zeitpunkt(new Date(f.daten_entfernt_am)) : "–"}
                     </td>
                     <td className={ZELLE}>
-                      <AuskunftKnopf id={f.id} />
+                      <AuskunftKnopf id={f.id} zusatz={`Kennung ${f.id.slice(0, 8)}`} />
                     </td>
                   </tr>
                 ))}

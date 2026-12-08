@@ -23,7 +23,7 @@ export function LoginFormular({ marke, aktion }: { marke: string; aktion: Aktion
           <input type="text" name={LOGIN_FELD.falle} tabIndex={-1} autoComplete="off" defaultValue="" />
         </label>
       </div>
-      <p className="my-0 flex flex-col gap-1 [&_label]:flex [&_label]:flex-col [&_label]:gap-1">
+      <p className="flex flex-col gap-1">
         <label>
           E-Mail-Adresse{" "}
           <input
@@ -43,7 +43,7 @@ export function LoginFormular({ marke, aktion }: { marke: string; aktion: Aktion
         )}
       </p>
       {(antwort?.art === "fehler" || antwort?.art === "abgelehnt") && <p role="alert">{LOGIN_TEXT[antwort.art]}</p>}
-      <p className="mt-4 mb-0">
+      <p>
         <button type="submit" disabled={laeuft} className={KNOPF_HAUPT}>
           <span>Link anfordern</span>
           <Marke />

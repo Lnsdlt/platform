@@ -21,7 +21,7 @@ export function CodeFormular({ aktion, knopf }: { aktion: Aktion; knopf: string 
   return (
     <form action={absenden}>
       {antwort && <p role="alert">{CODE_TEXT[antwort.art]}</p>}
-      <p className="my-0 [&_label]:flex [&_label]:flex-col [&_label]:gap-1">
+      <p>
         <label>
           Code{" "}
           <input
@@ -35,7 +35,7 @@ export function CodeFormular({ aktion, knopf }: { aktion: Aktion; knopf: string 
           />
         </label>
       </p>
-      <p className="mt-4 mb-0">
+      <p>
         <button type="submit" disabled={laeuft} className={KNOPF_HAUPT}>
           <span>{knopf}</span>
           <Marke />

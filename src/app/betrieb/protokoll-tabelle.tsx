@@ -1,15 +1,7 @@
 import type { ProtokollEintrag } from "@/lib/betrieb/zugang";
+import { Kennung } from "@/app/_bausteine/kennzeichen";
 import { KOPF, TABELLE, ZELLE } from "@/app/_bausteine/tabelle";
 import { HANDLUNG_TEXT, zeitpunktGenau } from "./texte";
-
-/** Kennung gekürzt auf 8 Zeichen, die volle im title (BV5). */
-function Kennung({ id }: { id: string }) {
-  return (
-    <span title={id} className="tabular-nums">
-      {id.slice(0, 8)}
-    </span>
-  );
-}
 
 /** Einträge des Betriebsprotokolls. Zeigt nur Kennungen, keine Adressen. Sekunden nur hier. */
 export function ProtokollTabelle({ eintraege }: { eintraege: ProtokollEintrag[] }) {
