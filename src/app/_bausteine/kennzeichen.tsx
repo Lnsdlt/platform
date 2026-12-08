@@ -29,10 +29,10 @@ export function Chip({ art = "neutral", children }: { art?: ChipArt; children: R
   );
 }
 
-/** Seitentitel in Pliant. Laptop 30 px, Handy höchstens 24 px. */
+/** Seitentitel in Pliant. Laptop 30 px, Handy höchstens 24 px; lange Wörter trennt der Browser (lang="de"). */
 export function Seitentitel({ children }: { children: ReactNode }) {
   return (
-    <h1 className="schrift-titel m-0 text-[clamp(18px,6.2vw,24px)] break-words hyphens-manual lg:text-[30px]">
+    <h1 className="schrift-titel m-0 text-[clamp(18px,6.2vw,24px)] break-words hyphens-auto lg:text-[30px]">
       {children}
     </h1>
   );
