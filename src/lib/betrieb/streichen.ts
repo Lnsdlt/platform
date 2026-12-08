@@ -28,8 +28,8 @@ export interface GepruefteTeilnahme {
   ip_erste: string | null;
   ip_letzte: string | null;
   schnell: boolean;
-  /** Stand nach dem Eintrag mit der höchsten nr, oder null ohne Eintrag. */
-  streichung: "gestrichen" | "aufgehoben" | null;
+  /** Stand nach dem Eintrag mit der höchsten nr, oder null ohne Eintrag (offen). "behalten": geprüft, bleibt. */
+  streichung: "gestrichen" | "aufgehoben" | "behalten" | null;
   grund: StreichGrund | null;
 }
 
@@ -60,9 +60,13 @@ export interface Gruppe {
   teilnahmen: GepruefteTeilnahme[];
 }
 
-/** Gruppen aus den Auffälligkeiten, ohne schon gestrichene Teilnahmen. Leere Gruppen fallen weg. */
+/**
+ * Gruppen aus den offenen Auffälligkeiten: nur Teilnahmen ohne Eintrag. Gestrichene, aufgehobene
+ * und als geprüft vermerkte sind entschieden, wie in der Zahl "auffällig" der Aktion. Leere
+ * Gruppen fallen weg.
+ */
 export function gruppen(teilnahmen: GepruefteTeilnahme[]): Gruppe[] {
-  const offen = teilnahmen.filter((t) => t.streichung !== "gestrichen");
+  const offen = teilnahmen.filter((t) => t.streichung === null);
   const ergebnis: Gruppe[] = [];
   const wegwerf = offen.filter((t) => t.wegwerf);
   if (wegwerf.length > 0) ergebnis.push({ art: "wegwerf", teilnahmen: wegwerf });
@@ -159,4 +163,31 @@ export async function streichungAufheben(
   );
   if ("ablehnung" in r) return { art: r.ablehnung! };
   return r.wert ? { art: "erledigt", aktionJeVereinId: r.wert.aktion_je_verein_id } : { art: "ungueltig" };
+}
+
+/**
+ * Vermerkt offene Teilnahmen einer Fassung als geprüft: Sie bleiben und zählen weiter, sind aber
+ * keine offene Auffälligkeit mehr. Ein neuer Eintrag, nichts wird geändert (Regel 12).
+ */
+export async function behalten(
+  d: BetriebsAbhaengigkeiten,
+  e: Grundlage & { aktionJeVereinId: unknown; teilnahmen: unknown },
+): Promise<Ergebnis<{ behalten: number }>> {
+  const pw = vorpruefung(d, e);
+  if (typeof pw !== "string") return pw;
+  const av = kennung(e.aktionJeVereinId);
+  if (!av) return { art: "nicht_gefunden" };
+  const ids = kennungen(e.teilnahmen);
+  if (!ids) return { art: "eingabe_fehler" };
+  const r = await huelle(
+    d,
+    async (tx) => {
+      const [{ x }] = await tx`
+        select intern.betreiber_behalten(${pw}, ${d.adressen}, ${av}, ${ids}::uuid[]) as x`;
+      return x as { behalten: number } | null;
+    },
+    streichZusatz,
+  );
+  if ("ablehnung" in r) return { art: r.ablehnung! };
+  return r.wert ? { art: "erledigt", behalten: r.wert.behalten } : { art: "ungueltig" };
 }

@@ -64,7 +64,7 @@ Neue Tabellen. Alle haben RLS mit `enable` und `force`, Revoke für `public`, `a
 
 | Tabelle | Inhalt | Nur anfügen |
 |---|---|---|
-| `teilnahme_streichung` | `nr` (Identity), `teilnahme_id`, `art` (`gestrichen`/`aufgehoben`), `grund` (feste Liste, Pflicht genau bei `gestrichen`: CHECK `(art = 'gestrichen') = (grund is not null)`), `betreiber_id`, `zeitpunkt` | ja |
+| `teilnahme_streichung` | `nr` (Identity), `teilnahme_id`, `art` (`gestrichen`/`aufgehoben`/`behalten`), `grund` (feste Liste, Pflicht genau bei `gestrichen`: CHECK `(art = 'gestrichen') = (grund is not null)`), `betreiber_id`, `zeitpunkt` | ja |
 | `abrechnung` | `aktion_id` (unique), `zeitpunkt`, `art` (`hand`/`automatisch`), `betreiber_id` (null bei automatisch) | ja |
 | `abrechnung_verein` | `abrechnung_id`, `aktion_je_verein_id`, `gezaehlt`, `gestrichen`, `grundbetrag_cent`; `unique (abrechnung_id, aktion_je_verein_id)`. Der Schlüssel ist `aktion_je_verein`, weil Benachrichtigung, Abschlussseite, Vereinsstand und Rückzug daran hängen | ja |
 | `abrechnung_korrektur` | `abrechnung_verein_id` (Fremdschlüssel), `betrag_cent` (≠ 0, plus oder minus), `grund` (feste Liste), `betreiber_id`, `zeitpunkt` | ja |
@@ -94,7 +94,7 @@ Neue Tabellen. Alle haben RLS mit `enable` und `force`, Revoke für `public`, `a
   - `verein_zugang`: `intern.verein_aktionen` liefert nach dem Stichtag die Abrechnung, Korrekturen und den Vermerk nur des angemeldeten Vereins.
   - `sponsor_zugang`: eine neue Funktion `intern.sponsor_stand(token)` nur für die Aktion des Links.
   - Die Rollentests aus 4a werden je Pull Request ergänzt, dazu je Sicht ein Test zur Mandantentrennung (Abschnitt 14).
-- Das Protokoll des Betreibers bekommt neue Handlungen: `teilnahme_gestrichen`, `streichung_aufgehoben`, `abrechnung_eingefroren`, `korrektur_eingetragen`, `auszahlung_vermerkt`, `pruefansicht_angezeigt` (wie das bestehende `angezeigt`, weil sie Domains zeigt), `ausgelost`, `gewinner_benachrichtigt`, `los_verfallen`, `preis_uebergeben`, `sponsor_link_erzeugt`, `sponsor_link_widerrufen`. Das Einfrieren durch den Lauf kommt ebenfalls ins Protokoll, mit leerer `betreiber_id`.
+- Das Protokoll des Betreibers bekommt neue Handlungen: `teilnahme_gestrichen`, `streichung_aufgehoben`, `teilnahme_behalten`, `abrechnung_eingefroren`, `korrektur_eingetragen`, `auszahlung_vermerkt`, `pruefansicht_angezeigt` (wie das bestehende `angezeigt`, weil sie Domains zeigt), `ausgelost`, `gewinner_benachrichtigt`, `los_verfallen`, `preis_uebergeben`, `sponsor_link_erzeugt`, `sponsor_link_widerrufen`. Das Einfrieren durch den Lauf kommt ebenfalls ins Protokoll, mit leerer `betreiber_id`.
 
 ## 3. Überblick während der Laufzeit (B9)
 

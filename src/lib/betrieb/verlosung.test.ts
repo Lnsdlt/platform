@@ -161,12 +161,14 @@ describe("Lostopf (Abschnitt 9)", () => {
     const nurErteilt = await teilnahme(s.a.av, s.a.v, { einwilligung: "erteilt" });
     const gestrichen = await teilnahme(s.a.av, s.a.v);
     const geloescht = await teilnahme(s.a.av, s.a.v);
+    const behalten = await teilnahme(s.a.av, s.a.v);
     // Nach Ende und Nachfrist bestätigt: zählt nicht.
     const zuSpaet = await teilnahme(s.a.av, s.a.v, { bestaetigt: new Date(Date.now() - 2 * TAG + 3600_000) });
     for (const [t, art, grund] of [
       [gestrichen, "gestrichen", "wegwerf"],
       [aufgehoben, "gestrichen", "muster"],
       [aufgehoben, "aufgehoben", null],
+      [behalten, "behalten", null],
     ] as const) {
       await db.sql`
         insert into teilnahme_streichung (teilnahme_id, art, grund, betreiber_id)
@@ -181,8 +183,8 @@ describe("Lostopf (Abschnitt 9)", () => {
       values (${zurueck.av}, true, 'wunsch_des_vereins', ${s.b.id})`;
     expect(await abrechnungEinfrieren(s.b.d, { ...s.b.g, aktionId: s.aktion })).toMatchObject({ art: "erledigt" });
 
-    expect(await auslosen(s.b.d, { ...s.b.g, aktionId: s.aktion })).toEqual({ art: "erledigt", lose: 4, gezogen: 4 });
-    expect((await teilnahmeIds(s.aktion)).sort()).toEqual([...rein, aufgehoben, vomRueckzug].map((t) => t.id).sort());
+    expect(await auslosen(s.b.d, { ...s.b.g, aktionId: s.aktion })).toEqual({ art: "erledigt", lose: 5, gezogen: 5 });
+    expect((await teilnahmeIds(s.aktion)).sort()).toEqual([...rein, aufgehoben, behalten, vomRueckzug].map((t) => t.id).sort());
     for (const t of [ohne, nurErteilt, gestrichen, geloescht, zuSpaet]) {
       expect(await teilnahmeIds(s.aktion)).not.toContain(t.id);
     }

@@ -43,7 +43,7 @@ export interface AuskunftDaten {
       pruef_wegwerf: boolean | null;
       pruef_ip: boolean;
       /** Streichungen dieser Teilnahme vor der Abrechnung (Plan 4b, Abschnitt 11). */
-      streichungen: { art: "gestrichen" | "aufgehoben"; grund: StreichGrund | null; zeitpunkt: string }[];
+      streichungen: { art: "gestrichen" | "aufgehoben" | "behalten"; grund: StreichGrund | null; zeitpunkt: string }[];
       /** Gezogenes Los dieser Teilnahme in der Verlosung (Plan 4b, Abschnitt 9), sonst null. */
       los: { rang: number; zustand: keyof typeof LOS_TEXT } | null;
     }[];
@@ -126,7 +126,9 @@ export function baueAuskunftsmail(an: string, d: AuskunftDaten, basisUrl: string
         zeilen.push(
           st.art === "gestrichen"
             ? `  Gestrichen am ${zeit(st.zeitpunkt)}, Grund: ${st.grund ? STREICH_GRUND_TEXT[st.grund] : "nicht angegeben"}`
-            : `  Streichung aufgehoben am ${zeit(st.zeitpunkt)}`,
+            : st.art === "behalten"
+              ? `  Geprüft und weiter gezählt am ${zeit(st.zeitpunkt)}`
+              : `  Streichung aufgehoben am ${zeit(st.zeitpunkt)}`,
         );
       }
       if (t.los) zeilen.push(`  Bei der Verlosung gezogen, Rang ${t.los.rang}: ${LOS_TEXT[t.los.zustand]}`);

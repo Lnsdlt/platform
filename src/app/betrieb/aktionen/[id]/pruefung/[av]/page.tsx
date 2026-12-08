@@ -17,11 +17,12 @@ import { wirksameUmgebung } from "@/lib/umgebung";
 import { zeitpunkt } from "../../../../texte";
 import { AUS_TEXT, LOGIN_TEXT } from "../../../../texte";
 import { Formular } from "../../../../vereine/formular";
-import { streichenAktion, streichungAufhebenAktion } from "../../../handlungen";
-import { AUFGEHOBEN, FELD, GESTRICHEN } from "../../../texte";
+import { behaltenAktion, streichenAktion, streichungAufhebenAktion } from "../../../handlungen";
+import { AUFGEHOBEN, BEHALTEN, FELD, GESTRICHEN } from "../../../texte";
 
 // Prüfansicht je Aktion und Verein (Plan 4b, Abschnitt 4): Gruppen aus den Auffälligkeiten,
-// Streichen je Gruppe oder einzeln mit Grund aus der Liste, Aufheben je Teilnahme. Keine Namen,
+// Streichen je Gruppe oder einzeln mit Grund aus der Liste, Aufheben je Teilnahme, offene
+// Teilnahmen als geprüft vermerken ("Geprüft, bleibt": zählt weiter). Keine Namen,
 // keine Adressen, kein IP-Prüfwert. Jedes Anzeigen ergibt einen Protokolleintrag. Kein "use cache".
 
 const VORSCHLAG: Record<Gruppe["art"], StreichGrund> = { wegwerf: "wegwerf", ip: "haeufung", schnell: "muster" };
@@ -84,7 +85,7 @@ function GruppenTeil({ p, g }: { p: Pruefansicht; g: Gruppe }) {
       {g.art === "ip" && (
         <p>
           Derselbe IP-Prüfwert kommt in der ganzen Aktion {g.anzahlInAktion}-mal vor, zwischen{" "}
-          {zeitpunkt(new Date(g.erste!))} und {zeitpunkt(new Date(g.letzte!))}. Hier steht nur der Anteil dieses Vereins.
+          {zeitpunkt(new Date(g.erste!))} und {zeitpunkt(new Date(g.letzte!))}. Hier stehen nur die offenen Teilnahmen dieses Vereins.
         </p>
       )}
       <table>
@@ -109,8 +110,22 @@ function GruppenTeil({ p, g }: { p: Pruefansicht; g: Gruppe }) {
           <GrundWahl vorschlag={VORSCHLAG[g.art]} />
         </p>
       </Formular>
+      <Formular aktion={behaltenAktion} knopf={`Diese ${g.teilnahmen.length}: geprüft, bleiben`} texte={BEHALTEN}>
+        <input type="hidden" name={FELD.aktionJeVerein} value={p.aktion_je_verein_id} />
+        {g.teilnahmen.map((t) => (
+          <input key={t.id} type="hidden" name={FELD.teilnahme} value={t.id} />
+        ))}
+      </Formular>
     </>
   );
+}
+
+const STAND_TEXT = { behalten: "geprüft, bleibt", aufgehoben: "Streichung aufgehoben" } as const;
+
+/** Stand einer nicht gestrichenen Teilnahme: offen nur, wenn sie auffällig und noch nicht entschieden ist. */
+function stand(t: GepruefteTeilnahme): string {
+  if (t.streichung === "behalten" || t.streichung === "aufgehoben") return STAND_TEXT[t.streichung];
+  return merkmale(t) === "–" ? "–" : "offen";
 }
 
 function Bereich({ p }: { p: Pruefansicht }) {
@@ -168,7 +183,7 @@ function Pruefung({ p }: { p: Pruefansicht }) {
   return (
     <>
       {(p.status !== "freigeschaltet" || new Date() < new Date(p.beginn)) && (
-        <p>Streichen geht erst ab dem Beginn einer freigeschalteten Aktion.</p>
+        <p>Streichen und Vermerken geht erst ab dem Beginn einer freigeschalteten Aktion.</p>
       )}
 
       <h2>Auffällige Gruppen</h2>
@@ -186,6 +201,7 @@ function Pruefung({ p }: { p: Pruefansicht }) {
                 <th>Auswahl</th>
                 {KOPF}
                 <th>Merkmale</th>
+                <th>Stand</th>
               </tr>
             </thead>
             <tbody>
@@ -196,6 +212,7 @@ function Pruefung({ p }: { p: Pruefansicht }) {
                   </td>
                   <Zellen t={t} />
                   <td>{merkmale(t)}</td>
+                  <td>{stand(t)}</td>
                 </tr>
               ))}
             </tbody>

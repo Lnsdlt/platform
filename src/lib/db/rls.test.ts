@@ -436,6 +436,7 @@ describe("Mandantentrennung", () => {
       "betreiber_auslosen",
       "betreiber_auszahlung_vermerken",
       "betreiber_auszahlungsliste",
+      "betreiber_behalten",
       "betreiber_benachrichtigung_versendet",
       "betreiber_benachrichtigungen",
       "betreiber_benachrichtigungen_offen",

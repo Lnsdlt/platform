@@ -15,7 +15,7 @@ import { abrechnungEinfrieren } from "@/lib/betrieb/abrechnung";
 import { sponsorLinkErzeugen, sponsorLinkWiderrufen } from "@/lib/betrieb/bericht";
 import { auszahlungVermerken, korrekturEintragen } from "@/lib/betrieb/auszahlung";
 import { aktionFreischalten } from "@/lib/betrieb/freischalten";
-import { streichen, streichungAufheben } from "@/lib/betrieb/streichen";
+import { behalten, streichen, streichungAufheben } from "@/lib/betrieb/streichen";
 import { auslosen, gewinnerBenachrichtigen, losVerfallen, preisUebergeben } from "@/lib/betrieb/verlosung";
 import { einladen, vorpruefung } from "@/lib/betrieb/vereine";
 import { handlung } from "../handlung";
@@ -128,6 +128,13 @@ export async function streichenAktion(_v: AktionsAntwort | null, f: FormData): A
       teilnahmen: f.getAll(FELD.teilnahme),
       grund: f.get(FELD.grund),
     }),
+  );
+}
+
+/** Prüfvermerk "Geprüft, bleibt": die Teilnahmen zählen weiter, sind keine offene Auffälligkeit mehr. */
+export async function behaltenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  return handlung("betrieb_behalten", (d, g) =>
+    behalten(d, { ...g, aktionJeVereinId: f.get(FELD.aktionJeVerein), teilnahmen: f.getAll(FELD.teilnahme) }),
   );
 }
 

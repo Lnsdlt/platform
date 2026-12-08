@@ -98,6 +98,7 @@ export const HANDLUNG_TEXT: Record<string, string> = {
   aktion_freigeschaltet: "Aktion freigeschaltet",
   teilnahme_gestrichen: "Teilnahme gestrichen",
   streichung_aufgehoben: "Streichung aufgehoben",
+  teilnahme_behalten: "Teilnahme geprüft, bleibt",
   pruefansicht_angezeigt: "Prüfansicht angezeigt",
   abrechnung_eingefroren: "Abrechnung eingefroren",
   korrektur_eingetragen: "Korrektur eingetragen",
