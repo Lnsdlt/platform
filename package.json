@@ -14,7 +14,8 @@
     "verein:ersetzen": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/verein-ersetzen.ts",
     "verein:auskunft": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/verein-auskunft.ts",
     "aktion:freischalten": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/aktion-freischalten.ts",
-    "betreiber:zuruecksetzen": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/betreiber-zuruecksetzen.ts"
+    "betreiber:zuruecksetzen": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/betreiber-zuruecksetzen.ts",
+    "pruefen:design": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/design-pruefen.ts"
   },
   "dependencies": {
     "next": "16.5.0",
@@ -25,12 +26,14 @@
     "sharp": "0.35.6"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.7",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "playwright": "1.65.2",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2"
