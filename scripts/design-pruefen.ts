@@ -109,9 +109,23 @@ function dateiname(pfad: string, breite: string): string {
   return join(FOTO_ORDNER, `${stamm}-${breite}.png`);
 }
 
+/** Wartet, bis die lokale App antwortet (etwa direkt nach npm start). */
+async function warteAufApp(): Promise<void> {
+  for (let i = 0; i < 40; i++) {
+    try {
+      await fetch(basis);
+      return;
+    } catch {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+  throw new Error(`Die App antwortet nicht unter ${basis}.`);
+}
+
 let browser: Browser | undefined;
 let verstoesse = 0;
 try {
+  await warteAufApp();
   browser = await chromium.launch(process.env.CHROME_PFAD ? { executablePath: process.env.CHROME_PFAD } : {});
   mkdirSync(FOTO_ORDNER, { recursive: true });
   // Einmal anmelden, die Sitzung gilt für beide Breiten.

@@ -53,7 +53,9 @@ function Zeile({
   children: ReactNode;
 }) {
   return (
-    <li className="flex flex-col gap-2 border-t border-linie py-3 last:border-b lg:grid lg:grid-cols-[200px_minmax(0,1fr)_160px_minmax(200px,auto)] lg:items-center lg:gap-x-5 lg:gap-y-2">
+    // Am Laptop teilen alle Zeilen ein Raster (subgrid), damit Fälligkeit und Knopf in jeder Zeile
+    // auf derselben Linie stehen.
+    <li className="flex flex-col gap-2 border-t border-linie py-3 last:border-b lg:col-span-4 lg:grid lg:grid-cols-subgrid lg:items-center lg:gap-y-2">
       <span className="text-[13px] text-grau lg:text-[15px] lg:font-semibold lg:text-schwarz">{titel}</span>
       <span className="flex min-w-0 flex-col gap-0.5">{children}</span>
       <span>{faellig}</span>
@@ -180,7 +182,10 @@ function Posteingang({ punkte }: { punkte: OffenerPunkt[] }) {
       </div>
     );
   return (
-    <ul aria-label="Offene Punkte" className="m-0 list-none p-0">
+    <ul
+      aria-label="Offene Punkte"
+      className="m-0 list-none p-0 lg:grid lg:grid-cols-[200px_minmax(0,1fr)_max-content_max-content] lg:gap-x-5"
+    >
       {punkte.map((p, i) => (
         <Punkt key={i} p={p} />
       ))}
