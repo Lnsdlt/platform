@@ -129,7 +129,7 @@ export function zeitpunkt(datum: Date): string {
   return datum.toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "short" });
 }
 
-/** Zeitpunkt mit Sekunden, nur für das Protokoll (BV5). */
+/** Zeitpunkt mit Sekunden, für das Protokoll und die Prüfansicht (Serien innerhalb einer Minute). */
 export function zeitpunktGenau(datum: Date): string {
   return datum.toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "medium" });
 }
