@@ -28,13 +28,9 @@ const FRIST_TEXT: Record<FristArt, string> = {
   pruefung: "Ende der Prüffrist",
 };
 
-function Faellig({ f, dringend, letzterLauf }: { f: Faelligkeit; dringend: boolean; letzterLauf?: Date | null }) {
+function Faellig({ f, dringend }: { f: Faelligkeit; dringend: boolean }) {
   const text =
-    letzterLauf !== undefined
-      ? letzterLauf
-        ? `Letzter Lauf ${zeitpunkt(letzterLauf)}`
-        : "Noch kein Lauf"
-      : f.art === "seit"
+    f.art === "seit"
         ? `seit ${datum(f.zeitpunkt)}`
         : f.art === "bis"
           ? `bis ${datum(f.zeitpunkt)}`
@@ -58,7 +54,7 @@ function Zeile({
 }) {
   return (
     <li className="flex flex-col gap-2 border-t border-linie py-3 last:border-b lg:grid lg:grid-cols-[200px_minmax(0,1fr)_160px_minmax(200px,auto)] lg:items-center lg:gap-x-5 lg:gap-y-2">
-      <span className="font-semibold">{titel}</span>
+      <span className="text-[13px] text-grau lg:text-[15px] lg:font-semibold lg:text-schwarz">{titel}</span>
       <span className="flex min-w-0 flex-col gap-0.5">{children}</span>
       <span>{faellig}</span>
       <span className="flex lg:justify-end">{handlung}</span>
@@ -71,7 +67,10 @@ function Punkt({ p }: { p: OffenerPunkt }) {
   switch (p.art) {
     case "fristen":
       return (
-        <Zeile titel="Fristen" faellig={<Faellig f={{ art: "ohne" }} dringend letzterLauf={p.letzterLauf} />}>
+        <Zeile
+          titel="Fristen"
+          faellig={<Chip art="achtung">{p.letzterLauf ? `Letzter Lauf ${zeitpunkt(p.letzterLauf)}` : "Noch kein Lauf"}</Chip>}
+        >
           <span className="text-[14px]">{FRISTEN_TEXT.warnung}</span>
         </Zeile>
       );
@@ -193,15 +192,18 @@ type AktionsZeile =
   | { art: "entwurf"; e: Entwurf }
   | { art: "frei"; a: StartAktion; u: ReturnType<typeof aktionUeberblick>; zustand: "freigeschaltet" | "laeuft" | "beendet" };
 
+/** Reihenfolge wie in BV5: Entwürfe, laufende, Abrechnung offen, geplante; je nach Ende. */
+const RANG = { laeuft: 0, beendet: 1, freigeschaltet: 2 } as const;
+
 function aktionsZeilen(entwuerfe: Entwurf[], aktionen: StartAktion[], jetzt: Date): AktionsZeile[] {
-  return [
-    ...entwuerfe.map((e) => ({ art: "entwurf" as const, e })),
-    ...aktionen.map((a) => {
-      const t = jetzt.getTime();
-      const zustand = t < new Date(a.beginn).getTime() ? "freigeschaltet" : t < new Date(a.ende).getTime() ? "laeuft" : "beendet";
-      return { art: "frei" as const, a, u: aktionUeberblick(a, jetzt), zustand: zustand as "freigeschaltet" | "laeuft" | "beendet" };
-    }),
-  ];
+  const t = jetzt.getTime();
+  const frei = aktionen.map((a) => {
+    const zustand: "freigeschaltet" | "laeuft" | "beendet" =
+      t < new Date(a.beginn).getTime() ? "freigeschaltet" : t < new Date(a.ende).getTime() ? "laeuft" : "beendet";
+    return { art: "frei" as const, a, u: aktionUeberblick(a, jetzt), zustand };
+  });
+  frei.sort((x, y) => RANG[x.zustand] - RANG[y.zustand]);
+  return [...entwuerfe.map((e) => ({ art: "entwurf" as const, e })), ...frei];
 }
 
 function NaechstesFeld({ z }: { z: AktionsZeile }) {
@@ -323,11 +325,17 @@ function Ereignisse({ daten }: { daten: RahmenDaten }) {
 }
 
 async function Inhalt() {
-  const r = await rahmenLaden();
-  if (r.art === "aus") return <p>{AUS_TEXT}</p>;
-  if (r.art === "gesperrt") return <p>{LOGIN_TEXT.gesperrt}</p>;
-  if (r.art === "fehler") return <p>{LOGIN_TEXT.fehler}</p>;
-  if (r.art === "abgemeldet")
+  // Beide parallel; ohne Sitzung liefert entwuerfeLaden eine leere Liste.
+  const [r, entwuerfe] = await Promise.all([rahmenLaden(), entwuerfeLaden()]);
+  const hinweis = r.art === "aus" ? AUS_TEXT : r.art === "gesperrt" ? LOGIN_TEXT.gesperrt : r.art === "fehler" ? LOGIN_TEXT.fehler : null;
+  if (hinweis)
+    return (
+      <>
+        <Seitentitel>Offen</Seitentitel>
+        <p>{hinweis}</p>
+      </>
+    );
+  if (r.art !== "angemeldet")
     return (
       <>
         <Seitentitel>Offen</Seitentitel>
@@ -338,7 +346,6 @@ async function Inhalt() {
       </>
     );
   const { punkte } = r.daten;
-  const entwuerfe = await entwuerfeLaden();
   const anzahl = punkte.length === 1 ? "1 Punkt" : `${punkte.length} Punkte`;
   const zusatz = punkte[0]?.art === "fristen" ? ", Systemwarnung oben" : "";
   return (

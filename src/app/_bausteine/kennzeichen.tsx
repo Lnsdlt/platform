@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 // Chips, Seitentitel, Schlüsselzahl und Panel nach docs/design.md.
 
@@ -29,10 +29,19 @@ export function Chip({ art = "neutral", children }: { art?: ChipArt; children: R
   );
 }
 
-/** Seitentitel in Pliant. Laptop 30 px, Handy höchstens 24 px; lange Wörter trennt der Browser (lang="de"). */
+/**
+ * Seitentitel in Pliant. Laptop 30 px, am Handy höchstens 24 px und so klein, dass das längste
+ * Wort in die Breite passt (BV5). Grundlage: ein Großbuchstabe in Pliant bei 125 % Breite ist
+ * höchstens etwa 0,9 em breit; 32 px sind der Seitenrand.
+ */
 export function Seitentitel({ children }: { children: ReactNode }) {
+  const laengstes = typeof children === "string" ? Math.max(...children.split(/\s+/).map((w) => w.length)) : 12;
+  const groesse = `min(24px, calc((100vw - 32px) / ${(laengstes * 0.9).toFixed(1)}))`;
   return (
-    <h1 className="schrift-titel m-0 text-[clamp(18px,6.2vw,24px)] break-words hyphens-auto lg:text-[30px]">
+    <h1
+      style={{ "--titel-handy": groesse } as CSSProperties}
+      className="schrift-titel m-0 text-(length:--titel-handy) break-words hyphens-manual lg:text-[30px]"
+    >
       {children}
     </h1>
   );

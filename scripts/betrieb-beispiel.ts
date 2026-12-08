@@ -1,7 +1,8 @@
 // Legt lokal erfundene Beispieldaten für den Betreiberbereich an, damit die Fotos für
 // Gestaltungs-PRs (npm run pruefen:design) etwas zeigen: ein Entwurf, eine laufende, eine
 // geplante und eine beendete Aktion mit Vereinen, Teilnahmen und offenen Benachrichtigungen.
-// Aufruf: npm run betrieb:beispiel
+// Aufruf: npm run betrieb:beispiel, einmal je frischer Datenbank (ein zweiter Lauf legt alles doppelt an).
+// Titel und Ansprechperson werden direkt per SQL gesetzt, ohne die Fachlogik: nur für Beispielbilder.
 // Nur lokal: verbindet über ziel.ts nur mit localhost und nie in Produktion (Regel 8).
 // Alle Namen und Adressen sind erfunden (Regel 2), Adressen nur unter beispiel.invalid.
 // Läuft direkt mit Node (Typen werden entfernt), deshalb relative Importe mit Endung.
