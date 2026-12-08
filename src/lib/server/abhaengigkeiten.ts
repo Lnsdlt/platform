@@ -51,6 +51,6 @@ export function serverAbhaengigkeiten(): ServerAbhaengigkeiten | null {
     schluessel: leseSchluessel(process.env, umgebung),
     umgebung,
     basisUrl: pruefeBasisUrl(process.env.APP_BASIS_URL ?? ""),
-    versand: mailVersandFuer(process.env.MAIL_VERSAND, umgebung),
+    versand: mailVersandFuer(process.env, umgebung),
   };
 }

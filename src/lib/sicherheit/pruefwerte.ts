@@ -131,6 +131,29 @@ export function formularMarke(s: Schluessel, kennung: string, jetzt: Date): stri
 
 export type FormularZeiten = { mindestSekunden: number; hoechstalterMinuten: number };
 
+export type MarkeStand = "gueltig" | "zu_schnell" | "abgelaufen" | "falsch";
+
+/**
+ * Wie pruefeFormularMarke, unterscheidet aber bei echter Signatur zu schnell und abgelaufen, damit
+ * die Aktionsseite einen Hinweis geben kann (Plan Bauschritt 5, 5-C). Ohne echte Signatur "falsch".
+ */
+export function formularMarkeStand(
+  s: Schluessel,
+  marke: string,
+  kennung: string,
+  zeiten: FormularZeiten,
+  jetzt: Date,
+): MarkeStand {
+  const treffer = /^(\d{1,15})\.([0-9a-f]{64})$/.exec(marke);
+  if (!treffer) return "falsch";
+  const erwartet = Buffer.from(hmac(s.token, "formular", kennung, treffer[1]), "hex");
+  if (!timingSafeEqual(erwartet, Buffer.from(treffer[2], "hex"))) return "falsch";
+  const vergangen = jetzt.getTime() - Number(treffer[1]);
+  if (vergangen < zeiten.mindestSekunden * 1000) return "zu_schnell";
+  if (vergangen > zeiten.hoechstalterMinuten * 60_000) return "abgelaufen";
+  return "gueltig";
+}
+
 export function pruefeFormularMarke(
   s: Schluessel,
   marke: string,
@@ -138,10 +161,5 @@ export function pruefeFormularMarke(
   zeiten: FormularZeiten,
   jetzt: Date,
 ): boolean {
-  const treffer = /^(\d{1,15})\.([0-9a-f]{64})$/.exec(marke);
-  if (!treffer) return false;
-  const erwartet = Buffer.from(hmac(s.token, "formular", kennung, treffer[1]), "hex");
-  if (!timingSafeEqual(erwartet, Buffer.from(treffer[2], "hex"))) return false;
-  const vergangen = jetzt.getTime() - Number(treffer[1]);
-  return vergangen >= zeiten.mindestSekunden * 1000 && vergangen <= zeiten.hoechstalterMinuten * 60_000;
+  return formularMarkeStand(s, marke, kennung, zeiten, jetzt) === "gueltig";
 }

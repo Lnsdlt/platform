@@ -12,7 +12,7 @@ import {
   type Texte,
 } from "@/lib/db/testdaten";
 import { erzeugeTestdatenbank, type Testdatenbank } from "@/lib/db/testdatenbank";
-import type { Mail } from "@/lib/mail/versand";
+import { VersandFehler, type Mail } from "@/lib/mail/versand";
 import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schluessel";
 import { benachrichtigungenLesen, benachrichtigungenVersenden } from "./benachrichtigungen";
@@ -224,6 +224,29 @@ describe("Versand je Art", () => {
 });
 
 describe("Gescheiterte Mail und fehlende Person", () => {
+  it("hört bei einer Störung von Brevo nach der ersten Mail auf, alle bleiben offen (5-D)", async () => {
+    const aktionId = await aktion();
+    const ids = [];
+    for (let i = 0; i < 3; i++) ids.push(await offen((await vereinIn(aktionId)).av, "start"));
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    let versuche = 0;
+    try {
+      const { r } = await versenden({
+        mails: [],
+        senden: async () => {
+          versuche++;
+          throw new VersandFehler(503);
+        },
+      });
+      expect(r).toMatchObject({ art: "erledigt", versendet: 0 });
+      expect((r as { gescheitert: number }).gescheitert).toBeGreaterThanOrEqual(3);
+    } finally {
+      log.mockRestore();
+    }
+    expect(versuche).toBe(1);
+    for (const id of ids) expect(await zustand(id)).toBe("offen");
+  });
+
   it("eine gescheiterte Mail bleibt offen, nur ihr Code kommt ins Log, der nächste Klick versucht es erneut", async () => {
     const aktionId = await aktion();
     const v = await vereinIn(aktionId);

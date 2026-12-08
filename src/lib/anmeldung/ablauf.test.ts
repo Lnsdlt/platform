@@ -133,13 +133,14 @@ describe("anmelden", () => {
     expect(await anmelden(abh(), eingabe("gibt-es-nicht"))).toEqual({ art: "nicht_offen" });
   });
 
-  it("antwortet bei Bot-Falle, zu schnellem Absenden und gefälschter Marke neutral, ohne zu speichern", async () => {
+  it("antwortet bei Bot-Falle und gefälschter Marke neutral, ohne zu speichern", async () => {
     const s = await seite();
     const faelle = [
       eingabe(s.kennung, { falle: "https://beispiel.invalid" }),
-      eingabe(s.kennung, { marke: formularMarke(S, s.kennung, new Date()) }),
+      // Die Falle wiegt schwerer als ein Hinweis zur Marke.
+      eingabe(s.kennung, { falle: "https://beispiel.invalid", marke: formularMarke(S, s.kennung, new Date()) }),
       eingabe(s.kennung, { marke: formularMarke(S, "andere-seite", new Date(Date.now() - 10_000)) }),
-      eingabe(s.kennung, { marke: formularMarke(S, s.kennung, new Date(Date.now() - 61 * 60_000)) }),
+      eingabe(s.kennung, { marke: formularMarke(S, "andere-seite", new Date()) }),
       eingabe(s.kennung, { marke: "123.abc" }),
     ];
     for (const e of faelle) {
@@ -147,6 +148,21 @@ describe("anmelden", () => {
     }
     const [{ n }] = await db.sql`select count(*)::int as n from fan where verein_id = ${s.verein}`;
     expect(n).toBe(0);
+  });
+
+  it("meldet zu schnelles Absenden und abgelaufene Marke offen, ohne zu speichern oder zu zählen (5-C)", async () => {
+    const s = await seite();
+    const email = `marke-${++nummer}@beispiel.invalid`;
+    const schnell = eingabe(s.kennung, { email, marke: formularMarke(S, s.kennung, new Date()) });
+    const alt = eingabe(s.kennung, { email, marke: formularMarke(S, s.kennung, new Date(Date.now() - 61 * 60_000)) });
+    expect(await anmelden(abh(), schnell)).toEqual({ art: "zu_schnell" });
+    expect(await anmelden(abh(), alt)).toEqual({ art: "abgelaufen" });
+    const [{ n }] = await db.sql`select count(*)::int as n from fan where verein_id = ${s.verein}`;
+    expect(n).toBe(0);
+    // Kein Kontingent verbraucht: Danach geht die Anmeldung mit derselben Adresse durch.
+    for (let i = 0; i < 3; i++) await anmelden(abh(), schnell);
+    const gut = await anmelden(abh(), eingabe(s.kennung, { email }));
+    expect(gut.art === "angenommen" && gut.mail !== null).toBe(true);
   });
 
   it("begrenzt Mails je Adresse und Anmeldungen je IP und antwortet dabei neutral [P10]", async () => {

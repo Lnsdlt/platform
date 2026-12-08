@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   adressPruefwert,
   formularMarke,
+  formularMarkeStand,
   grobeIp,
   ipPruefwert,
   istTokenForm,
@@ -126,6 +127,17 @@ describe("Formularmarke gegen Bots [P3]", () => {
       expect(pruefeFormularMarke(S, kaputt, "verein-a", zeiten, nach(3))).toBe(false);
     }
     expect(pruefeFormularMarke(S, formularMarke(S, "verein-a", nach(60)), "verein-a", zeiten, start)).toBe(false);
+  });
+
+  it("unterscheidet zu schnell und abgelaufen nur bei echter Signatur (Plan Bauschritt 5, 5-C)", () => {
+    const marke = formularMarke(S, "verein-a", start);
+    expect(formularMarkeStand(S, marke, "verein-a", zeiten, nach(3))).toBe("gueltig");
+    expect(formularMarkeStand(S, marke, "verein-a", zeiten, nach(2))).toBe("zu_schnell");
+    expect(formularMarkeStand(S, marke, "verein-a", zeiten, nach(3601))).toBe("abgelaufen");
+    expect(formularMarkeStand(S, marke, "verein-b", zeiten, nach(3))).toBe("falsch");
+    expect(formularMarkeStand(S, marke, "verein-b", zeiten, nach(2))).toBe("falsch");
+    expect(formularMarkeStand({ ...S, token: S.token + "x" }, marke, "verein-a", zeiten, nach(3601))).toBe("falsch");
+    expect(formularMarkeStand(S, "123.abc", "verein-a", zeiten, nach(3))).toBe("falsch");
   });
 });
 

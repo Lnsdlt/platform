@@ -1,12 +1,22 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import type { Formular } from "@/lib/aktion/aktionsseite";
 import type { FormularAntwort } from "@/lib/anmeldung/antwort";
 import { FELD, JA } from "@/lib/anmeldung/felder";
 import { absaetze, ANTWORT_TEXT, datenschutzSatz, FELD_TEXT, verlosungSatz } from "./texte";
 
 type Aktion = (vorher: FormularAntwort | null, formData: FormData) => Promise<FormularAntwort>;
+type Erneuern = () => Promise<string | null>;
+
+/** Abstand, in dem die offene Seite still eine neue Formularmarke holt (5-C). Kürzer als das Höchstalter. */
+const MARKE_ERNEUERN_MS = 5 * 60_000;
+/**
+ * Beim Zurückkehren in einen ruhenden Tab erst nach dieser Zeit: Eine frische Marke lässt die
+ * Mindestzeit neu beginnen, und wer zurückkommt, tippt oft sofort. Ist die Marke doch abgelaufen,
+ * kommt der Hinweis und die Seite holt eine neue.
+ */
+const MARKE_RUHE_MS = 30 * 60_000;
 
 /** Platzhalter für die Vorschau: Sie hat keine Aktion, das Formular sendet nie etwas ab. */
 async function keineAktion(): Promise<FormularAntwort> {
@@ -18,14 +28,23 @@ async function keineAktion(): Promise<FormularAntwort> {
  * Zustand, damit sie nach einem Eingabefehler erhalten bleiben. Die Prüfung macht der Server.
  * Ohne aktion ist es nur Ansicht (Vorschau für den Sponsor): kein Ziel, Knopf gesperrt.
  */
-export function AnmeldeFormular({ formular, aktion }: { formular: Formular; aktion?: Aktion }) {
+export function AnmeldeFormular({
+  formular,
+  aktion,
+  erneuern,
+}: {
+  formular: Formular;
+  aktion?: Aktion;
+  erneuern?: Erneuern;
+}) {
   const [antwort, absenden, laeuft] = useActionState(aktion ?? keineAktion, null);
+  const marke = useErneuerteMarke(formular.marke, erneuern, antwort);
   const [werte, setWerte] = useState({ vorname: "", nachname: "", email: "" });
   const [werbung, setWerbung] = useState(false);
   const [alter, setAlter] = useState(false);
 
-  // Bei einem unerwarteten Fehler bleibt das Formular mit den Eingaben stehen.
-  if (antwort && antwort.art !== "eingabe_fehler" && antwort.art !== "fehler") {
+  // Bei Fehlern und Hinweisen zur Marke bleibt das Formular mit den Eingaben stehen.
+  if (antwort?.art === "angenommen" || antwort?.art === "nicht_offen" || antwort?.art === "gesperrt") {
     return <p role="status">{ANTWORT_TEXT[antwort.art]}</p>;
   }
   const fehler = new Set(antwort?.art === "eingabe_fehler" ? antwort.felder : []);
@@ -39,7 +58,7 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
 
   return (
     <form action={aktion ? absenden : undefined} onSubmit={aktion ? undefined : (e) => e.preventDefault()}>
-      <input type="hidden" name={FELD.marke} value={formular.marke} />
+      <input type="hidden" name={FELD.marke} value={marke} />
       {/* Verstecktes Feld gegen Bots [P3]. Menschen sehen und füllen es nicht. */}
       <div hidden>
         <label>
@@ -124,6 +143,7 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
 
       {antwort?.art === "eingabe_fehler" && <p role="alert">Bitte prüf deine Angaben.</p>}
       {antwort?.art === "fehler" && <p role="alert">{ANTWORT_TEXT.fehler}</p>}
+      {(antwort?.art === "zu_schnell" || antwort?.art === "abgelaufen") && <p role="alert">{ANTWORT_TEXT[antwort.art]}</p>}
       {/* Ohne Kopplung nimmt jede Anmeldung teil. Das steht direkt am Knopf. */}
       {formular.verlosung && !formular.verlosung.anWerbungGekoppelt && <p>{verlosungSatz(formular.verlosung)}</p>}
       <p>{datenschutzSatz()}</p>
@@ -143,4 +163,52 @@ export function AnmeldeFormular({ formular, aktion }: { formular: Formular; akti
 /** Einwilligungstext in Absätzen, Wortlaut unverändert (Regel 6). */
 function Text({ text }: { text: string }) {
   return absaetze(text).map((absatz, i) => <p key={i}>{absatz}</p>);
+}
+
+/**
+ * Formularmarke, still erneuert (Plan Bauschritt 5, 5-C): in festem Abstand, beim Zurückkehren
+ * in einen lange ruhenden Tab und nach der Antwort "abgelaufen". Nach "zu_schnell" bleibt sie, damit
+ * die Wartezeit nicht neu beginnt. Ohne erneuern (Vorschau) bleibt die Marke der Seite.
+ */
+function useErneuerteMarke(start: string, erneuern: Erneuern | undefined, antwort: FormularAntwort | null): string {
+  const [marke, setMarke] = useState(start);
+
+  // Nach einer abschließenden Antwort ist das Formular weg, dann wird nichts mehr geholt.
+  const fertig = antwort?.art === "angenommen" || antwort?.art === "nicht_offen" || antwort?.art === "gesperrt";
+
+  useEffect(() => {
+    if (!erneuern || fertig) return;
+    let geholt = Date.now();
+    let aktiv = true;
+    const holen = () => {
+      geholt = Date.now();
+      erneuern()
+        .then((neu) => aktiv && neu && setMarke(neu))
+        .catch(() => {});
+    };
+    const takt = window.setInterval(holen, MARKE_ERNEUERN_MS);
+    // Timer ruhen in Tabs im Hintergrund und bei schlafendem Gerät.
+    const sichtbar = () => {
+      if (document.visibilityState === "visible" && Date.now() - geholt >= MARKE_RUHE_MS) holen();
+    };
+    document.addEventListener("visibilitychange", sichtbar);
+    return () => {
+      aktiv = false;
+      window.clearInterval(takt);
+      document.removeEventListener("visibilitychange", sichtbar);
+    };
+  }, [erneuern, fertig]);
+
+  useEffect(() => {
+    if (!erneuern || antwort?.art !== "abgelaufen") return;
+    let aktiv = true;
+    erneuern()
+      .then((neu) => aktiv && neu && setMarke(neu))
+      .catch(() => {});
+    return () => {
+      aktiv = false;
+    };
+  }, [erneuern, antwort]);
+
+  return marke;
 }

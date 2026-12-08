@@ -21,6 +21,9 @@ export const ANTWORT_TEXT: Record<Exclude<FormularAntwort["art"], "eingabe_fehle
   nicht_offen: "Anmeldungen sind für diese Aktion gerade nicht möglich.",
   gesperrt: "Anmeldungen sind hier noch nicht möglich.",
   fehler: "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.",
+  // Formularmarke (5-C): Es wurde nichts gespeichert, die Angaben bleiben stehen.
+  zu_schnell: "Das ging zu schnell. Bitte warte ein paar Sekunden und tippe dann noch einmal auf „Mitmachen“.",
+  abgelaufen: "Die Seite war zu lange offen. Bitte warte ein paar Sekunden und tippe dann noch einmal auf „Mitmachen“.",
 };
 
 /** Aktionsseite eines zurückgezogenen Vereins während der Laufzeit, ohne Grund (Plan 4a, P4). */
