@@ -74,7 +74,8 @@ const FORMULARE = [
   "[&_table:not([class])_caption]:mb-1 [&_table:not([class])_caption]:text-left [&_table:not([class])_caption]:font-semibold",
   "[&_h2:not([class])]:mt-6 [&_h2:not([class])]:mb-2 [&_h2:not([class])]:text-[16px] [&_h2:not([class])]:font-semibold",
   "[&_h3:not([class])]:mt-4 [&_h3:not([class])]:mb-1 [&_h3:not([class])]:text-[15px] [&_h3:not([class])]:font-semibold",
-  "[&_main_p:not([class])]:my-2 [&_main_p:not([class])]:text-[14px]",
+  // :where hält die Spezifität klein, damit die Formularregel oben für Absätze in Formularen gilt.
+  "[&_main_:where(p:not([class]))]:my-2 [&_main_:where(p:not([class]))]:text-[14px]",
   "[&_main_a:not([class])]:font-semibold [&_main_a:not([class])]:underline [&_main_a:not([class])]:decoration-[1.5px] [&_main_a:not([class])]:underline-offset-[3px]",
   "[&_input[type=radio]]:size-5 [&_input[type=checkbox]]:size-5 [&_input[type=radio]]:accent-schwarz [&_input[type=checkbox]]:accent-schwarz",
 ].join(" ");
