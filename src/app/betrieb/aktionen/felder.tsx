@@ -224,7 +224,11 @@ function Textwahl({
   wert?: string | null;
   ohne?: string;
 }) {
-  // Ohne gespeicherten Wert steht die Auswahl leer. Nur der Verlosungstext darf leer bleiben.
+  // Ohne gespeicherten Wert steht die Auswahl leer. Steht eine ältere Version (etwa aus einer
+  // Vorlage), weist ein Satz auf die neueste hin; gewählt wird nie von selbst (Regel 6).
+  const gewaehlt = versionen.find((t) => t.id === wert);
+  const hoechste = Math.max(0, ...versionen.map((t) => t.version));
+  const neuer = gewaehlt && gewaehlt.version < hoechste ? hoechste : null;
   return (
     <p>
       <label>
@@ -240,6 +244,9 @@ function Textwahl({
           ))}
         </select>
       </label>
+      {neuer && (
+        <span className="block text-[13px] text-grau">Neuere Version {neuer} vorhanden. Bitte prüfen, welche gelten soll.</span>
+      )}
     </p>
   );
 }
