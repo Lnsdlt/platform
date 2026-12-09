@@ -51,6 +51,7 @@ Entscheidung des Inhabers: keine Mappe. Er klärt die Fragen selbst mit seinen B
   - BFSG.
   - Regel 5 und die Übermittlung in die USA.
   - Ist eine Datenschutz-Folgenabschätzung nötig?
+  - **Nachrückfrist der Verlosung** (`frist_gewinner_tage`): Bis dahin kann nachgerückt werden, und gezogene Fans sind von der Löschfrist ausgenommen. Reicht eine feste Regel (z. B. Antwortfrist mal Zahl der Gewinner plus Puffer), dann entfällt das Feld im Formular.
   - **Backups:** Nach einer Wiederherstellung kämen gelöschte Fans zurück, weil es außerhalb der Datenbank keinen Vermerk über Löschungen gibt. Soll es einen Vermerk nur mit Kennungen geben, oder nehmen wir das bei 7 Tagen Backup bewusst in Kauf?
 - **An den Steuerberater:**
   - R-B: Rechnung oder Gutschrift, Umsatzsteuer.

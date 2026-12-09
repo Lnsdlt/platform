@@ -4,81 +4,208 @@ import { berlinAnzeige, centAlsEingabe } from "@/lib/betrieb/eingaben";
 import { KAMPAGNENTYP_TEXT } from "./texte";
 
 // Felder einer Aktion (Plan 4a, Abschnitt 4). Kein Feld hat einen Standardwert oder eine
-// Vorauswahl: Beim Anlegen ist alles leer, beim Ändern steht der gespeicherte Wert. Schlichtes
-// HTML ohne eigene Gestaltung.
+// Vorauswahl: Beim Anlegen ist alles leer, beim Ändern steht der gespeicherte Wert. Gegliedert in
+// Abschnitte, damit das lange Formular lesbar bleibt; alle Felder bleiben sichtbar, weil auch ohne
+// Verlosung die Kopplung ausdrücklich mit „nein“ gesetzt wird.
 
-function JaNein({ name, wert, text }: { name: string; wert?: boolean; text: string }) {
+/** Das „i“ hinter einem Feldnamen. Antippen klappt die Erklärung auf (details/summary, ohne JavaScript). */
+function InfoKnopf({ feld }: { feld: string }) {
   return (
-    <fieldset>
-      <legend>{text}</legend>
-      <label>
-        <input type="radio" name={name} value="ja" required defaultChecked={wert === true} /> ja
-      </label>{" "}
-      <label>
-        <input type="radio" name={name} value="nein" required defaultChecked={wert === false} /> nein
-      </label>
+    <details className="[&[open]_span]:border-schwarz [&[open]_span]:bg-schwarz [&[open]_span]:text-weiss">
+      <summary
+        aria-label={`Erklärung zu ${feld}`}
+        className="flex size-6 cursor-pointer list-none items-center justify-center rounded-full [&::-webkit-details-marker]:hidden"
+      >
+        <span
+          aria-hidden="true"
+          className="flex size-[18px] items-center justify-center rounded-full border-[1.5px] border-grau text-[11px] leading-none font-bold text-grau"
+        >
+          i
+        </span>
+      </summary>
+    </details>
+  );
+}
+
+/** Die Erklärung selbst, zwischen Feldname und Feld; sichtbar, solange das „i“ offen ist. */
+function InfoText({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <p id={id} data-info="" className="m-0! mb-1! hidden border-l-2 border-schwarz py-0.5 pl-2.5 text-[13px] leading-snug font-normal">
+      {children}
+    </p>
+  );
+}
+
+// Zeigt den InfoText, sobald das „i“ im selben Feld offen ist.
+const MIT_INFO = "[&:has(details[open])_[data-info]]:block";
+
+/**
+ * Ein Feld mit Namen. Ohne Erklärung umschließt das label das Eingabefeld wie bisher. Mit
+ * Erklärung stehen Name und „i“ in einer Zeile, die Erklärung darunter und dann das Feld; das Feld
+ * ist über `aria-describedby` immer mit der Erklärung verbunden, auch wenn sie zugeklappt ist.
+ */
+function Feld({ id, text, info, children }: { id: string; text: string; info?: React.ReactNode; children: React.ReactNode }) {
+  if (!info)
+    return (
+      <div>
+        <label>
+          {text} {children}
+        </label>
+      </div>
+    );
+  return (
+    <div className={`flex min-w-0 flex-col gap-1 ${MIT_INFO}`}>
+      <div className="flex items-center gap-0.5">
+        <label htmlFor={id}>{text}</label>
+        <InfoKnopf feld={text} />
+      </div>
+      <InfoText id={`${id}-info`}>{info}</InfoText>
+      {children}
+    </div>
+  );
+}
+
+const feldId = (name: string) => `feld-${name}`;
+const beschrieben = (name: string, info: React.ReactNode, weitere?: string) =>
+  [info ? `${feldId(name)}-info` : null, weitere].filter(Boolean).join(" ") || undefined;
+
+/** Gruppe aus Optionsfeldern (ja/nein, Pflicht/Kür), Name als legend, „i“ dahinter. */
+function Auswahlgruppe({
+  name,
+  text,
+  info,
+  optionen,
+  wert,
+}: {
+  name: string;
+  text: string;
+  info?: React.ReactNode;
+  optionen: { wert: string; text: string }[];
+  wert?: string;
+}) {
+  return (
+    <fieldset className={info ? MIT_INFO : undefined}>
+      <legend className={info ? "float-left leading-6" : undefined}>{text}</legend>
+      {info && (
+        <div className="float-left ml-0.5">
+          <InfoKnopf feld={text} />
+        </div>
+      )}
+      {info && (
+        <div className="clear-left pt-1 [&>p]:mb-0!">
+          <InfoText id={`${feldId(name)}-info`}>{info}</InfoText>
+        </div>
+      )}
+      <div className="clear-left" aria-describedby={beschrieben(name, info)}>
+        {optionen.map((o) => (
+          <label key={o.wert}>
+            <input type="radio" name={name} value={o.wert} required defaultChecked={wert === o.wert} /> {o.text}
+          </label>
+        ))}
+      </div>
     </fieldset>
   );
 }
 
-function Zahl({ name, text, wert, min, max }: { name: string; text: string; wert?: number; min: number; max?: number }) {
+function JaNein({ name, wert, text, info }: { name: string; wert?: boolean; text: string; info?: React.ReactNode }) {
   return (
-    <p>
-      <label>
-        {text} <input type="number" name={name} required min={min} max={max} step={1} defaultValue={wert} />
-      </label>
-    </p>
+    <Auswahlgruppe
+      name={name}
+      text={text}
+      info={info}
+      optionen={[
+        { wert: "ja", text: "ja" },
+        { wert: "nein", text: "nein" },
+      ]}
+      wert={wert === undefined ? undefined : wert ? "ja" : "nein"}
+    />
+  );
+}
+
+function Zahl({ name, text, wert, min, max, info }: { name: string; text: string; wert?: number; min: number; max?: number; info?: React.ReactNode }) {
+  return (
+    <Feld id={feldId(name)} text={text} info={info}>
+      <input
+        id={info ? feldId(name) : undefined}
+        aria-describedby={beschrieben(name, info)}
+        type="number"
+        name={name}
+        required
+        min={min}
+        max={max}
+        step={1}
+        defaultValue={wert}
+      />
+    </Feld>
   );
 }
 
 function Text({ name, text, wert, max }: { name: string; text: string; wert?: string; max: number }) {
   return (
-    <p>
-      <label>
-        {text} <input type="text" name={name} required maxLength={max} defaultValue={wert} />
-      </label>
-    </p>
+    <Feld id={feldId(name)} text={text}>
+      <input type="text" name={name} required maxLength={max} defaultValue={wert} />
+    </Feld>
   );
 }
 
 /** Zahl, die nur in einem Fall Pflicht ist; leer bleibt leer. */
-function Optional({ name, text, wert, min, max }: { name: string; text: string; wert?: number | null; min: number; max?: number }) {
+function Optional({ name, text, wert, min, max, info }: { name: string; text: string; wert?: number | null; min: number; max?: number; info?: React.ReactNode }) {
   return (
-    <p>
-      <label>
-        {text} <input type="number" name={name} min={min} max={max} step={1} defaultValue={wert ?? undefined} />
-      </label>
-    </p>
+    <Feld id={feldId(name)} text={text} info={info}>
+      <input
+        id={info ? feldId(name) : undefined}
+        aria-describedby={beschrieben(name, info)}
+        type="number"
+        name={name}
+        min={min}
+        max={max}
+        step={1}
+        defaultValue={wert ?? undefined}
+      />
+    </Feld>
   );
 }
 
 function Zeit({ name, text, wert }: { name: string; text: string; wert?: string }) {
   return (
-    <p>
-      <label>
-        {text} <input type="datetime-local" name={name} required defaultValue={wert && berlinAnzeige(new Date(wert))} />
-      </label>{" "}
-      (Ortszeit Berlin)
-    </p>
+    <Feld id={feldId(name)} text={text}>
+      <input type="datetime-local" name={name} required defaultValue={wert && berlinAnzeige(new Date(wert))} />
+    </Feld>
   );
 }
 
-function Euro({ name, text, wert }: { name: string; text: string; wert?: number | null }) {
+function Euro({ name, text, wert, info }: { name: string; text: string; wert?: number | null; info?: React.ReactNode }) {
   return (
-    <p>
-      <label>
-        {text}{" "}
+    <div>
+      <Feld id={feldId(name)} text={text} info={info}>
         <input
+          id={info ? feldId(name) : undefined}
           type="text"
           name={name}
           required
           inputMode="decimal"
+          aria-describedby={beschrieben(name, info, `${name}-hinweis`)}
           pattern="\d{1,8}(,\d{1,2})?"
           defaultValue={wert == null ? undefined : centAlsEingabe(wert)}
         />
-      </label>{" "}
-      Euro, etwa 3 oder 3,50
-    </p>
+      </Feld>
+      <span id={`${name}-hinweis`} className="text-[13px] text-grau">
+        Euro, etwa 3 oder 3,50
+      </span>
+    </div>
+  );
+}
+
+/** Abschnitt des Formulars mit Überschrift; Felder im Raster, ab sm zweispaltig. */
+function Abschnitt({ titel, hinweis, children }: { titel: string; hinweis?: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="m-0! flex min-w-0 flex-col gap-2 border-0! border-t! border-linie-stark! p-0! pt-5!">
+      <legend className="float-left mb-1! w-full p-0 text-[16px]! leading-snug font-semibold">{titel}</legend>
+      {hinweis && <p className="clear-left m-0! text-[13px] text-grau">{hinweis}</p>}
+      <div className="clear-left grid gap-x-4 sm:grid-cols-2 [&>div]:my-1.5 [&>fieldset]:my-1.5! [&>p]:my-1.5! [&_label:not(:has(input[type=radio]))]:mr-0! [&>div>label]:flex [&>div>label]:flex-col [&>div>label]:gap-1 [&>div>div>label]:flex [&>div>div>label]:flex-col [&>div>div>label]:gap-1">
+        {children}
+      </div>
+    </fieldset>
   );
 }
 
@@ -117,110 +244,171 @@ function Textwahl({
 
 export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite }) {
   return (
-    <>
-      <p>
-        <label>
-          Sponsor{" "}
-          <select name="sponsor" required defaultValue={a?.sponsor_id ?? ""}>
-            <option value="" disabled>
-              Bitte wählen
-            </option>
-            {auswahl.sponsoren.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
+    <div className="flex flex-col gap-6">
+      <Abschnitt titel="Grunddaten">
+        <p>
+          <label>
+            Sponsor{" "}
+            <select name="sponsor" required defaultValue={a?.sponsor_id ?? ""}>
+              <option value="" disabled>
+                Bitte wählen
               </option>
-            ))}
-          </select>
-        </label>
-      </p>
-      <Text name="titel" text="Titel" wert={a?.titel} max={200} />
-      <Text name="region" text="Region" wert={a?.region} max={100} />
-      <p>
-        <label>
-          Kampagnentyp{" "}
-          <select name="kampagnentyp" required defaultValue={a?.kampagnentyp ?? ""} disabled={!!a}>
-            <option value="" disabled>
-              Bitte wählen
-            </option>
-            {KAMPAGNENTYP_NAMEN.map((n) => (
-              <option key={n} value={n}>
-                {KAMPAGNENTYP_TEXT[n]}
+              {auswahl.sponsoren.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </p>
+        <p>
+          <label>
+            Kampagnentyp{" "}
+            <select name="kampagnentyp" required defaultValue={a?.kampagnentyp ?? ""} disabled={!!a}>
+              <option value="" disabled>
+                Bitte wählen
               </option>
-            ))}
-          </select>
-        </label>
-        {/* Der Kampagnentyp bleibt beim Speichern. Ein gesperrtes Feld wird nicht mitgeschickt. */}
-        {a && <input type="hidden" name="kampagnentyp" value={a.kampagnentyp} />}
-      </p>
-      <Euro name="betrag" text="Betrag je bestätigter Teilnahme" wert={a?.betrag_cent} />
-      <Euro name="obergrenze" text="Obergrenze je Verein" wert={a?.obergrenze_cent} />
-      <Zahl name="hoechstzahl" text="Höchstzahl der Vereine" wert={a?.hoechstzahl_vereine} min={1} max={1000} />
-      <Zeit name="beginn" text="Beginn" wert={a?.beginn} />
-      <Zeit name="ende" text="Ende" wert={a?.ende} />
-      <Zahl name="nachfrist" text="Nachfrist für Bestätigungen in Stunden" wert={a?.nachfrist_stunden} min={0} />
-      <Zahl
-        name="fristUnbestaetigt"
-        text="Löschfrist unbestätigter Anmeldungen in Tagen"
-        wert={a?.frist_unbestaetigt_tage}
-        min={1}
-      />
-      <Zahl name="pruefFrist" text="Prüffrist nach dem Ende in Tagen" wert={a?.pruef_frist_tage} min={1} />
-      <Zahl
-        name="loeschfristOhneWerbung"
-        text="Löschfrist ohne Werbe-Einwilligung in Tagen"
-        wert={a?.loeschfrist_ohne_werbung_tage}
-        min={0}
-      />
-      <Zahl
-        name="fristFreigabeName"
-        text="Frist für den Namen in der Freigabe in Tagen"
-        wert={a?.frist_freigabe_name_tage}
-        min={0}
-      />
-      <fieldset>
-        <legend>Werbe-Einwilligung</legend>
-        <label>
-          <input type="radio" name="werbeEinwilligung" value="pflicht" required defaultChecked={a?.werbe_einwilligung === "pflicht"} />{" "}
-          Pflicht
-        </label>{" "}
-        <label>
-          <input type="radio" name="werbeEinwilligung" value="kuer" required defaultChecked={a?.werbe_einwilligung === "kuer"} />{" "}
-          Kür
-        </label>
-      </fieldset>
-      <JaNein name="altersabfrage" text="Altersabfrage" wert={a?.altersabfrage} />
-      <p>
-        <label>
-          Mindestalter, nur mit Altersabfrage{" "}
-          <input type="number" name="mindestalter" min={1} max={99} step={1} defaultValue={a?.mindestalter ?? undefined} />
-        </label>
-      </p>
-      <JaNein name="verlosung" text="Verlosung unter den Teilnehmern" wert={a?.verlosung} />
-      <JaNein name="gekoppelt" text="Verlosung an die Werbe-Einwilligung gekoppelt" wert={a?.verlosung_an_werbung_gekoppelt} />
-      <Textwahl name="textDatenschutz" text="Datenschutzhinweis" versionen={auswahl.texte.datenschutz} wert={a?.text_datenschutz_id} />
-      <Textwahl name="textWerbung" text="Text der Werbe-Einwilligung" versionen={auswahl.texte.werbung} wert={a?.text_werbung_id} />
-      <Textwahl
-        name="textVerlosung"
-        text="Text der Verlosung"
-        versionen={auswahl.texte.verlosung}
-        wert={a?.text_verlosung_id}
-        ohne="Keiner, nur ohne Verlosung"
-      />
-      <p>Nur mit Verlosung, sonst leer lassen:</p>
-      <p>
-        <label>
-          Preis der Verlosung, ohne Namen von Personen{" "}
-          <input type="text" name="verlosungPreis" maxLength={200} defaultValue={a?.verlosung_preis ?? undefined} />
-        </label>
-      </p>
-      <Optional name="verlosungGewinner" text="Zahl der Gewinner" wert={a?.verlosung_gewinner} min={1} max={10} />
-      <Optional name="verlosungAntwortTage" text="Antwortfrist der Gewinner in Tagen" wert={a?.verlosung_antwort_tage} min={1} />
-      <Optional
-        name="fristGewinnerTage"
-        text="Löschfrist für gezogene Lose in Tagen, ab der Ziehung"
-        wert={a?.frist_gewinner_tage}
-        min={1}
-      />
-    </>
+              {KAMPAGNENTYP_NAMEN.map((n) => (
+                <option key={n} value={n}>
+                  {KAMPAGNENTYP_TEXT[n]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {/* Der Kampagnentyp bleibt beim Speichern. Ein gesperrtes Feld wird nicht mitgeschickt. */}
+          {a && <input type="hidden" name="kampagnentyp" value={a.kampagnentyp} />}
+        </p>
+        <Text name="titel" text="Titel" wert={a?.titel} max={200} />
+        <Text name="region" text="Region" wert={a?.region} max={100} />
+      </Abschnitt>
+
+      <Abschnitt titel="Geld und Vereine">
+        <Euro
+          name="betrag"
+          text="Betrag je bestätigter Teilnahme"
+          wert={a?.betrag_cent}
+          info="Das bekommt der Verein für jede bestätigte Teilnahme."
+        />
+        <Euro
+          name="obergrenze"
+          text="Obergrenze je Verein"
+          wert={a?.obergrenze_cent}
+          info="Mehr gibt es pro Verein nicht. Fans können trotzdem weiter mitmachen."
+        />
+        <Zahl
+          name="hoechstzahl"
+          text="Höchstzahl der Vereine"
+          wert={a?.hoechstzahl_vereine}
+          min={1}
+          max={1000}
+          info="So viele Vereine dürfen höchstens mitmachen. Mal Obergrenze ergibt das die Höchstkosten für den Sponsor."
+        />
+      </Abschnitt>
+
+      <Abschnitt titel="Zeitraum und Fristen" hinweis="Zeiten in Ortszeit Berlin.">
+        <Zeit name="beginn" text="Beginn" wert={a?.beginn} />
+        <Zeit name="ende" text="Ende" wert={a?.ende} />
+        <Zahl
+          name="nachfrist"
+          text="Nachfrist für Bestätigungen in Stunden"
+          wert={a?.nachfrist_stunden}
+          min={0}
+          info="So lange zählt eine Bestätigung noch, wenn die Aktion vorbei ist."
+        />
+        <Zahl
+          name="pruefFrist"
+          text="Prüffrist nach dem Ende in Tagen"
+          wert={a?.pruef_frist_tage}
+          min={1}
+          info="So lange kannst du nach dem Ende verdächtige Teilnahmen streichen. Danach wird abgerechnet."
+        />
+        <Zahl
+          name="fristFreigabeName"
+          text="Frist für den Namen in der Freigabe in Tagen"
+          wert={a?.frist_freigabe_name_tage}
+          min={0}
+          info="So lange nach dem Ende behalten wir den Namen der Person, die beim Sponsor freigegeben hat."
+        />
+      </Abschnitt>
+
+      <Abschnitt titel="Einwilligung und Datenschutz">
+        <Auswahlgruppe
+          name="werbeEinwilligung"
+          text="Werbe-Einwilligung"
+          info="Pflicht: Nur wer Werbung zustimmt, kann mitmachen. Kür: Zustimmen ist freiwillig."
+          optionen={[
+            { wert: "pflicht", text: "Pflicht" },
+            { wert: "kuer", text: "Kür" },
+          ]}
+          wert={a?.werbe_einwilligung}
+        />
+        <Textwahl name="textWerbung" text="Text der Werbe-Einwilligung" versionen={auswahl.texte.werbung} wert={a?.text_werbung_id} />
+        <Textwahl name="textDatenschutz" text="Datenschutzhinweis" versionen={auswahl.texte.datenschutz} wert={a?.text_datenschutz_id} />
+        <JaNein
+          name="altersabfrage"
+          text="Altersabfrage"
+          wert={a?.altersabfrage}
+          info="Fans bestätigen, dass sie alt genug sind. Das Alter trägst du im nächsten Feld ein."
+        />
+        <p>
+          <label>
+            Mindestalter, nur mit Altersabfrage{" "}
+            <input type="number" name="mindestalter" min={1} max={99} step={1} defaultValue={a?.mindestalter ?? undefined} />
+          </label>
+        </p>
+        <Zahl
+          name="fristUnbestaetigt"
+          text="Löschfrist unbestätigter Anmeldungen in Tagen"
+          wert={a?.frist_unbestaetigt_tage}
+          min={1}
+          info="So lange warten wir auf die Bestätigung per Mail. Danach wird die Anmeldung gelöscht, spätestens am Ende der Nachfrist."
+        />
+        <Zahl
+          name="loeschfristOhneWerbung"
+          text="Löschfrist ohne Werbe-Einwilligung in Tagen"
+          wert={a?.loeschfrist_ohne_werbung_tage}
+          min={0}
+          info="So lange nach dem Ende behalten wir Name und Mail von Fans ohne Werbe-Zustimmung. Mindestens so lang wie die Prüffrist, mit Verlosung 14 Tage mehr. Gewinner bleiben bis zum Ende der Nachrückfrist."
+        />
+      </Abschnitt>
+
+      <Abschnitt titel="Verlosung" hinweis="Ohne Verlosung: Kopplung auf „nein“, den Rest leer lassen.">
+        <JaNein name="verlosung" text="Verlosung unter den Teilnehmern" wert={a?.verlosung} />
+        <JaNein
+          name="gekoppelt"
+          text="Verlosung an die Werbe-Einwilligung gekoppelt"
+          wert={a?.verlosung_an_werbung_gekoppelt}
+          info="Ja: Nur wer Werbung zustimmt, kommt in den Lostopf. Ohne Verlosung immer nein. Bis der Anwalt das geklärt hat: nein."
+        />
+        <Textwahl
+          name="textVerlosung"
+          text="Text der Verlosung"
+          versionen={auswahl.texte.verlosung}
+          wert={a?.text_verlosung_id}
+          ohne="Keiner, nur ohne Verlosung"
+        />
+        <p>
+          <label>
+            Preis der Verlosung, ohne Namen von Personen{" "}
+            <input type="text" name="verlosungPreis" maxLength={200} defaultValue={a?.verlosung_preis ?? undefined} />
+          </label>
+        </p>
+        <Optional name="verlosungGewinner" text="Zahl der Gewinner" wert={a?.verlosung_gewinner} min={1} max={10} />
+        <Optional
+          name="verlosungAntwortTage"
+          text="Antwortfrist der Gewinner in Tagen"
+          wert={a?.verlosung_antwort_tage}
+          min={1}
+          info="So lange hat ein Gewinner Zeit, sich zu melden. Danach kann jemand nachrücken."
+        />
+        <Optional
+          name="fristGewinnerTage"
+          text="Nachrückfrist in Tagen"
+          wert={a?.frist_gewinner_tage}
+          min={1}
+          info="So lange nach der Ziehung kann jemand nachrücken. Bis dahin löschen wir die Gewinner nicht."
+        />
+      </Abschnitt>
+    </div>
   );
 }
