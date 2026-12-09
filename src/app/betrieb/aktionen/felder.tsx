@@ -4,7 +4,9 @@ import { berlinAnzeige, centAlsEingabe } from "@/lib/betrieb/eingaben";
 import { KAMPAGNENTYP_TEXT } from "./texte";
 
 // Felder einer Aktion (Plan 4a, Abschnitt 4). Kein Feld hat einen Standardwert oder eine
-// Vorauswahl: Beim Anlegen ist alles leer, beim Ändern steht der gespeicherte Wert. Gegliedert in
+// Vorauswahl: Beim Anlegen ist alles leer, beim Ändern steht der gespeicherte Wert. Einzige
+// Ausnahme: Wählt der Betreiber ausdrücklich eine frühere Aktion als Vorlage, stehen deren Regeln
+// vorausgefüllt (docs/plan-pilot.md, Entscheidung 2). Gegliedert in
 // Abschnitte, damit das lange Formular lesbar bleibt; alle Felder bleiben sichtbar, weil auch ohne
 // Verlosung die Kopplung ausdrücklich mit „nein“ gesetzt wird.
 
@@ -242,14 +244,43 @@ function Textwahl({
   );
 }
 
-export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite }) {
+/**
+ * Regeln, die eine gewählte Vorlage vorbelegt (docs/plan-pilot.md, Entscheidung 2): Fristen,
+ * Einwilligung, Texte, Altersabfrage und Verlosung. Nie Grunddaten, Geld, Höchstzahl oder den Preis
+ * der Verlosung: Die gehören zum Angebot dieser Aktion und werden jedes Mal neu eingetragen.
+ */
+export function regelnAusVorlage(v: AktionSeite): Partial<AktionSeite> {
+  return {
+    nachfrist_stunden: v.nachfrist_stunden,
+    pruef_frist_tage: v.pruef_frist_tage,
+    frist_freigabe_name_tage: v.frist_freigabe_name_tage,
+    werbe_einwilligung: v.werbe_einwilligung,
+    text_werbung_id: v.text_werbung_id,
+    text_datenschutz_id: v.text_datenschutz_id,
+    altersabfrage: v.altersabfrage,
+    mindestalter: v.mindestalter,
+    frist_unbestaetigt_tage: v.frist_unbestaetigt_tage,
+    loeschfrist_ohne_werbung_tage: v.loeschfrist_ohne_werbung_tage,
+    verlosung: v.verlosung,
+    verlosung_an_werbung_gekoppelt: v.verlosung_an_werbung_gekoppelt,
+    text_verlosung_id: v.text_verlosung_id,
+    verlosung_gewinner: v.verlosung_gewinner,
+    verlosung_antwort_tage: v.verlosung_antwort_tage,
+    frist_gewinner_tage: v.frist_gewinner_tage,
+  };
+}
+
+export function AktionFelder({ auswahl, a, vorlage }: { auswahl: Auswahl; a?: AktionSeite; vorlage?: AktionSeite }) {
+  // Beim Ändern die gespeicherten Werte; beim Anlegen nur die Regeln einer ausdrücklich gewählten
+  // Vorlage, sonst nichts.
+  const w: Partial<AktionSeite> = a ?? (vorlage ? regelnAusVorlage(vorlage) : {});
   return (
     <div className="flex flex-col gap-6">
       <Abschnitt titel="Grunddaten">
         <p>
           <label>
             Sponsor{" "}
-            <select name="sponsor" required defaultValue={a?.sponsor_id ?? ""}>
+            <select name="sponsor" required defaultValue={w.sponsor_id ?? ""}>
               <option value="" disabled>
                 Bitte wählen
               </option>
@@ -264,7 +295,7 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
         <p>
           <label>
             Kampagnentyp{" "}
-            <select name="kampagnentyp" required defaultValue={a?.kampagnentyp ?? ""} disabled={!!a}>
+            <select name="kampagnentyp" required defaultValue={w.kampagnentyp ?? ""} disabled={!!a}>
               <option value="" disabled>
                 Bitte wählen
               </option>
@@ -278,27 +309,27 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
           {/* Der Kampagnentyp bleibt beim Speichern. Ein gesperrtes Feld wird nicht mitgeschickt. */}
           {a && <input type="hidden" name="kampagnentyp" value={a.kampagnentyp} />}
         </p>
-        <Text name="titel" text="Titel" wert={a?.titel} max={200} />
-        <Text name="region" text="Region" wert={a?.region} max={100} />
+        <Text name="titel" text="Titel" wert={w.titel} max={200} />
+        <Text name="region" text="Region" wert={w.region} max={100} />
       </Abschnitt>
 
       <Abschnitt titel="Geld und Vereine">
         <Euro
           name="betrag"
           text="Betrag je bestätigter Teilnahme"
-          wert={a?.betrag_cent}
+          wert={w.betrag_cent}
           info="Das bekommt der Verein für jede bestätigte Teilnahme."
         />
         <Euro
           name="obergrenze"
           text="Obergrenze je Verein"
-          wert={a?.obergrenze_cent}
+          wert={w.obergrenze_cent}
           info="Mehr gibt es pro Verein nicht. Fans können trotzdem weiter mitmachen."
         />
         <Zahl
           name="hoechstzahl"
           text="Höchstzahl der Vereine"
-          wert={a?.hoechstzahl_vereine}
+          wert={w.hoechstzahl_vereine}
           min={1}
           max={1000}
           info="So viele Vereine dürfen höchstens mitmachen. Mal Obergrenze ergibt das die Höchstkosten für den Sponsor."
@@ -306,26 +337,26 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
       </Abschnitt>
 
       <Abschnitt titel="Zeitraum und Fristen" hinweis="Zeiten in Ortszeit Berlin.">
-        <Zeit name="beginn" text="Beginn" wert={a?.beginn} />
-        <Zeit name="ende" text="Ende" wert={a?.ende} />
+        <Zeit name="beginn" text="Beginn" wert={w.beginn} />
+        <Zeit name="ende" text="Ende" wert={w.ende} />
         <Zahl
           name="nachfrist"
           text="Nachfrist für Bestätigungen in Stunden"
-          wert={a?.nachfrist_stunden}
+          wert={w.nachfrist_stunden}
           min={0}
           info="So lange zählt eine Bestätigung noch, wenn die Aktion vorbei ist."
         />
         <Zahl
           name="pruefFrist"
           text="Prüffrist nach dem Ende in Tagen"
-          wert={a?.pruef_frist_tage}
+          wert={w.pruef_frist_tage}
           min={1}
           info="So lange kannst du nach dem Ende verdächtige Teilnahmen streichen. Danach wird abgerechnet."
         />
         <Zahl
           name="fristFreigabeName"
           text="Frist für den Namen in der Freigabe in Tagen"
-          wert={a?.frist_freigabe_name_tage}
+          wert={w.frist_freigabe_name_tage}
           min={0}
           info="So lange nach dem Ende behalten wir den Namen der Person, die beim Sponsor freigegeben hat."
         />
@@ -340,71 +371,71 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
             { wert: "pflicht", text: "Pflicht" },
             { wert: "kuer", text: "Kür" },
           ]}
-          wert={a?.werbe_einwilligung}
+          wert={w.werbe_einwilligung}
         />
-        <Textwahl name="textWerbung" text="Text der Werbe-Einwilligung" versionen={auswahl.texte.werbung} wert={a?.text_werbung_id} />
-        <Textwahl name="textDatenschutz" text="Datenschutzhinweis" versionen={auswahl.texte.datenschutz} wert={a?.text_datenschutz_id} />
+        <Textwahl name="textWerbung" text="Text der Werbe-Einwilligung" versionen={auswahl.texte.werbung} wert={w.text_werbung_id} />
+        <Textwahl name="textDatenschutz" text="Datenschutzhinweis" versionen={auswahl.texte.datenschutz} wert={w.text_datenschutz_id} />
         <JaNein
           name="altersabfrage"
           text="Altersabfrage"
-          wert={a?.altersabfrage}
+          wert={w.altersabfrage}
           info="Fans bestätigen, dass sie alt genug sind. Das Alter trägst du im nächsten Feld ein."
         />
         <p>
           <label>
             Mindestalter, nur mit Altersabfrage{" "}
-            <input type="number" name="mindestalter" min={1} max={99} step={1} defaultValue={a?.mindestalter ?? undefined} />
+            <input type="number" name="mindestalter" min={1} max={99} step={1} defaultValue={w.mindestalter ?? undefined} />
           </label>
         </p>
         <Zahl
           name="fristUnbestaetigt"
           text="Löschfrist unbestätigter Anmeldungen in Tagen"
-          wert={a?.frist_unbestaetigt_tage}
+          wert={w.frist_unbestaetigt_tage}
           min={1}
           info="So lange warten wir auf die Bestätigung per Mail. Danach wird die Anmeldung gelöscht, spätestens am Ende der Nachfrist."
         />
         <Zahl
           name="loeschfristOhneWerbung"
           text="Löschfrist ohne Werbe-Einwilligung in Tagen"
-          wert={a?.loeschfrist_ohne_werbung_tage}
+          wert={w.loeschfrist_ohne_werbung_tage}
           min={0}
           info="So lange nach dem Ende behalten wir Name und Mail von Fans ohne Werbe-Zustimmung. Mindestens so lang wie die Prüffrist, mit Verlosung 14 Tage mehr. Gewinner bleiben bis zum Ende der Nachrückfrist."
         />
       </Abschnitt>
 
       <Abschnitt titel="Verlosung" hinweis="Ohne Verlosung: Kopplung auf „nein“, den Rest leer lassen.">
-        <JaNein name="verlosung" text="Verlosung unter den Teilnehmern" wert={a?.verlosung} />
+        <JaNein name="verlosung" text="Verlosung unter den Teilnehmern" wert={w.verlosung} />
         <JaNein
           name="gekoppelt"
           text="Verlosung an die Werbe-Einwilligung gekoppelt"
-          wert={a?.verlosung_an_werbung_gekoppelt}
+          wert={w.verlosung_an_werbung_gekoppelt}
           info="Ja: Nur wer Werbung zustimmt, kommt in den Lostopf. Ohne Verlosung immer nein. Bis der Anwalt das geklärt hat: nein."
         />
         <Textwahl
           name="textVerlosung"
           text="Text der Verlosung"
           versionen={auswahl.texte.verlosung}
-          wert={a?.text_verlosung_id}
+          wert={w.text_verlosung_id}
           ohne="Keiner, nur ohne Verlosung"
         />
         <p>
           <label>
             Preis der Verlosung, ohne Namen von Personen{" "}
-            <input type="text" name="verlosungPreis" maxLength={200} defaultValue={a?.verlosung_preis ?? undefined} />
+            <input type="text" name="verlosungPreis" maxLength={200} defaultValue={w.verlosung_preis ?? undefined} />
           </label>
         </p>
-        <Optional name="verlosungGewinner" text="Zahl der Gewinner" wert={a?.verlosung_gewinner} min={1} max={10} />
+        <Optional name="verlosungGewinner" text="Zahl der Gewinner" wert={w.verlosung_gewinner} min={1} max={10} />
         <Optional
           name="verlosungAntwortTage"
           text="Antwortfrist der Gewinner in Tagen"
-          wert={a?.verlosung_antwort_tage}
+          wert={w.verlosung_antwort_tage}
           min={1}
           info="So lange hat ein Gewinner Zeit, sich zu melden. Danach kann jemand nachrücken."
         />
         <Optional
           name="fristGewinnerTage"
           text="Nachrückfrist in Tagen"
-          wert={a?.frist_gewinner_tage}
+          wert={w.frist_gewinner_tage}
           min={1}
           info="So lange nach der Ziehung kann jemand nachrücken. Bis dahin löschen wir die Gewinner nicht."
         />
