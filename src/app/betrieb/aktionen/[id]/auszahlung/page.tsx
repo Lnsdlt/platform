@@ -8,15 +8,17 @@ import { Suspense } from "react";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import {
   auszahlungslisteLesen,
+  buchungPruefen,
   GRUENDE_JE_ART,
-  istBuchungsart,
+  stand,
   vorschauNach,
+  type Buchung,
   type Auszahlungsliste,
   type AuszahlungsZeile,
   type Buchungsart,
 } from "@/lib/betrieb/auszahlung";
-import { centAlsEingabe, euroInCent } from "@/lib/betrieb/eingaben";
-import { KORREKTUR_GRUENDE, KORREKTUR_GRUND_TEXT, type KorrekturGrund } from "@/lib/betrieb/korrekturgruende";
+import { centAlsEingabe } from "@/lib/betrieb/eingaben";
+import { KORREKTUR_GRUND_TEXT } from "@/lib/betrieb/korrekturgruende";
 import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { euro } from "@/lib/geld";
 import { euroMitVorzeichen } from "@/lib/geld-vorzeichen";
@@ -83,20 +85,32 @@ function Tabelle({ zeilen }: { zeilen: AuszahlungsZeile[] }) {
   );
 }
 
-const ART_TEXT: Record<Buchungsart, { titel: string; knopf: string; betrag: string }> = {
-  auszahlung: { titel: "Auszahlung vermerken", knopf: "Weiter", betrag: "Ausgezahlt in Euro" },
-  kuerzen: { titel: "Anspruch kürzen", knopf: "Weiter", betrag: "Weniger in Euro" },
-  rueckzahlung: { titel: "Rückzahlung vermerken", knopf: "Weiter", betrag: "Zurückerhalten in Euro" },
-  erhoehen: { titel: "Anspruch erhöhen", knopf: "Weiter", betrag: "Mehr in Euro" },
+const ART_TEXT: Record<Buchungsart, { titel: string; betrag: string }> = {
+  auszahlung: { titel: "Auszahlung vermerken", betrag: "Ausgezahlt in Euro" },
+  kuerzen: { titel: "Anspruch kürzen", betrag: "Weniger in Euro" },
+  rueckzahlung: { titel: "Rückzahlung oder Tippfehler ausgleichen", betrag: "Abziehen in Euro" },
+  erhoehen: { titel: "Anspruch erhöhen", betrag: "Mehr in Euro" },
 };
 
 const FELDER = "grid gap-3 sm:grid-cols-2 [&_label]:flex [&_label]:flex-col [&_label]:gap-1 [&_p]:m-0!";
 
 /** Eine Buchung als GET-Formular: Erst die Vorschau mit Restbetrag, dann speichern (ohne JavaScript). */
-function BuchungFormular({ z, art, heute }: { z: AuszahlungsZeile; art: Buchungsart; heute: string }) {
+function BuchungFormular({
+  z,
+  art,
+  heute,
+  fehler,
+}: {
+  z: AuszahlungsZeile;
+  art: Buchungsart;
+  heute: string;
+  /** Eingaben einer abgelehnten Vorschau: Das Formular steht dann offen und behält sie. */
+  fehler?: Record<string, string | undefined>;
+}) {
   const t = ART_TEXT[art];
+  const hinweis = `hinweis-${art}-${z.abrechnung_verein_id}`;
   return (
-    <details className="group border-t border-linie-stark">
+    <details className="group border-t border-linie-stark" open={!!fehler}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 text-[14px] font-semibold [&::-webkit-details-marker]:hidden">
         {t.titel}
         <span aria-hidden="true" className="ml-auto text-[18px] leading-none text-grau transition-transform group-open:rotate-45">+</span>
@@ -104,6 +118,11 @@ function BuchungFormular({ z, art, heute }: { z: AuszahlungsZeile; art: Buchungs
       <form method="get" className="flex flex-col gap-3 pb-3">
         <input type="hidden" name="v" value={z.abrechnung_verein_id} />
         <input type="hidden" name="art" value={art} />
+        {fehler && (
+          <p id={hinweis} role="alert" className="m-0! text-[14px] font-semibold text-fehler">
+            {FEHLER_TEXT}
+          </p>
+        )}
         <div className={FELDER}>
           <p>
             <label>
@@ -113,8 +132,10 @@ function BuchungFormular({ z, art, heute }: { z: AuszahlungsZeile; art: Buchungs
                 required
                 inputMode="decimal"
                 pattern="\d{1,8}(,\d{1,2})?"
+                title="Betrag mit Komma, ohne Punkt, z. B. 12,50"
                 autoComplete="off"
-                defaultValue={art === "auszahlung" && z.offen_cent > 0 ? centAlsEingabe(z.offen_cent) : undefined}
+                aria-describedby={fehler ? hinweis : undefined}
+                defaultValue={fehler?.betrag ?? (art === "auszahlung" && z.offen_cent > 0 ? centAlsEingabe(z.offen_cent) : undefined)}
               />
             </label>
           </p>
@@ -122,7 +143,7 @@ function BuchungFormular({ z, art, heute }: { z: AuszahlungsZeile; art: Buchungs
             <p>
               <label>
                 Grund
-                <select name="grund" required defaultValue="">
+                <select name="grund" required defaultValue={fehler?.grund ?? ""}>
                   <option value="">Bitte wählen</option>
                   {GRUENDE_JE_ART[art].map((g) => (
                     <option key={g} value={g}>
@@ -136,14 +157,14 @@ function BuchungFormular({ z, art, heute }: { z: AuszahlungsZeile; art: Buchungs
             <p>
               <label>
                 Datum
-                <input type="date" name="datum" required defaultValue={heute} max={heute} />
+                <input type="date" name="datum" required defaultValue={fehler?.datum ?? heute} max={heute} />
               </label>
             </p>
           )}
         </div>
         <p className="m-0">
           <button type="submit" className={KNOPF_NEBEN}>
-            {t.knopf}
+            Weiter
             <span className="sr-only"> zu {t.titel} für {z.verein}</span>
           </button>
         </p>
@@ -153,7 +174,18 @@ function BuchungFormular({ z, art, heute }: { z: AuszahlungsZeile; art: Buchungs
 }
 
 /** Ein Verein als Karte: Anspruch · ausgezahlt · offen, darunter die Handlungen und der Verlauf. */
-function Verein({ z, heute, gespeichert }: { z: AuszahlungsZeile; heute: string; gespeichert: boolean }) {
+function Verein({
+  z,
+  heute,
+  gespeichert,
+  fehler,
+}: {
+  z: AuszahlungsZeile;
+  heute: string;
+  gespeichert: boolean;
+  fehler?: { art: string; werte: Record<string, string | undefined> };
+}) {
+  const f = (art: Buchungsart) => (fehler?.art === art ? fehler.werte : undefined);
   const verlauf = z.korrekturen.length + z.vermerke.length;
   return (
     <section
@@ -176,16 +208,16 @@ function Verein({ z, heute, gespeichert }: { z: AuszahlungsZeile; heute: string;
         {z.korrekturen_cent !== 0 && ` · Korrekturen ${euroMitVorzeichen(z.korrekturen_cent, true)}`}
       </p>
       <div className="flex max-w-[640px] flex-col">
-        <BuchungFormular z={z} art="auszahlung" heute={heute} />
-        <BuchungFormular z={z} art="kuerzen" heute={heute} />
-        <details className="group border-t border-linie-stark">
+        <BuchungFormular z={z} art="auszahlung" heute={heute} fehler={f("auszahlung")} />
+        <BuchungFormular z={z} art="kuerzen" heute={heute} fehler={f("kuerzen")} />
+        <details className="group border-t border-linie-stark" open={fehler?.art === "rueckzahlung" || fehler?.art === "erhoehen"}>
           <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-3 text-[14px] ${META} [&::-webkit-details-marker]:hidden`}>
-            Seltener: Rückzahlung, Anspruch erhöhen
+            Seltener: Rückzahlung, Tippfehler, Anspruch erhöhen
             <span aria-hidden="true" className="ml-auto text-[18px] leading-none text-grau transition-transform group-open:rotate-45">+</span>
           </summary>
           <div className="flex flex-col pl-3">
-            <BuchungFormular z={z} art="rueckzahlung" heute={heute} />
-            <BuchungFormular z={z} art="erhoehen" heute={heute} />
+            <BuchungFormular z={z} art="rueckzahlung" heute={heute} fehler={f("rueckzahlung")} />
+            <BuchungFormular z={z} art="erhoehen" heute={heute} fehler={f("erhoehen")} />
           </div>
         </details>
         {verlauf > 0 && (
@@ -197,7 +229,7 @@ function Verein({ z, heute, gespeichert }: { z: AuszahlungsZeile; heute: string;
             <ul className="m-0 list-none p-0 pb-2 text-[14px]">
               {z.vermerke.map((v, i) => (
                 <li key={`v${i}`}>
-                  {tagText(v.datum)}: {v.betrag_cent >= 0 ? "ausgezahlt" : "zurückerhalten"} {euro(Math.abs(v.betrag_cent))}
+                  {tagText(v.datum)}: {v.betrag_cent >= 0 ? "ausgezahlt" : "abgezogen"} {euro(Math.abs(v.betrag_cent))}
                 </li>
               ))}
               {z.korrekturen.map((k, i) => (
@@ -214,33 +246,25 @@ function Verein({ z, heute, gespeichert }: { z: AuszahlungsZeile; heute: string;
   );
 }
 
-interface Anfrage {
-  v: string;
-  art: Buchungsart;
-  betrag: string;
-  cent: number;
-  grund?: KorrekturGrund;
-  datum?: string;
-}
+const FEHLER_TEXT = "Bitte den Betrag mit Komma angeben (z. B. 12,50) und Grund oder Datum wählen.";
 
-/** Vorschau-Werte aus der Adresse; ungültig ergibt null (dann keine Vorschau, nur ein Hinweis). */
-function anfrageLesen(q: Record<string, string | string[] | undefined>): Anfrage | null | "fehler" {
+type Anfrage =
+  | { art: "keine" }
+  | { art: "fehler"; v: string; buchungsart: string; werte: Record<string, string | undefined> }
+  | { art: "ok"; v: string; b: Buchung };
+
+/** Vorschau-Werte aus der Adresse, mit derselben Prüfung wie beim Speichern. */
+function anfrageLesen(q: Record<string, string | string[] | undefined>): Anfrage {
   const eins = (k: string) => (Array.isArray(q[k]) ? q[k]![0] : q[k]) as string | undefined;
-  if (!eins("v")) return null;
-  const art = eins("art");
-  const betrag = eins("betrag") ?? "";
-  const cent = euroInCent(betrag);
-  if (!istBuchungsart(art) || cent === null || cent <= 0) return "fehler";
-  const g = eins("grund");
-  const grund = (KORREKTUR_GRUENDE as readonly string[]).includes(g ?? "") ? (g as KorrekturGrund) : undefined;
-  if ((art === "kuerzen" || art === "erhoehen") && (!grund || !GRUENDE_JE_ART[art].includes(grund))) return "fehler";
-  const datum = eins("datum");
-  if ((art === "auszahlung" || art === "rueckzahlung") && !datum) return "fehler";
-  return { v: eins("v")!, art, betrag, cent, grund, datum };
+  const v = eins("v");
+  if (!v) return { art: "keine" };
+  const werte = { betrag: eins("betrag"), grund: eins("grund"), datum: eins("datum") };
+  const b = buchungPruefen({ art: eins("art"), ...werte });
+  return b ? { art: "ok", v, b } : { art: "fehler", v, buchungsart: eins("art") ?? "", werte };
 }
 
 /** Prüfen vor dem Speichern: was sich ändert und welcher Rest bleibt. */
-function Vorschau({ l, a, z }: { l: Auszahlungsliste; a: Anfrage; z: AuszahlungsZeile }) {
+function Vorschau({ l, a, z }: { l: Auszahlungsliste; a: Buchung; z: AuszahlungsZeile }) {
   const n = vorschauNach(z, a.art, a.cent);
   const t = ART_TEXT[a.art];
   return (
@@ -252,25 +276,44 @@ function Vorschau({ l, a, z }: { l: Auszahlungsliste; a: Anfrage; z: Auszahlungs
         <p className="m-0 text-[15px]">
           {a.art === "auszahlung" || a.art === "rueckzahlung" ? `${euro(a.cent)} am ${tagText(a.datum!)}` : `${euro(a.cent)}, ${KORREKTUR_GRUND_TEXT[a.grund!]}`}
         </p>
-        <dl className="m-0 grid max-w-[480px] grid-cols-[1fr_auto_auto] gap-x-4 gap-y-1 text-[15px] tabular-nums">
-          <dt className={META}> </dt>
-          <dd className={`m-0 text-right ${META} text-[13px]`}>jetzt</dd>
-          <dd className={`m-0 text-right ${META} text-[13px]`}>danach</dd>
-          <dt>Anspruch</dt>
-          <dd className="m-0 text-right">{euro(z.summe_cent)}</dd>
-          <dd className="m-0 text-right">{euroMitVorzeichen(n.anspruch_cent)}</dd>
-          <dt>Ausgezahlt</dt>
-          <dd className="m-0 text-right">{euroMitVorzeichen(z.vermerkt_cent)}</dd>
-          <dd className="m-0 text-right">{euroMitVorzeichen(n.ausgezahlt_cent)}</dd>
-          <dt className="font-semibold">Offen</dt>
-          <dd className="m-0 text-right">{euroMitVorzeichen(z.offen_cent)}</dd>
-          <dd className="m-0 text-right font-semibold">{euroMitVorzeichen(n.offen_cent)}</dd>
-        </dl>
+        <table className="max-w-[480px] border-collapse text-[15px] tabular-nums">
+          <thead>
+            <tr>
+              <td />
+              <th scope="col" className={`px-0 pb-1 pl-4 text-right text-[13px] font-normal ${META}`}>
+                jetzt
+              </th>
+              <th scope="col" className={`px-0 pb-1 pl-4 text-right text-[13px] font-normal ${META}`}>
+                danach
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {(
+              [
+                ["Anspruch", euro(z.summe_cent), euroMitVorzeichen(n.anspruch_cent)],
+                ["Ausgezahlt", euroMitVorzeichen(z.vermerkt_cent), euroMitVorzeichen(n.ausgezahlt_cent)],
+                ["Offen", euroMitVorzeichen(z.offen_cent), euroMitVorzeichen(n.offen_cent)],
+              ] as const
+            ).map(([name, jetzt, danach]) => (
+              <tr key={name}>
+                <th scope="row" className={`py-0.5 pr-4 text-left ${name === "Offen" ? "font-semibold" : "font-normal"}`}>
+                  {name}
+                </th>
+                <td className="py-0.5 pl-4 text-right">{jetzt}</td>
+                <td className={`py-0.5 pl-4 text-right ${name === "Offen" ? "font-semibold" : ""}`}>{danach}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         {n.anspruchNegativ && (
           <p className="m-0 text-[14px] font-semibold text-fehler">Geht nicht: Der Anspruch fiele unter 0 €. Bitte den Betrag ändern.</p>
         )}
         {n.mehrAlsOffen && !n.anspruchNegativ && (
           <p className="m-0 text-[14px] font-semibold">Achtung: Das ist mehr als offen. Danach ist der Verein überzahlt.</p>
+        )}
+        {n.mehrZurueckAlsAusgezahlt && (
+          <p className="m-0 text-[14px] font-semibold">Achtung: Das ist mehr, als bisher ausgezahlt wurde.</p>
         )}
         <div className="flex flex-wrap items-center gap-4">
           {!n.anspruchNegativ && (
@@ -279,6 +322,7 @@ function Vorschau({ l, a, z }: { l: Auszahlungsliste; a: Anfrage; z: Auszahlungs
               <input type="hidden" name={FELD.abrechnungVerein} value={z.abrechnung_verein_id} />
               <input type="hidden" name={FELD.art} value={a.art} />
               <input type="hidden" name={FELD.betrag} value={a.betrag} />
+              <input type="hidden" name={FELD.stand} value={stand(z)} />
               {a.grund && <input type="hidden" name={FELD.grund} value={a.grund} />}
               {a.datum && <input type="hidden" name={FELD.datum} value={a.datum} />}
             </Formular>
@@ -293,18 +337,13 @@ function Vorschau({ l, a, z }: { l: Auszahlungsliste; a: Anfrage; z: Auszahlungs
   );
 }
 
-function Bereich({ l, anfrage, gespeichert }: { l: Auszahlungsliste; anfrage: Anfrage | null | "fehler"; gespeichert: string | undefined }) {
+function Bereich({ l, anfrage, gespeichert }: { l: Auszahlungsliste; anfrage: Anfrage; gespeichert: string | undefined }) {
   if (!l.vereine || !l.eingefroren_am)
     return <p className="m-0 text-[14px]">Die Abrechnung dieser Aktion ist noch nicht eingefroren. Die Auszahlungsliste gibt es erst danach.</p>;
-  const ziel = anfrage && anfrage !== "fehler" ? l.vereine.find((z) => z.abrechnung_verein_id === anfrage.v) : undefined;
+  const ziel = anfrage.art === "ok" ? l.vereine.find((z) => z.abrechnung_verein_id === anfrage.v) : undefined;
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      {anfrage === "fehler" && (
-        <p role="alert" className="m-0 text-[14px] font-semibold text-fehler">
-          Bitte einen Betrag über 0 € mit höchstens zwei Nachkommastellen und, je nach Art, Grund oder Datum angeben.
-        </p>
-      )}
-      {anfrage && anfrage !== "fehler" && ziel && <Vorschau l={l} a={anfrage} z={ziel} />}
+      {anfrage.art === "ok" && ziel && <Vorschau l={l} a={anfrage.b} z={ziel} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="m-0 text-[14px]">Eingefroren am {zeitpunkt(new Date(l.eingefroren_am))}.</p>
         {/* Herunterladen ist eine Datei, kein Seitenwechsel: gewöhnlicher Link. */}
@@ -330,7 +369,13 @@ function Bereich({ l, anfrage, gespeichert }: { l: Auszahlungsliste; anfrage: An
               Je Verein
             </h2>
             {l.vereine.map((z) => (
-              <Verein key={z.abrechnung_verein_id} z={z} heute={berlinTag(new Date())} gespeichert={gespeichert === z.abrechnung_verein_id} />
+              <Verein
+                key={z.abrechnung_verein_id}
+                z={z}
+                heute={berlinTag(new Date())}
+                gespeichert={gespeichert === z.abrechnung_verein_id}
+                fehler={anfrage.art === "fehler" && anfrage.v === z.abrechnung_verein_id ? { art: anfrage.buchungsart, werte: anfrage.werte } : undefined}
+              />
             ))}
           </section>
         </>

@@ -441,6 +441,7 @@ describe("Mandantentrennung", () => {
       "betreiber_benachrichtigungen",
       "betreiber_benachrichtigungen_offen",
       "betreiber_bericht",
+      "betreiber_buchen",
       "betreiber_code_pruefen",
       "betreiber_einladen",
       "betreiber_einrichten",

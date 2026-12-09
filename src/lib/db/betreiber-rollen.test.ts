@@ -58,6 +58,7 @@ const FUNKTIONEN: Record<string, string[]> = {
     "intern.betreiber_benachrichtigungen",
     "intern.betreiber_benachrichtigungen_offen",
     "intern.betreiber_bericht",
+    "intern.betreiber_buchen",
     "intern.betreiber_code_pruefen",
     "intern.betreiber_einladen",
     "intern.betreiber_einrichten",

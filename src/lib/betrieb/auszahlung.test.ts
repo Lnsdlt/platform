@@ -23,6 +23,7 @@ import {
   auszahlungslisteLesen,
   auszahlungVermerken,
   buchen,
+  buchungPruefen,
   csvBetrag,
   csvDateiname,
   csvText,
@@ -319,16 +320,38 @@ describe("Auszahlungsliste (Abschnitt 8)", () => {
 });
 
 describe("Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6)", () => {
-  const buche = (b: Betreiber, rv: string, art: string, betrag: string, mehr: { grund?: string; datum?: string } = {}) =>
-    buchen(b.d, { ...b.g, abrechnungVereinId: rv, art, betrag, grund: mehr.grund ?? null, datum: mehr.datum ?? null });
+  /** Aktueller Stand eines Vereins wie in der Vorschau: Zahl seiner Einträge. */
+  const standJetzt = async (rv: string) => {
+    const [{ n }] = await db.sql`
+      select (select count(*) from abrechnung_korrektur where abrechnung_verein_id = ${rv})
+           + (select count(*) from auszahlung_vermerk where abrechnung_verein_id = ${rv}) as n`;
+    return String(n);
+  };
+  const buche = async (
+    b: Betreiber,
+    rv: string,
+    art: string,
+    betrag: string,
+    mehr: { grund?: string; datum?: string; stand?: string } = {},
+  ) =>
+    buchen(b.d, {
+      ...b.g,
+      abrechnungVereinId: rv,
+      art,
+      betrag,
+      grund: mehr.grund ?? null,
+      datum: mehr.datum ?? null,
+      stand: mehr.stand ?? (await standJetzt(rv).catch(() => "0")),
+    });
+  const ohneAktion = (x: unknown) => ({ art: (x as { art: string }).art });
 
   it("leitet das Vorzeichen aus der Art ab: Auszahlung plus, Kürzen minus, Rückzahlung minus, Erhöhen plus", async () => {
     const s = await szenario();
     const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
-    expect(await buche(s.b, rv, "auszahlung", "5", { datum: heute() })).toEqual({ art: "erledigt" });
-    expect(await buche(s.b, rv, "kuerzen", "2,50", { grund: "rueckforderung" })).toEqual({ art: "erledigt" });
-    expect(await buche(s.b, rv, "rueckzahlung", "1", { datum: heute() })).toEqual({ art: "erledigt" });
-    expect(await buche(s.b, rv, "erhoehen", "0,50", { grund: "nachzahlung" })).toEqual({ art: "erledigt" });
+    expect(await buche(s.b, rv, "auszahlung", "5", { datum: heute() })).toMatchObject({ art: "erledigt", aktionId: s.aktion });
+    expect(await buche(s.b, rv, "kuerzen", "2,50", { grund: "rueckforderung" })).toMatchObject({ art: "erledigt" });
+    expect(await buche(s.b, rv, "rueckzahlung", "1", { datum: heute() })).toMatchObject({ art: "erledigt" });
+    expect(await buche(s.b, rv, "erhoehen", "0,50", { grund: "nachzahlung" })).toMatchObject({ art: "erledigt" });
     const z = await zeile(s.b, s.aktion, s.a.name);
     expect(z.vermerke.map((v) => v.betrag_cent)).toEqual([500, -100]);
     expect(z.korrekturen.map((k) => k.betrag_cent)).toEqual([-250, 50]);
@@ -339,7 +362,7 @@ describe("Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6)", () => {
   it("nimmt nur positive Beträge, passende Gründe und bei Vermerken ein Datum", async () => {
     const s = await szenario();
     const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
-    for (const betrag of ["0", "-3", "3,999", "", "abc"]) {
+    for (const betrag of ["0", "-3", "−3", "+3", "1.000", "3.50", "3,999", "", "abc"]) {
       expect(await buche(s.b, rv, "auszahlung", betrag, { datum: heute() }), betrag).toEqual({ art: "eingabe_fehler" });
     }
     expect(await buche(s.b, rv, "kuerzen", "1", { grund: "nachzahlung" })).toEqual({ art: "eingabe_fehler" });
@@ -369,6 +392,85 @@ describe("Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6)", () => {
     expect(vorschauNach(vorher, "kuerzen", 901).anspruchNegativ).toBe(true);
     expect(vorschauNach(vorher, "auszahlung", 901).mehrAlsOffen).toBe(true);
     expect(vorschauNach(vorher, "auszahlung", 900).mehrAlsOffen).toBe(false);
+  });
+
+  it("die Vorschau rechnet für jede Art wie die Datenbank danach", async () => {
+    const s = await szenario();
+    const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
+    for (const [art, mehr] of [
+      ["erhoehen", { grund: "nachzahlung" }],
+      ["auszahlung", { datum: heute() }],
+      ["rueckzahlung", { datum: heute() }],
+    ] as const) {
+      const vorher = await zeile(s.b, s.aktion, s.a.name);
+      const n = vorschauNach(vorher, art, 125);
+      expect(ohneAktion(await buche(s.b, rv, art, "1,25", mehr)), art).toEqual({ art: "erledigt" });
+      const nachher = await zeile(s.b, s.aktion, s.a.name);
+      expect([n.anspruch_cent, n.ausgezahlt_cent, n.offen_cent], art).toEqual([
+        nachher.summe_cent,
+        nachher.vermerkt_cent,
+        nachher.offen_cent,
+      ]);
+    }
+    expect(vorschauNach(await zeile(s.b, s.aktion, s.a.name), "rueckzahlung", 1).mehrZurueckAlsAusgezahlt).toBe(true);
+  });
+
+  it("zweimal dieselbe Vorschau gespeichert ergibt nur einen Eintrag (Zurück, Doppelklick)", async () => {
+    const s = await szenario();
+    const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
+    const st = await standJetzt(rv);
+    expect(ohneAktion(await buche(s.b, rv, "auszahlung", "5", { datum: heute(), stand: st }))).toEqual({ art: "erledigt" });
+    expect(await buche(s.b, rv, "auszahlung", "5", { datum: heute(), stand: st })).toEqual({ art: "stand_geaendert" });
+    expect((await zeile(s.b, s.aktion, s.a.name)).vermerke).toHaveLength(1);
+  });
+
+  it("gleichzeitig gespeichert: nur eine Buchung je Stand", async () => {
+    const s = await szenario();
+    const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
+    const st = await standJetzt(rv);
+    const r = await Promise.all([
+      buche(s.b, rv, "auszahlung", "5", { datum: heute(), stand: st }),
+      buche(s.b, rv, "kuerzen", "1", { grund: "sonstiges", stand: st }),
+    ]);
+    expect(r.map((x) => x.art).sort()).toEqual(["erledigt", "stand_geaendert"]);
+    expect(await standJetzt(rv)).toBe("1");
+  });
+
+  it("ohne Stand, mit unbekannter Zeile oder Datum außerhalb wird nichts gespeichert", async () => {
+    const s = await szenario();
+    const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
+    for (const stand of ["", "x", "-1"]) {
+      expect(await buche(s.b, rv, "auszahlung", "1", { datum: heute(), stand }), stand).toEqual({ art: "eingabe_fehler" });
+    }
+    expect(await buche(s.b, crypto.randomUUID(), "auszahlung", "1", { datum: heute(), stand: "0" })).toEqual({
+      art: "nicht_gefunden",
+    });
+    expect(await buche(s.b, "x", "auszahlung", "1", { datum: heute() })).toEqual({ art: "nicht_gefunden" });
+    const morgen = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+    expect(await buche(s.b, rv, "auszahlung", "1", { datum: morgen })).toEqual({ art: "datum_fehler" });
+    expect(await buche(s.b, rv, "auszahlung", "1", { datum: "2020-01-01" })).toEqual({ art: "datum_fehler" });
+    expect(await standJetzt(rv)).toBe("0");
+  });
+});
+
+describe("Eingabe einer Buchung prüfen (Vorschau und Speichern gemeinsam)", () => {
+  it("nimmt gültige Eingaben und lehnt den Rest ab", () => {
+    expect(buchungPruefen({ art: "kuerzen", betrag: "2,50", grund: "rueckforderung", datum: undefined })).toEqual({
+      art: "kuerzen",
+      betrag: "2,50",
+      cent: 250,
+      grund: "rueckforderung",
+      datum: null,
+    });
+    expect(buchungPruefen({ art: "auszahlung", betrag: "5", grund: undefined, datum: "2026-12-01" })).toMatchObject({
+      cent: 500,
+      datum: "2026-12-01",
+    });
+    expect(buchungPruefen({ art: "auszahlung", betrag: "5", grund: undefined, datum: "abc" })).toBeNull();
+    expect(buchungPruefen({ art: "auszahlung", betrag: "5", grund: undefined, datum: undefined })).toBeNull();
+    expect(buchungPruefen({ art: "kuerzen", betrag: "1", grund: "nachzahlung", datum: undefined })).toBeNull();
+    expect(buchungPruefen({ art: "x", betrag: "1", grund: "sonstiges", datum: undefined })).toBeNull();
+    expect(buchungPruefen({ art: "erhoehen", betrag: "1.000", grund: "nachzahlung", datum: undefined })).toBeNull();
   });
 });
 

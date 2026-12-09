@@ -166,6 +166,8 @@ export interface Vorschau {
   anspruchNegativ: boolean;
   /** Es würde mehr ausgezahlt als offen ist. Erlaubt, aber auffällig. */
   mehrAlsOffen: boolean;
+  /** Mehr zurück, als bisher ausgezahlt war. Erlaubt, aber auffällig. */
+  mehrZurueckAlsAusgezahlt: boolean;
 }
 
 /**
@@ -182,28 +184,66 @@ export function vorschauNach(z: Pick<AuszahlungsZeile, "summe_cent" | "vermerkt_
     offen_cent: anspruch - ausgezahlt,
     anspruchNegativ: anspruch < 0,
     mehrAlsOffen: art === "auszahlung" && cent > z.summe_cent - z.vermerkt_cent,
+    mehrZurueckAlsAusgezahlt: art === "rueckzahlung" && ausgezahlt < 0,
   };
 }
 
-/** Buchung speichern: positiver Betrag, die Richtung kommt aus der Art. */
+/** Eine geprüfte Buchung: positiver Betrag in Cent und je nach Art Grund oder Datum. */
+export interface Buchung {
+  art: Buchungsart;
+  betrag: string;
+  cent: number;
+  grund: KorrekturGrund | null;
+  datum: string | null;
+}
+
+/**
+ * Prüft die Eingabe einer Buchung. Dieselbe Prüfung für die Vorschau und das Speichern, damit beide
+ * nicht auseinanderlaufen. Ob das Datum zwischen Einfrieren und heute liegt, prüft die Datenbank.
+ */
+export function buchungPruefen(e: { art: unknown; betrag: unknown; grund: unknown; datum: unknown }): Buchung | null {
+  const cent = euroInCent(e.betrag);
+  if (!istBuchungsart(e.art) || cent === null || cent <= 0) return null;
+  if (e.art === "kuerzen" || e.art === "erhoehen") {
+    if (!istKorrekturGrund(e.grund) || !GRUENDE_JE_ART[e.art].includes(e.grund)) return null;
+    return { art: e.art, betrag: String(e.betrag).trim(), cent, grund: e.grund, datum: null };
+  }
+  const tag = datum(e.datum);
+  if (!tag) return null;
+  return { art: e.art, betrag: String(e.betrag).trim(), cent, grund: null, datum: tag };
+}
+
+/** Stand eines Vereins für die Vorschau: Zahl seiner Einträge. Ändert er sich, gilt die Vorschau nicht mehr. */
+export function stand(z: Pick<AuszahlungsZeile, "korrekturen" | "vermerke">): number {
+  return z.korrekturen.length + z.vermerke.length;
+}
+
+/**
+ * Buchung speichern, nur wenn der Stand noch der aus der Vorschau ist (HTF47, gegen doppeltes
+ * Speichern). Gibt die Aktion der Zeile zurück, damit die Oberfläche dorthin zurückführt.
+ */
 export async function buchen(
   d: BetriebsAbhaengigkeiten,
-  e: Grundlage & { abrechnungVereinId: unknown; art: unknown; betrag: unknown; grund: unknown; datum: unknown },
-): Promise<Ergebnis> {
+  e: Grundlage & { abrechnungVereinId: unknown; art: unknown; betrag: unknown; grund: unknown; datum: unknown; stand: unknown },
+): Promise<Ergebnis<{ aktionId: string }>> {
   const pw = vorpruefung(d, e);
   if (typeof pw !== "string") return pw;
   const id = kennung(e.abrechnungVereinId);
   if (!id) return { art: "nicht_gefunden" };
-  const cent = euroInCent(e.betrag);
-  if (!istBuchungsart(e.art) || cent === null || cent <= 0) return { art: "eingabe_fehler" };
-  const wert = vorzeichenCent(e.art, cent);
-  if (e.art === "kuerzen" || e.art === "erhoehen") {
-    if (!istKorrekturGrund(e.grund) || !GRUENDE_JE_ART[e.art].includes(e.grund)) return { art: "eingabe_fehler" };
-    return korrekturCent(d, pw, id, wert, e.grund);
-  }
-  const tag = datum(e.datum);
-  if (!tag) return { art: "eingabe_fehler" };
-  return vermerkCent(d, pw, id, wert, tag);
+  const b = buchungPruefen(e);
+  const st = typeof e.stand === "string" && /^\d{1,6}$/.test(e.stand) ? Number(e.stand) : null;
+  if (!b || st === null) return { art: "eingabe_fehler" };
+  const r = await huelle(
+    d,
+    async (tx) => {
+      const [{ x }] = await tx`
+        select intern.betreiber_buchen(${pw}, ${d.adressen}, ${id}, ${b.art}, ${b.cent}, ${b.grund}, ${b.datum}::date, ${st}) as x`;
+      return x as { id: string; aktion_id: string } | null;
+    },
+    (code) => (code === "HTF47" ? "stand_geaendert" : auszahlungZusatz(code)),
+  );
+  if ("ablehnung" in r) return { art: r.ablehnung! };
+  return r.wert ? { art: "erledigt", aktionId: r.wert.aktion_id } : { art: "ungueltig" };
 }
 
 // ---- CSV (Abschnitt 8) ----

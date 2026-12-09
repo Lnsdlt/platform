@@ -101,6 +101,7 @@ export const AKTIONSFELDER = [
 export const FELD = {
   aktion: "aktion",
   art: "art",
+  stand: "stand",
   sponsorId: "sponsor_id",
   name: "name",
   verein: "verein",

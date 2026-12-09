@@ -160,23 +160,25 @@ export async function einfrierenAktion(_v: AktionsAntwort | null, f: FormData): 
   return handlung("betrieb_einfrieren", (d, g) => abrechnungEinfrieren(d, { ...g, aktionId: f.get(FELD.aktion) }));
 }
 
-/** Vermerk zur Auszahlung: Datum und Betrag mit Vorzeichen (Plan 4b, Abschnitt 8). */
-/** Buchung ohne Vorzeichen nach der Vorschau; danach zurück auf die Liste ohne Vorschau (docs/plan-pilot.md, PR 6). */
+/** Buchung ohne Vorzeichen nach der Vorschau; danach zurück zum Verein (docs/plan-pilot.md, PR 6). */
 export async function buchenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
-  const antwort = await handlung("betrieb_buchen", (d, g) =>
-    buchen(d, {
+  let ziel: string | undefined;
+  const verein = f.get(FELD.abrechnungVerein);
+  const antwort = await handlung("betrieb_buchen", async (d, g) => {
+    const r = await buchen(d, {
       ...g,
-      abrechnungVereinId: f.get(FELD.abrechnungVerein),
+      abrechnungVereinId: verein,
       art: f.get(FELD.art),
       betrag: f.get(FELD.betrag),
       grund: f.get(FELD.grund),
       datum: f.get(FELD.datum),
-    }),
-  );
-  const aktion = f.get(FELD.aktion);
-  if (antwort === "erledigt" && typeof aktion === "string" && /^[0-9a-f-]{36}$/.test(aktion)) {
-    redirect(`/betrieb/aktionen/${aktion}/auszahlung?gespeichert=${encodeURIComponent(String(f.get(FELD.abrechnungVerein)))}`);
-  }
+      stand: f.get(FELD.stand),
+    });
+    // Die Aktion liefert die gespeicherte Zeile, nicht das Formular.
+    if (r.art === "erledigt") ziel = `/betrieb/aktionen/${r.aktionId}/auszahlung?gespeichert=${encodeURIComponent(String(verein))}#verein-${encodeURIComponent(String(verein))}`;
+    return r;
+  });
+  if (antwort === "erledigt" && ziel) redirect(ziel);
   return antwort;
 }
 
