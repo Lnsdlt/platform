@@ -6,9 +6,15 @@ import { KAMPAGNENTYP_TEXT } from "./texte";
 // Felder einer Aktion (Plan 4a, Abschnitt 4). Kein Feld hat einen Standardwert oder eine
 // Vorauswahl: Beim Anlegen ist alles leer, beim Ändern steht der gespeicherte Wert. Einzige
 // Ausnahme: Wählt der Betreiber ausdrücklich eine frühere Aktion als Vorlage, stehen deren Regeln
-// vorausgefüllt (docs/plan-pilot.md, Entscheidung 2). Gegliedert in
-// Abschnitte, damit das lange Formular lesbar bleibt; alle Felder bleiben sichtbar, weil auch ohne
-// Verlosung die Kopplung ausdrücklich mit „nein“ gesetzt wird.
+// vorausgefüllt (docs/plan-pilot.md, Entscheidung 2). Pflicht sind nur die Felder des Einstiegs
+// (mit * gekennzeichnet); Felder, die nur mit „ja“ gelten, erscheinen erst dann.
+
+/** Sichtbare Kennzeichnung eines Pflichtfelds; für Bildschirmleser genügt `required`. */
+const Stern = () => (
+  <span aria-hidden="true" className="text-grau">
+    {" "}*
+  </span>
+);
 
 /** Das „i“ hinter einem Feldnamen. Antippen klappt die Erklärung auf (details/summary, ohne JavaScript). */
 function InfoKnopf({ feld }: { feld: string }) {
@@ -46,19 +52,38 @@ const MIT_INFO = "[&:has(details[open])_[data-info]]:block";
  * Erklärung stehen Name und „i“ in einer Zeile, die Erklärung darunter und dann das Feld; das Feld
  * ist über `aria-describedby` immer mit der Erklärung verbunden, auch wenn sie zugeklappt ist.
  */
-function Feld({ id, text, info, children }: { id: string; text: string; info?: React.ReactNode; children: React.ReactNode }) {
+function Feld({
+  id,
+  text,
+  info,
+  pflicht = false,
+  children,
+}: {
+  id: string;
+  text: string;
+  info?: React.ReactNode;
+  pflicht?: boolean;
+  children: React.ReactNode;
+}) {
   if (!info)
     return (
       <div>
         <label>
-          {text} {children}
+          <span>
+            {text}
+            {pflicht && <Stern />}
+          </span>{" "}
+          {children}
         </label>
       </div>
     );
   return (
     <div className={`flex min-w-0 flex-col gap-1 ${MIT_INFO}`}>
       <div className="flex items-center gap-0.5">
-        <label htmlFor={id}>{text}</label>
+        <label htmlFor={id}>
+          {text}
+          {pflicht && <Stern />}
+        </label>
         <InfoKnopf feld={text} />
       </div>
       <InfoText id={`${id}-info`}>{info}</InfoText>
@@ -143,7 +168,7 @@ function Zahl({ name, text, wert, min, max, info }: { name: string; text: string
 
 function Text({ name, text, wert, max, pflicht = true }: { name: string; text: string; wert?: string | null; max: number; pflicht?: boolean }) {
   return (
-    <Feld id={feldId(name)} text={text}>
+    <Feld id={feldId(name)} text={text} pflicht={pflicht}>
       <input type="text" name={name} required={pflicht} maxLength={max} defaultValue={wert ?? undefined} />
     </Feld>
   );
@@ -169,7 +194,7 @@ function Optional({ name, text, wert, min, max, info }: { name: string; text: st
 
 function Zeit({ name, text, wert }: { name: string; text: string; wert?: string }) {
   return (
-    <Feld id={feldId(name)} text={text}>
+    <Feld id={feldId(name)} text={text} pflicht>
       <input type="datetime-local" name={name} required defaultValue={wert && berlinAnzeige(new Date(wert))} />
     </Feld>
   );
@@ -178,7 +203,7 @@ function Zeit({ name, text, wert }: { name: string; text: string; wert?: string 
 function Euro({ name, text, wert, info }: { name: string; text: string; wert?: number | null; info?: React.ReactNode }) {
   return (
     <div>
-      <Feld id={feldId(name)} text={text} info={info}>
+      <Feld id={feldId(name)} text={text} info={info} pflicht>
         <input
           id={info ? feldId(name) : undefined}
           type="text"
@@ -215,13 +240,11 @@ function Textwahl({
   text,
   versionen,
   wert,
-  ohne,
 }: {
   name: string;
   text: string;
   versionen: Textversion[];
   wert?: string | null;
-  ohne?: string;
 }) {
   // Ohne gespeicherten Wert steht die Auswahl leer. Steht eine ältere Version (etwa aus einer
   // Vorlage), weist ein Satz auf die neueste hin; gewählt wird nie von selbst (Regel 6).
@@ -233,8 +256,7 @@ function Textwahl({
       <label>
         {text}{" "}
         <select name={name} defaultValue={wert ?? ""}>
-          <option value="">{ohne ?? "Bitte wählen"}
-          </option>
+          <option value="">Bitte wählen</option>
           {versionen.map((t) => (
             <option key={t.id} value={t.id}>
               Version {t.version}
@@ -302,10 +324,14 @@ export function AktionFelder({
   const w: Partial<AktionSeite> = { ...(a ?? {}), ...(vorlage ? regelnAusVorlage(vorlage) : {}) };
   return (
     <div className="flex flex-col gap-6">
+      <p className="m-0! text-[13px] text-grau">* Pflichtfeld</p>
       <Abschnitt titel="Sponsor und Angebot">
         <p>
           <label>
-            Sponsor{" "}
+            <span>
+              Sponsor
+              <Stern />
+            </span>{" "}
             <select name="sponsor" required defaultValue={w.sponsor_id ?? ""}>
               <option value="" disabled>
                 Bitte wählen
@@ -320,7 +346,10 @@ export function AktionFelder({
         </p>
         <p>
           <label>
-            Kampagnentyp{" "}
+            <span>
+              Kampagnentyp
+              <Stern />
+            </span>{" "}
             <select name="kampagnentyp" required defaultValue={w.kampagnentyp ?? ""} disabled={!!a}>
               <option value="" disabled>
                 Bitte wählen

@@ -103,6 +103,24 @@ describe("Einstieg (docs/plan-pilot.md, PR 4)", () => {
       for (const f of felder) expect(f, n).not.toContain("required");
     }
   });
+
+  it("blendet Verlosungs- und Altersfelder erst bei „ja“ ein (ohne JavaScript)", () => {
+    const h = html({});
+    // Der Bereich ist ohne „ja“ versteckt und hängt an einer :has-Regel auf die Wahl „ja“.
+    const verlosung = h.match(/<div data-nur-verlosung=""[^>]*>/)?.[0] ?? "";
+    expect(verlosung).toMatch(/\bhidden\b/);
+    expect(h).toContain("[&amp;:has(input[name=verlosung][value=ja]:checked)_[data-nur-verlosung]]:grid");
+    expect(h).toContain("[&amp;:has(input[name=altersabfrage][value=ja]:checked)_[data-nur-alter]]:block");
+    for (const n of ["verlosungPreis", "verlosungGewinner", "verlosungAntwortTage"]) {
+      const i = h.indexOf(`name="${n}"`);
+      expect(i, n).toBeGreaterThan(h.indexOf("data-nur-verlosung"));
+    }
+  });
+
+  it("kennzeichnet Pflichtfelder sichtbar mit *", () => {
+    expect(html({ teil: "einstieg" })).toContain("* Pflichtfeld");
+    expect((html({ teil: "einstieg" }).match(/aria-hidden="true"[^>]*> \*<\/span>/g) ?? []).length).toBe(7);
+  });
 });
 
 describe("Vorlage", () => {
