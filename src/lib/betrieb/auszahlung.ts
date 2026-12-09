@@ -2,7 +2,7 @@ import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { imBetreiberzugang } from "@/lib/db/vereinsvorgang";
 import { istTokenForm } from "@/lib/sicherheit/pruefwerte";
 import { berlinTag, tagText } from "@/lib/tag";
-import { datum, euroMitVorzeichenInCent } from "./eingaben";
+import { datum, euroInCent, euroMitVorzeichenInCent } from "./eingaben";
 import { KORREKTUR_GRUENDE, type KorrekturGrund } from "./korrekturgruende";
 import { huelle, kennung, vorpruefung, type Ablehnung, type Ergebnis, type Grundlage } from "./vereine";
 import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugang";
@@ -87,7 +87,10 @@ export async function korrekturEintragen(
   if (!id) return { art: "nicht_gefunden" };
   const cent = euroMitVorzeichenInCent(e.betrag);
   if (cent === null || !istKorrekturGrund(e.grund)) return { art: "eingabe_fehler" };
-  const grund = e.grund;
+  return korrekturCent(d, pw, id, cent, e.grund);
+}
+
+async function korrekturCent(d: BetriebsAbhaengigkeiten, pw: string, id: string, cent: number, grund: KorrekturGrund): Promise<Ergebnis> {
   const r = await huelle(
     d,
     async (tx) => {
@@ -113,6 +116,10 @@ export async function auszahlungVermerken(
   const cent = euroMitVorzeichenInCent(e.betrag);
   const tag = datum(e.datum);
   if (cent === null || !tag) return { art: "eingabe_fehler" };
+  return vermerkCent(d, pw, id, cent, tag);
+}
+
+async function vermerkCent(d: BetriebsAbhaengigkeiten, pw: string, id: string, cent: number, tag: string): Promise<Ergebnis> {
   const r = await huelle(
     d,
     async (tx) => {
@@ -124,6 +131,79 @@ export async function auszahlungVermerken(
   );
   if ("ablehnung" in r) return { art: r.ablehnung! };
   return r.wert ? { art: "erledigt" } : { art: "ungueltig" };
+}
+
+// ---- Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6) ----
+
+/**
+ * Was der Betreiber tut, statt ein Vorzeichen zu wählen: Auszahlung oder Rückzahlung vermerken
+ * (Vermerk plus oder minus), Anspruch kürzen oder erhöhen (Korrektur minus oder plus, mit Grund,
+ * Regel 12: immer ein neuer Eintrag).
+ */
+export const BUCHUNGSARTEN = ["auszahlung", "kuerzen", "rueckzahlung", "erhoehen"] as const;
+export type Buchungsart = (typeof BUCHUNGSARTEN)[number];
+
+/** Gründe, die zur Richtung einer Korrektur passen. */
+export const GRUENDE_JE_ART: Record<"kuerzen" | "erhoehen", readonly KorrekturGrund[]> = {
+  kuerzen: ["rueckforderung", "fehler_abrechnung", "sonstiges"],
+  erhoehen: ["nachzahlung", "fehler_abrechnung", "sonstiges"],
+};
+
+export function istBuchungsart(x: unknown): x is Buchungsart {
+  return typeof x === "string" && (BUCHUNGSARTEN as readonly string[]).includes(x);
+}
+
+/** Betrag mit Vorzeichen in Cent aus Art und positivem Betrag. */
+export function vorzeichenCent(art: Buchungsart, cent: number): number {
+  return art === "auszahlung" || art === "erhoehen" ? cent : -cent;
+}
+
+export interface Vorschau {
+  anspruch_cent: number;
+  ausgezahlt_cent: number;
+  offen_cent: number;
+  /** Der Anspruch fiele unter 0 €; die Datenbank lehnt das ab (HTF31). */
+  anspruchNegativ: boolean;
+  /** Es würde mehr ausgezahlt als offen ist. Erlaubt, aber auffällig. */
+  mehrAlsOffen: boolean;
+}
+
+/**
+ * Stand des Vereins nach der Buchung, nur zur Anzeige vor dem Speichern. Gespeichert und gerechnet
+ * wird danach in der Datenbank aus den Einträgen (Regel 10); ganze Cent (Regel 14).
+ */
+export function vorschauNach(z: Pick<AuszahlungsZeile, "summe_cent" | "vermerkt_cent">, art: Buchungsart, cent: number): Vorschau {
+  const wert = vorzeichenCent(art, cent);
+  const anspruch = art === "kuerzen" || art === "erhoehen" ? z.summe_cent + wert : z.summe_cent;
+  const ausgezahlt = art === "auszahlung" || art === "rueckzahlung" ? z.vermerkt_cent + wert : z.vermerkt_cent;
+  return {
+    anspruch_cent: anspruch,
+    ausgezahlt_cent: ausgezahlt,
+    offen_cent: anspruch - ausgezahlt,
+    anspruchNegativ: anspruch < 0,
+    mehrAlsOffen: art === "auszahlung" && cent > z.summe_cent - z.vermerkt_cent,
+  };
+}
+
+/** Buchung speichern: positiver Betrag, die Richtung kommt aus der Art. */
+export async function buchen(
+  d: BetriebsAbhaengigkeiten,
+  e: Grundlage & { abrechnungVereinId: unknown; art: unknown; betrag: unknown; grund: unknown; datum: unknown },
+): Promise<Ergebnis> {
+  const pw = vorpruefung(d, e);
+  if (typeof pw !== "string") return pw;
+  const id = kennung(e.abrechnungVereinId);
+  if (!id) return { art: "nicht_gefunden" };
+  const cent = euroInCent(e.betrag);
+  if (!istBuchungsart(e.art) || cent === null || cent <= 0) return { art: "eingabe_fehler" };
+  const wert = vorzeichenCent(e.art, cent);
+  if (e.art === "kuerzen" || e.art === "erhoehen") {
+    if (!istKorrekturGrund(e.grund) || !GRUENDE_JE_ART[e.art].includes(e.grund)) return { art: "eingabe_fehler" };
+    return korrekturCent(d, pw, id, wert, e.grund);
+  }
+  const tag = datum(e.datum);
+  if (!tag) return { art: "eingabe_fehler" };
+  return vermerkCent(d, pw, id, wert, tag);
 }
 
 // ---- CSV (Abschnitt 8) ----

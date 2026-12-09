@@ -22,10 +22,12 @@ import {
   auszahlungsCsv,
   auszahlungslisteLesen,
   auszahlungVermerken,
+  buchen,
   csvBetrag,
   csvDateiname,
   csvText,
   korrekturEintragen,
+  vorschauNach,
   type Auszahlungsliste,
 } from "./auszahlung";
 import { betreiberSitzungPruefwert, betriebsStartseite, type BetriebsAbhaengigkeiten } from "./zugang";
@@ -313,6 +315,60 @@ describe("Auszahlungsliste (Abschnitt 8)", () => {
     expect(p.map((x) => x.handlung).sort()).toEqual(["auszahlung_vermerkt", "korrektur_eingetragen"]);
     expect(p.find((x) => x.handlung === "korrektur_eingetragen")!.objekte).toEqual([s.aktion, s.a.av, k.id]);
     expect(p.find((x) => x.handlung === "auszahlung_vermerkt")!.objekte).toEqual([s.aktion, s.a.av, v.id]);
+  });
+});
+
+describe("Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6)", () => {
+  const buche = (b: Betreiber, rv: string, art: string, betrag: string, mehr: { grund?: string; datum?: string } = {}) =>
+    buchen(b.d, { ...b.g, abrechnungVereinId: rv, art, betrag, grund: mehr.grund ?? null, datum: mehr.datum ?? null });
+
+  it("leitet das Vorzeichen aus der Art ab: Auszahlung plus, Kürzen minus, Rückzahlung minus, Erhöhen plus", async () => {
+    const s = await szenario();
+    const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
+    expect(await buche(s.b, rv, "auszahlung", "5", { datum: heute() })).toEqual({ art: "erledigt" });
+    expect(await buche(s.b, rv, "kuerzen", "2,50", { grund: "rueckforderung" })).toEqual({ art: "erledigt" });
+    expect(await buche(s.b, rv, "rueckzahlung", "1", { datum: heute() })).toEqual({ art: "erledigt" });
+    expect(await buche(s.b, rv, "erhoehen", "0,50", { grund: "nachzahlung" })).toEqual({ art: "erledigt" });
+    const z = await zeile(s.b, s.aktion, s.a.name);
+    expect(z.vermerke.map((v) => v.betrag_cent)).toEqual([500, -100]);
+    expect(z.korrekturen.map((k) => k.betrag_cent)).toEqual([-250, 50]);
+    // 9 € − 2,50 € + 0,50 € = 7 €; ausgezahlt 5 € − 1 € = 4 €; offen 3 €.
+    expect(z).toMatchObject({ summe_cent: 700, vermerkt_cent: 400, offen_cent: 300 });
+  });
+
+  it("nimmt nur positive Beträge, passende Gründe und bei Vermerken ein Datum", async () => {
+    const s = await szenario();
+    const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
+    for (const betrag of ["0", "-3", "3,999", "", "abc"]) {
+      expect(await buche(s.b, rv, "auszahlung", betrag, { datum: heute() }), betrag).toEqual({ art: "eingabe_fehler" });
+    }
+    expect(await buche(s.b, rv, "kuerzen", "1", { grund: "nachzahlung" })).toEqual({ art: "eingabe_fehler" });
+    expect(await buche(s.b, rv, "erhoehen", "1", { grund: "rueckforderung" })).toEqual({ art: "eingabe_fehler" });
+    expect(await buche(s.b, rv, "auszahlung", "1")).toEqual({ art: "eingabe_fehler" });
+    expect(await buche(s.b, rv, "verschenken", "1", { datum: heute() })).toEqual({ art: "eingabe_fehler" });
+    expect((await zeile(s.b, s.aktion, s.a.name)).vermerke).toEqual([]);
+  });
+
+  it("Kürzen unter 0 € lehnt die Datenbank ab", async () => {
+    const s = await szenario();
+    const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
+    expect(await buche(s.b, rv, "kuerzen", "9,01", { grund: "fehler_abrechnung" })).toEqual({ art: "summe_negativ" });
+  });
+
+  it("die Vorschau rechnet wie die Datenbank danach", async () => {
+    const s = await szenario();
+    const vorher = await zeile(s.b, s.aktion, s.a.name);
+    const n = vorschauNach(vorher, "kuerzen", 250);
+    await buche(s.b, vorher.abrechnung_verein_id, "kuerzen", "2,50", { grund: "sonstiges" });
+    const nachher = await zeile(s.b, s.aktion, s.a.name);
+    expect({ a: n.anspruch_cent, z: n.ausgezahlt_cent, o: n.offen_cent }).toEqual({
+      a: nachher.summe_cent,
+      z: nachher.vermerkt_cent,
+      o: nachher.offen_cent,
+    });
+    expect(vorschauNach(vorher, "kuerzen", 901).anspruchNegativ).toBe(true);
+    expect(vorschauNach(vorher, "auszahlung", 901).mehrAlsOffen).toBe(true);
+    expect(vorschauNach(vorher, "auszahlung", 900).mehrAlsOffen).toBe(false);
   });
 });
 

@@ -100,6 +100,7 @@ export const AKTIONSFELDER = [
 
 export const FELD = {
   aktion: "aktion",
+  art: "art",
   sponsorId: "sponsor_id",
   name: "name",
   verein: "verein",
@@ -126,18 +127,13 @@ export const BEHALTEN = texte("Als geprüft vermerkt. Die Teilnahmen zählen wei
 export const EINGEFROREN = texte(
   "Die Abrechnung ist eingefroren. Streichen und Aufheben gehen nicht mehr; Korrekturen kommen als neue Einträge.",
 );
-export const KORREKTUR_EINGETRAGEN = {
-  ...texte("Die Korrektur ist eingetragen. Der Verein sieht sie mit Grund in seinem Stand."),
-  eingabe_fehler: "Bitte gib einen Betrag ungleich 0 mit höchstens zwei Nachkommastellen und einen Grund aus der Liste an.",
-};
-export const VERMERKT = {
-  ...texte("Der Vermerk ist eingetragen."),
-  eingabe_fehler: "Bitte gib ein Datum und einen Betrag ungleich 0 mit höchstens zwei Nachkommastellen an.",
+/** Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6). */
+export const GEBUCHT = {
+  ...texte("Gespeichert."),
+  eingabe_fehler: "Bitte einen Betrag über 0 € mit höchstens zwei Nachkommastellen und, je nach Art, Grund oder Datum angeben.",
 };
 export const AUSZAHLUNG_HINWEIS =
-  "Hometurf zahlt von Hand aus. Ein Vermerk ist nur ein Eintrag mit Datum und Betrag, keine Zahlung: plus für ausgezahlt, minus für zurückerhalten oder als Gegenbuchung zu einem Tippfehler. Nichts lässt sich ändern oder löschen, jeder Eintrag kommt neu dazu.";
-export const KORREKTUR_HINWEIS =
-  "Korrektur nach dem Stichtag: plus oder minus, mit Grund. Die Obergrenze gilt hier nicht, die Summe des Vereins fällt aber nie unter 0 €. Der Verein sieht Betrag und Grund in seinem Stand, eine Mail bekommt er nicht.";
+  "Hometurf zahlt von Hand aus. Hier vermerkst du nur, was gezahlt wurde. Der Anspruch fällt nie unter 0 €; die Obergrenze gilt für Korrekturen nicht. Der Verein sieht Korrekturen mit Grund in seinem Stand.";
 /** Anfang von EINFRIEREN_HINWEIS für den Bestätigungsdialog (BV5). */
 export const EINFRIEREN_KURZ =
   "Einfrieren rechnet je Verein mit Zusage gezählte und gestrichene Teilnahmen und den Grundbetrag. Danach lässt sich nichts mehr streichen.";
