@@ -44,7 +44,7 @@ export const HINZUGEFUEGT = texte("Hinzugefügt. Eingeladen wird erst per Knopf.
 export const ENTFERNT = texte("Der Verein ist aus der Aktion entfernt.");
 export const KENNUNG_GEAENDERT = texte("Die Kennung ist geändert.");
 export const EINGELADEN = texte("Eingeladen. Die Mail mit dem Link ist verschickt.");
-export const ALLE_EINGELADEN = texte("Alle noch nicht eingeladenen Vereine mit Ansprechperson sind eingeladen.");
+export const ALLE_EINGELADEN = texte("Die gezeigten Vereine sind eingeladen.");
 export const FREIGABE_ANGEFRAGT = {
   ...texte("Angefragt. Die Mail mit dem Link ist verschickt. Eine ältere offene Anfrage ist, falls es eine gab, widerrufen."),
   nicht_versandt: "Angefragt, aber die Mail ging nicht hinaus. Bitte frag noch einmal an, das widerruft diese Anfrage.",

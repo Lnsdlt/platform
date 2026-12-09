@@ -559,12 +559,16 @@ export async function kennungAendern(
  */
 export async function alleEinladen(
   d: VereinsAbhaengigkeiten,
-  e: Grundlage & { aktionId: unknown },
+  e: Grundlage & { aktionId: unknown; auswahl: unknown[] },
 ): Promise<Ergebnis<{ mails: Mail[]; unvollstaendig: boolean }>> {
   const pw = vorpruefung(d, e);
   if (typeof pw !== "string") return pw;
   const aktion = uuid(e.aktionId);
   if (!aktion) return { art: "nicht_gefunden" };
+  // Genau die Vereine aus der Vorschau (docs/plan-pilot.md, PR 5). Wer seither eingeladen,
+  // zurückgezogen oder ohne Ansprechperson ist, wird unten übersprungen.
+  const auswahl = new Set(e.auswahl.map(uuid).filter((x): x is string => x !== null));
+  if (auswahl.size === 0 || auswahl.size !== e.auswahl.length) return { art: "eingabe_fehler" };
   const seite = await imBetreiberzugang(d.sql, async (tx) => {
     const [{ seite }] = await tx`select intern.betreiber_aktion(${pw}, ${d.adressen}, ${aktion}) as seite`;
     return seite as AktionSeite | null;
@@ -578,7 +582,7 @@ export async function alleEinladen(
   // Sie haben einen Link und gelten als eingeladen (Abschnitt 3).
   const mails: Mail[] = [];
   for (const v of seite.vereine) {
-    if (v.eingeladen || v.zurueckgezogen || !v.ansprechperson) continue;
+    if (!auswahl.has(v.aktion_je_verein_id) || v.eingeladen || v.zurueckgezogen || !v.ansprechperson) continue;
     const linkToken = neuesToken();
     let r: Awaited<ReturnType<typeof huelle<MailDaten | null>>>;
     try {
