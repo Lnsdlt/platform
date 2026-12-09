@@ -1,4 +1,4 @@
-import { Hauptknopf } from "@/app/_bausteine/knoepfe";
+import { Hauptknopf, Nebenknopf } from "@/app/_bausteine/knoepfe";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -21,10 +21,10 @@ import { AUS_TEXT, LOGIN_TEXT } from "../../texte";
 import { AuskunftKnopf } from "../../vereine/auskunft-knopf";
 import { Formular } from "../../vereine/formular";
 import { Bestaetigung, MitErgebnis } from "./bestaetigung";
+import { EinladenVorschau } from "./einladen";
 import { AktionsKopf, Pruefliste, type PruefZeile } from "./kopf";
 import { VereineDerAktion, type VereineParameter } from "./vereine-tabelle";
 import {
-  alleEinladenAktion,
   einfrierenAktion,
   freigabeAnfragenAktion,
   freigabeNameEntfernenAktion,
@@ -32,7 +32,6 @@ import {
   freischaltenAktion,
 } from "../handlungen";
 import {
-  ALLE_EINGELADEN,
   EINFRIEREN_HINWEIS,
   EINFRIEREN_KURZ,
   EINGEFROREN,
@@ -215,10 +214,9 @@ function StandDerVereine({ a, titel = "Stand der Vereine" }: { a: AktionSeite; t
       text: `Eingeladen: ${s.eingeladen} von ${s.gesamt}`,
       stand: s.gesamt > 0 && s.eingeladen === s.gesamt ? "erledigt" : undefined,
       handlung:
+        // Erst eine Vorschau, wer die Mail bekommt (docs/plan-pilot.md, PR 5).
         s.nichtEingeladen > 0 ? (
-          <Formular aktion={alleEinladenAktion} knopf={`Alle noch nicht eingeladenen einladen (${s.nichtEingeladen})`} texte={ALLE_EINGELADEN} art="neben">
-            <input type="hidden" name={FELD.aktion} value={a.id} />
-          </Formular>
+          <Nebenknopf href={`/betrieb/aktionen/${a.id}?einladen=1#einladen`}>{`Einladen vorbereiten (${s.nichtEingeladen})`}</Nebenknopf>
         ) : undefined,
     },
     { text: `Zusagen: ${s.zusagen} von ${s.gesamt}`, stand: s.gesamt > 0 && s.zusagen === s.gesamt ? "erledigt" : undefined },
@@ -507,6 +505,7 @@ function Bereich({
   gueltigTage,
   auszahlungOffen,
   verlosungOffen,
+  einladen,
 }: {
   a: AktionSeite;
   f: FreigabenDerAktion;
@@ -514,6 +513,7 @@ function Bereich({
   gueltigTage: number | null;
   auszahlungOffen: number;
   verlosungOffen: number | null;
+  einladen: boolean;
 }) {
   const fz = freigabeZustand(f, a);
   const passend = f.freigaben.find((x) => x.passt) ?? f.freigaben[0];
@@ -536,6 +536,7 @@ function Bereich({
       <MitErgebnis>
         <AktionsKopf a={a} zahlen={kennzahlen(a)} schritte={schritte} aktiv="uebersicht" />
         <NaechsterSchritt a={a} f={f} fz={fz} gueltigTage={gueltigTage} produktion={wirksameUmgebung(process.env) === "produktion"} />
+        {einladen && <EinladenVorschau a={a} />}
         <Abrechnung a={a} auszahlungOffen={auszahlungOffen} verlosungOffen={verlosungOffen} />
 
         <VereineDerAktion a={a} p={vereineParameter} />
@@ -559,6 +560,7 @@ async function Inhalt({ params, searchParams }: { params: Promise<{ id: string }
     kennung: typeof suche.kennung === "string" ? suche.kennung : undefined,
     hinzufuegen: suche.hinzufuegen === "1",
   };
+  const einladen = suche.einladen === "1";
   if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
   let seite: AktionSeite | null | "aus";
   let freigaben: FreigabenDerAktion | null = null;
@@ -597,6 +599,7 @@ async function Inhalt({ params, searchParams }: { params: Promise<{ id: string }
       gueltigTage={gueltigTage}
       auszahlungOffen={auszahlungOffen}
       verlosungOffen={verlosung ? verlosung.offene_plaetze : null}
+      einladen={einladen}
     />
   );
 }

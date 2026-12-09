@@ -95,7 +95,7 @@ export async function einladenAktion(_v: AktionsAntwort | null, f: FormData): An
 export async function alleEinladenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
   return handlung(
     "betrieb_alle_einladen",
-    (d, g) => alleEinladen(d, { ...g, aktionId: f.get(FELD.aktion) }),
+    (d, g) => alleEinladen(d, { ...g, aktionId: f.get(FELD.aktion), auswahl: f.getAll(FELD.aktionJeVerein) }),
     (r) => r.mails,
     (r) => (r.unvollstaendig ? "unvollstaendig" : undefined),
   );
