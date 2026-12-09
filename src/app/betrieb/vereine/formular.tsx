@@ -55,7 +55,7 @@ export function Formular<A extends string>({
     >
       {children}
       {antwort && (
-        <p role={antwort === "erledigt" ? "status" : "alert"} className={art ? "m-0 mb-2 text-[14px] leading-snug" : undefined}>
+        <p role={antwort === "erledigt" ? "status" : "alert"} className={art ? "text-[14px] leading-snug" : undefined}>
           {texte[antwort]}
         </p>
       )}

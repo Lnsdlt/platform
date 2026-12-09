@@ -11,6 +11,7 @@ import { wirksameUmgebung } from "@/lib/umgebung";
 import { AUS_TEXT, LOGIN_TEXT, zeitpunkt } from "../../../texte";
 import { Formular } from "../../../vereine/formular";
 import { sponsorLinkErzeugenAktion, sponsorLinkWiderrufenAktion } from "../../handlungen";
+import { H2, ReiterKopf } from "../reiter-kopf";
 import { LinkErzeugen } from "./link";
 import { FELD, SPONSOR_LINK_ERZEUGT, SPONSOR_LINK_HINWEIS, SPONSOR_LINK_WIDERRUFEN } from "../../texte";
 
@@ -21,8 +22,10 @@ import { FELD, SPONSOR_LINK_ERZEUGT, SPONSOR_LINK_HINWEIS, SPONSOR_LINK_WIDERRUF
 function SponsorLink({ s }: { s: FreigeschalteterBericht }) {
   const vorbei = !s.abrufbar;
   return (
-    <section aria-label="Sponsor-Link">
-      <h2>Link für den Sponsor</h2>
+    <section aria-labelledby="sponsor-link" className="flex min-w-0 flex-col gap-1 rounded-xl bg-creme p-5">
+      <h2 id="sponsor-link" className={H2}>
+        Link für den Sponsor
+      </h2>
       <p>{SPONSOR_LINK_HINWEIS}</p>
       <p>
         {s.link ? `Ein Link gilt, erzeugt am ${zeitpunkt(new Date(s.link.erstellt_am))}.` : "Zurzeit gilt kein Link."}
@@ -43,7 +46,12 @@ function SponsorLink({ s }: { s: FreigeschalteterBericht }) {
       {/* Bleibt nach dem Widerrufen stehen, damit die Meldung sichtbar bleibt. Erst ein neuer Link baut es neu auf. */}
       <Formular
         key={s.letzter_link_am ?? "kein"}
-        aktion={sponsorLinkWiderrufenAktion} knopf="Link widerrufen" texte={SPONSOR_LINK_WIDERRUFEN} ohneKnopf={!s.link}>
+        aktion={sponsorLinkWiderrufenAktion}
+        knopf="Link widerrufen"
+        texte={SPONSOR_LINK_WIDERRUFEN}
+        ohneKnopf={!s.link}
+        art="neben"
+      >
         <input type="hidden" name={FELD.aktion} value={s.aktion_id} />
       </Formular>
     </section>
@@ -71,24 +79,25 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
       </p>
     );
   }
-  if (!s.freigeschaltet) return <p>Einen Bericht und einen Sponsor-Link gibt es erst nach der Freischaltung.</p>;
+  if (!s.freigeschaltet)
+    return (
+      <div className="flex min-w-0 flex-col gap-7">
+        <ReiterKopf id={id} aktiv="bericht" />
+        <p>Einen Bericht und einen Sponsor-Link gibt es erst nach der Freischaltung.</p>
+      </div>
+    );
   return (
-    <>
-      <h1>Bericht: {s.bericht.kopf.titel}</h1>
-      <p>
-        <Link href={`/betrieb/aktionen/${s.aktion_id}`} prefetch={false}>
-          Zurück zur Aktion
-        </Link>
-      </p>
+    <div className="flex min-w-0 flex-col gap-7">
+      <ReiterKopf id={id} aktiv="bericht" />
       <SponsorLink s={s} />
       <BerichtAnsicht b={s.bericht} />
-    </>
+    </div>
   );
 }
 
 export default function BetriebBerichtSeite({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <main>
+    <main className="min-w-0">
       <Suspense fallback={<p>Einen Moment …</p>}>
         <Inhalt params={params} />
       </Suspense>

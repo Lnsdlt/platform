@@ -9,6 +9,7 @@ import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
 import { AUS_TEXT, LOGIN_TEXT, zeitpunkt } from "../../../texte";
 import { Formular } from "../../../vereine/formular";
+import { ReiterKopf } from "../reiter-kopf";
 import {
   auslosenAktion,
   gewinnerBenachrichtigenAktion,
@@ -57,7 +58,7 @@ function Zeile({ l, v }: { l: Los; v: Verlosung }) {
         {aktiv && !l.daten_geloescht && (
           <Formular
             aktion={gewinnerBenachrichtigenAktion}
-            knopf="Gewinnermail schicken"
+            knopf="Gewinnermail schicken" art="neben" knopfZusatz={`Rang ${l.rang}`}
             texte={GEWINNER_BENACHRICHTIGT}
             ohneKnopf={!!l.benachrichtigt_am}
           >
@@ -65,12 +66,12 @@ function Zeile({ l, v }: { l: Los; v: Verlosung }) {
           </Formular>
         )}
         {aktiv && (l.daten_geloescht || !l.benachrichtigt_am || antwortVorbei) && (
-          <Formular aktion={losVerfallenAktion} knopf="Verfallen" texte={LOS_VERFALLEN}>
+          <Formular aktion={losVerfallenAktion} knopf="Verfallen" art="neben" knopfZusatz={`Rang ${l.rang}`} texte={LOS_VERFALLEN}>
             {los}
           </Formular>
         )}
         {(aktiv || l.zustand === "abgelaufen") && (
-          <Formular aktion={preisUebergebenAktion} knopf="Preis übergeben" texte={PREIS_UEBERGEBEN}>
+          <Formular aktion={preisUebergebenAktion} knopf="Preis übergeben" art="neben" knopfZusatz={`Rang ${l.rang}`} texte={PREIS_UEBERGEBEN}>
             {los}
           </Formular>
         )}
@@ -92,15 +93,16 @@ function Ziehung({ v }: { v: Verlosung }) {
       </p>
       <p>{GEWINNER_HINWEIS}</p>
       {z.gezogen.length > 0 && (
+        <div role="region" aria-label="Gezogene Lose, Tabelle" tabIndex={0} className="relative max-w-full overflow-x-auto">
         <table>
           <thead>
             <tr>
-              <th>Rang</th>
-              <th>Kurznummer</th>
-              <th>Stand</th>
-              <th>Erste Mail</th>
-              <th>Antwort bis</th>
-              <th>Handlung</th>
+              <th scope="col">Rang</th>
+              <th scope="col">Kurznummer</th>
+              <th scope="col">Stand</th>
+              <th scope="col">Erste Mail</th>
+              <th scope="col">Antwort bis</th>
+              <th scope="col">Handlung</th>
             </tr>
           </thead>
           <tbody>
@@ -109,6 +111,7 @@ function Ziehung({ v }: { v: Verlosung }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {ohne > 0 && (
         <p>
@@ -123,12 +126,6 @@ function Bereich({ v }: { v: Verlosung }) {
   const vorbei = new Date(v.jetzt) >= new Date(v.auslosen_bis);
   return (
     <>
-      <h1>Verlosung: {v.titel}</h1>
-      <p>
-        <Link href={`/betrieb/aktionen/${v.aktion_id}`} prefetch={false}>
-          Zurück zur Aktion
-        </Link>
-      </p>
       {!v.verlosung ? (
         <p>Diese Aktion hat keine Verlosung.</p>
       ) : (
@@ -156,6 +153,7 @@ function Bereich({ v }: { v: Verlosung }) {
             knopf="Auslosen"
             texte={AUSGELOST}
             ohneKnopf={!!v.ziehung || !v.eingefroren || vorbei}
+            art="haupt"
           >
             <input type="hidden" name={FELD.aktion} value={v.aktion_id} />
           </Formular>
@@ -186,12 +184,17 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
       </p>
     );
   }
-  return <Bereich v={v} />;
+  return (
+    <div className="flex min-w-0 flex-col gap-7">
+      <ReiterKopf id={id} aktiv="verlosung" />
+      <Bereich v={v} />
+    </div>
+  );
 }
 
 export default function BetriebVerlosungSeite({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <main>
+    <main className="min-w-0">
       <Suspense fallback={<p>Einen Moment …</p>}>
         <Inhalt params={params} />
       </Suspense>
