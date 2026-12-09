@@ -12,7 +12,7 @@ import { euro } from "@/lib/geld";
 import { benachrichtigungenVersendenAktion } from "./benachrichtigungen/handlungen";
 import { ART_TEXT, VERSAND_TEXT } from "./benachrichtigungen/texte";
 import { mailsNachholenAktion } from "./mails-offen/handlungen";
-import { anzahlText, NACHHOL_TEXT } from "./mails-offen/texte";
+import { NACHHOL_TEXT } from "./mails-offen/texte";
 import { ProtokollTabelle } from "./protokoll-tabelle";
 import { entwuerfeLaden, rahmenLaden, type RahmenDaten } from "./rahmen-daten";
 import { AUS_TEXT, betriebZustand, datum, FRISTEN_TEXT, LOGIN_TEXT, pruefWarnungText, VERLOSUNG_WARNUNG, zeitpunkt } from "./texte";
@@ -64,6 +64,20 @@ function Zeile({
   );
 }
 
+/** Was hängt, als Satz; darunter optional ein Nebensatz in Grau. */
+function Was({ children, nebensatz }: { children: ReactNode; nebensatz?: ReactNode }) {
+  return (
+    <>
+      <span className="font-semibold [overflow-wrap:anywhere]">{children}</span>
+      {nebensatz && <span className="text-[14px] text-grau">{nebensatz}</span>}
+    </>
+  );
+}
+
+const anzahl = (n: number, eins: string, viele: string) => (n === 1 ? `1 ${eins}` : `${n} ${viele}`);
+
+// Je Punkt: was hängt (als Satz, mit Namen), und genau eine Handlung, die es löst. Der Knopf nennt
+// die Lösung, nicht das Ziel („Ansprechperson ergänzen“ statt „Zum Verein“).
 function Punkt({ p }: { p: OffenerPunkt }) {
   const dringend = istDringend(p);
   switch (p.art) {
@@ -73,26 +87,28 @@ function Punkt({ p }: { p: OffenerPunkt }) {
           titel="Fristen"
           faellig={<Chip art="achtung">{p.letzterLauf ? `Letzter Lauf ${zeitpunkt(p.letzterLauf)}` : "Noch kein Lauf"}</Chip>}
         >
-          <span className="text-[14px]">{FRISTEN_TEXT.warnung}</span>
+          <Was nebensatz={FRISTEN_TEXT.folgen}>Der tägliche Lauf der Fristen fehlt</Was>
+          <details className="text-[14px]">
+            <summary className="w-fit cursor-pointer py-1 font-semibold underline decoration-[1.5px] underline-offset-[3px]">
+              Was tun?
+            </summary>
+            <span className="block pt-1">{FRISTEN_TEXT.technik}</span>
+          </details>
         </Zeile>
       );
     case "benachrichtigungen":
       return (
         <Zeile
-          titel="Offene Benachrichtigungen an Vereine"
+          titel="Nachrichten an Vereine"
           faellig={<Faellig f={p.faellig} dringend={dringend} />}
           handlung={
-            <Formular
-              aktion={benachrichtigungenVersendenAktion}
-              knopf="Offene Benachrichtigungen verschicken"
-              texte={VERSAND_TEXT}
-              art="neben"
-            />
+            <Formular aktion={benachrichtigungenVersendenAktion} knopf="Jetzt verschicken" texte={VERSAND_TEXT} art="neben" />
           }
         >
+          <Was>{anzahl(p.anzahl, "Nachricht wartet", "Nachrichten warten")} auf den Versand</Was>
           {p.zeilen.map((b) => (
-            <span key={b.id} className="font-semibold [overflow-wrap:anywhere]">
-              {ART_TEXT[b.art]} · {b.verein} · <NamensLink href={`/betrieb/aktionen/${b.aktion_id}`}>{b.aktion}</NamensLink>
+            <span key={b.id} className="text-[14px] text-grau [overflow-wrap:anywhere]">
+              „{ART_TEXT[b.art]}“ an {b.verein} · <NamensLink href={`/betrieb/aktionen/${b.aktion_id}`}>{b.aktion}</NamensLink>
             </span>
           ))}
         </Zeile>
@@ -100,25 +116,32 @@ function Punkt({ p }: { p: OffenerPunkt }) {
     case "wartet_auf_person":
       return (
         <Zeile
-          titel="Offene Benachrichtigungen an Vereine"
+          titel="Nachrichten an Vereine"
           faellig={<Faellig f={p.faellig} dringend={dringend} />}
-          handlung={<Nebenknopf href={`/betrieb/vereine/${p.zeile.verein_id}`}>Zum Verein</Nebenknopf>}
+          handlung={<Nebenknopf href={`/betrieb/vereine/${p.zeile.verein_id}#ansprechperson`}>Ansprechperson ergänzen</Nebenknopf>}
         >
-          <span className="font-semibold [overflow-wrap:anywhere]">
-            {ART_TEXT[p.zeile.art]} · <NamensLink href={`/betrieb/vereine/${p.zeile.verein_id}`}>{p.zeile.verein}</NamensLink> ·{" "}
-            <NamensLink href={`/betrieb/aktionen/${p.zeile.aktion_id}`}>{p.zeile.aktion}</NamensLink>
-          </span>
-          <span className="text-[14px] text-grau">Wartet auf eine aktive Ansprechperson</span>
+          <Was
+            nebensatz={
+              <>
+                Die Nachricht „{ART_TEXT[p.zeile.art]}“ zu{" "}
+                <NamensLink href={`/betrieb/aktionen/${p.zeile.aktion_id}`}>{p.zeile.aktion}</NamensLink> geht erst danach hinaus.
+              </>
+            }
+          >
+            <NamensLink href={`/betrieb/vereine/${p.zeile.verein_id}`}>{p.zeile.verein}</NamensLink> fehlt eine Ansprechperson
+          </Was>
         </Zeile>
       );
     case "mails":
       return (
         <Zeile
-          titel="Offene Bestätigungsmails an Fans"
+          titel="Mails an Fans"
           faellig={<Faellig f={p.faellig} dringend={dringend} />}
-          handlung={<Formular aktion={mailsNachholenAktion} knopf="Bestätigungsmails nachholen" texte={NACHHOL_TEXT} art="neben" />}
+          handlung={<Formular aktion={mailsNachholenAktion} knopf="Jetzt nachholen" texte={NACHHOL_TEXT} art="neben" />}
         >
-          <span className="text-[14px]">{anzahlText(p.anzahl)}</span>
+          <Was nebensatz="Ohne die Mail können Fans ihre Teilnahme nicht bestätigen. Nachholen schickt neue Links, die alten gelten dann nicht mehr.">
+            {anzahl(p.anzahl, "Bestätigungsmail hängt", "Bestätigungsmails hängen")} seit über 10 Minuten
+          </Was>
         </Zeile>
       );
     case "prueffrist":
@@ -126,12 +149,12 @@ function Punkt({ p }: { p: OffenerPunkt }) {
         <Zeile
           titel="Prüffrist"
           faellig={<Faellig f={p.faellig} dringend={dringend} />}
-          handlung={<Nebenknopf href={`/betrieb/aktionen/${p.aktion.id}`}>Zur Abrechnung</Nebenknopf>}
+          handlung={<Nebenknopf href={`/betrieb/aktionen/${p.aktion.id}`}>Prüfen und abrechnen</Nebenknopf>}
         >
-          <span className="font-semibold">
-            <NamensLink href={`/betrieb/aktionen/${p.aktion.id}`}>{p.aktion.titel}</NamensLink>
-          </span>
-          <span className="text-[14px] text-grau">{pruefWarnungText(p.warnung, pruefEndeVon(p.aktion))}</span>
+          <Was nebensatz={pruefWarnungText(p.warnung, pruefEndeVon(p.aktion))}>
+            <NamensLink href={`/betrieb/aktionen/${p.aktion.id}`}>{p.aktion.titel}</NamensLink>:{" "}
+            {p.warnung === "bald" ? "Prüffrist endet bald" : p.warnung === "faellig" ? "Prüffrist vorbei, Abrechnung folgt" : "Abrechnung nicht eingefroren"}
+          </Was>
         </Zeile>
       );
     case "verlosung": {
@@ -139,35 +162,39 @@ function Punkt({ p }: { p: OffenerPunkt }) {
       const warnung = auslosenWarnung(v, new Date());
       return (
         <Zeile
-          titel="Offene Verlosungen"
+          titel="Verlosung"
           faellig={<Faellig f={p.faellig} dringend={dringend} />}
-          handlung={<Nebenknopf href={`/betrieb/aktionen/${v.id}/verlosung`}>Zur Verlosung</Nebenknopf>}
+          handlung={
+            <Nebenknopf href={`/betrieb/aktionen/${v.id}/verlosung`}>{v.ausgelost ? "Gewinner betreuen" : "Jetzt auslosen"}</Nebenknopf>
+          }
         >
-          <span className="font-semibold">
-            <NamensLink href={`/betrieb/aktionen/${v.id}/verlosung`}>{v.titel}</NamensLink>
-          </span>
-          <span className="text-[14px] text-grau">
-            {v.ausgelost
-              ? `${v.offene_plaetze === 1 ? "1 Gewinner" : `${v.offene_plaetze} Gewinner`} ohne Übergabe, Frist für Gewinner bis ${zeitpunkt(new Date(v.frist_bis!))}`
-              : `Noch nicht ausgelost, Auslosen bis ${zeitpunkt(new Date(v.auslosen_bis))}`}
-            {warnung && ` ${VERLOSUNG_WARNUNG[warnung]}`}
-          </span>
+          <Was
+            nebensatz={
+              <>
+                {v.ausgelost
+                  ? `Nachrücken möglich bis ${zeitpunkt(new Date(v.frist_bis!))}.`
+                  : `Auslosen möglich bis ${zeitpunkt(new Date(v.auslosen_bis))}.`}
+                {warnung && ` ${VERLOSUNG_WARNUNG[warnung]}`}
+              </>
+            }
+          >
+            <NamensLink href={`/betrieb/aktionen/${v.id}/verlosung`}>{v.titel}</NamensLink>:{" "}
+            {v.ausgelost ? `${anzahl(v.offene_plaetze, "Preis", "Preise")} noch nicht übergeben` : "noch nicht ausgelost"}
+          </Was>
         </Zeile>
       );
     }
     case "auszahlung":
       return (
         <Zeile
-          titel="Offene Auszahlungen"
+          titel="Auszahlung"
           faellig={<Faellig f={p.faellig} dringend={dringend} />}
-          handlung={<Nebenknopf href={`/betrieb/aktionen/${p.aktion.id}/auszahlung`}>Zur Auszahlungsliste</Nebenknopf>}
+          handlung={<Nebenknopf href={`/betrieb/aktionen/${p.aktion.id}/auszahlung`}>Auszahlen</Nebenknopf>}
         >
-          <span className="font-semibold">
-            <NamensLink href={`/betrieb/aktionen/${p.aktion.id}/auszahlung`}>{p.aktion.titel}</NamensLink>
-          </span>
-          <span className="text-[14px] text-grau">
-            {p.aktion.vereine === 1 ? "1 Verein" : `${p.aktion.vereine} Vereine`} mit offenem Betrag
-          </span>
+          <Was>
+            <NamensLink href={`/betrieb/aktionen/${p.aktion.id}/auszahlung`}>{p.aktion.titel}</NamensLink>:{" "}
+            {anzahl(p.aktion.vereine, "Verein wartet", "Vereine warten")} auf das Geld
+          </Was>
         </Zeile>
       );
   }
