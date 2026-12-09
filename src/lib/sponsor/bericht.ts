@@ -49,10 +49,16 @@ export interface WerbungImBericht {
   einwilligungen: number;
 }
 
-/** Anteil in ganzen Prozent, null ohne Teilnahmen. Nur Ganzzahlen, kein Rundungsfehler über 0,5. */
+/**
+ * Anteil in ganzen Prozent, kaufmännisch gerundet, null ohne Teilnahmen. 100 % nur, wenn alle
+ * eingewilligt haben, 0 % nur, wenn keiner. Nur Ganzzahlen.
+ */
 export function anteilProzent(w: WerbungImBericht): number | null {
   if (w.teilnahmen === 0) return null;
-  return Math.floor((w.einwilligungen * 200 + w.teilnahmen) / (w.teilnahmen * 2));
+  const p = Math.floor((w.einwilligungen * 200 + w.teilnahmen) / (w.teilnahmen * 2));
+  if (w.einwilligungen > 0 && p === 0) return 1;
+  if (w.einwilligungen < w.teilnahmen && p === 100) return 99;
+  return p;
 }
 
 export type Bericht =
