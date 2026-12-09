@@ -44,7 +44,7 @@ function Einstellungen({ a }: { a: AktionSeite }) {
           ["Preis der Verlosung", String(a.verlosung_preis)],
           ["Zahl der Gewinner", String(a.verlosung_gewinner)],
           ["Antwortfrist der Gewinner in Tagen", String(a.verlosung_antwort_tage)],
-          ["Löschfrist für gezogene Lose in Tagen", String(a.frist_gewinner_tage)],
+          ["Nachrückfrist in Tagen", String(a.frist_gewinner_tage)],
         ] as [string, string][])
       : []),
   ];

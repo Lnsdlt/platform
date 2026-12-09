@@ -196,13 +196,13 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
           name="betrag"
           text="Betrag je bestätigter Teilnahme"
           wert={a?.betrag_cent}
-          info="Fester Betrag, den der Verein für jede bestätigte Teilnahme im Zeitraum bekommt."
+          info="Das bekommt der Verein für jede bestätigte Teilnahme."
         />
         <Euro
           name="obergrenze"
           text="Obergrenze je Verein"
           wert={a?.obergrenze_cent}
-          info="Mehr als diesen Grundbetrag bekommt ein Verein in dieser Aktion nicht. Ist sie erreicht, können Fans weiter mitmachen, der Zähler bleibt stehen."
+          info="Mehr gibt es pro Verein nicht. Fans können trotzdem weiter mitmachen."
         />
         <Zahl
           name="hoechstzahl"
@@ -210,7 +210,7 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
           wert={a?.hoechstzahl_vereine}
           min={1}
           max={1000}
-          info="So viele Vereine können höchstens mitmachen. Mal die Obergrenze ergibt das die Höchstkosten, die der Sponsor freigibt."
+          info="So viele Vereine dürfen höchstens mitmachen. Mal Obergrenze ergibt das die Höchstkosten für den Sponsor."
         />
       </Abschnitt>
 
@@ -222,21 +222,21 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
           text="Nachfrist für Bestätigungen in Stunden"
           wert={a?.nachfrist_stunden}
           min={0}
-          info="Wer sich vor dem Ende anmeldet, kann die Bestätigungs-Mail noch so viele Stunden danach anklicken. Die Teilnahme zählt dann noch."
+          info="So lange zählt eine Bestätigung noch, wenn die Aktion vorbei ist."
         />
         <Zahl
           name="pruefFrist"
           text="Prüffrist nach dem Ende in Tagen"
           wert={a?.pruef_frist_tage}
           min={1}
-          info="Zeit nach dem Ende, um auffällige Teilnahmen zu prüfen und zu streichen. Spätestens dann wird die Abrechnung eingefroren. Danach werden die Prüfmerkmale gelöscht."
+          info="So lange kannst du nach dem Ende verdächtige Teilnahmen streichen. Danach wird abgerechnet."
         />
         <Zahl
           name="fristFreigabeName"
           text="Frist für den Namen in der Freigabe in Tagen"
           wert={a?.frist_freigabe_name_tage}
           min={0}
-          info="So viele Tage nach dem Ende der Aktion wird der Name gelöscht, den die Person beim Sponsor bei der Freigabe eintippt. Die Freigabe selbst bleibt bestehen."
+          info="So lange nach dem Ende behalten wir den Namen der Person, die beim Sponsor freigegeben hat."
         />
       </Abschnitt>
 
@@ -252,7 +252,7 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
             Kür
           </label>
           <Info feld="Werbe-Einwilligung">
-            Pflicht: Mitmachen geht nur mit Einwilligung in Werbung. Kür: Fans können auch ohne sie mitmachen.
+            Pflicht: Nur wer Werbung zustimmt, kann mitmachen. Kür: Zustimmen ist freiwillig.
           </Info>
         </fieldset>
         <Textwahl name="textWerbung" text="Text der Werbe-Einwilligung" versionen={auswahl.texte.werbung} wert={a?.text_werbung_id} />
@@ -261,7 +261,7 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
           name="altersabfrage"
           text="Altersabfrage"
           wert={a?.altersabfrage}
-          info="Mit ja bestätigen Fans, dass sie das Mindestalter erreicht haben. Das Mindestalter steht im Feld daneben."
+          info="Fans bestätigen, dass sie alt genug sind. Das Alter trägst du im nächsten Feld ein."
         />
         <p>
           <label>
@@ -274,24 +274,24 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
           text="Löschfrist unbestätigter Anmeldungen in Tagen"
           wert={a?.frist_unbestaetigt_tage}
           min={1}
-          info="Anmeldungen ohne Bestätigung per Mail werden so viele Tage nach der Anmeldung gelöscht, spätestens zum Ende der Nachfrist."
+          info="So lange warten wir auf die Bestätigung per Mail. Danach wird die Anmeldung gelöscht, spätestens am Ende der Nachfrist."
         />
         <Zahl
           name="loeschfristOhneWerbung"
           text="Löschfrist ohne Werbe-Einwilligung in Tagen"
           wert={a?.loeschfrist_ohne_werbung_tage}
           min={0}
-          info="Name und Adresse von Fans ohne Werbe-Einwilligung werden so viele Tage nach dem Ende gelöscht. Mindestens so lang wie die Prüffrist, mit Verlosung mindestens Prüffrist plus 14 Tage. Fans mit offenen Losen bleiben bis zum Ende der Frist für gezogene Lose."
+          info="So lange nach dem Ende behalten wir Name und Mail von Fans ohne Werbe-Zustimmung. Mindestens so lang wie die Prüffrist, mit Verlosung 14 Tage mehr. Gewinner bleiben bis zum Ende der Nachrückfrist."
         />
       </Abschnitt>
 
-      <Abschnitt titel="Verlosung" hinweis="Ohne Verlosung: Kopplung „nein“, die übrigen Felder leer lassen.">
+      <Abschnitt titel="Verlosung" hinweis="Ohne Verlosung: Kopplung auf „nein“, den Rest leer lassen.">
         <JaNein name="verlosung" text="Verlosung unter den Teilnehmern" wert={a?.verlosung} />
         <JaNein
           name="gekoppelt"
           text="Verlosung an die Werbe-Einwilligung gekoppelt"
           wert={a?.verlosung_an_werbung_gekoppelt}
-          info="Ja: Nur wer der Werbung zustimmt, nimmt an der Verlosung teil. Nein: Alle, die mitmachen, sind dabei. Ohne Verlosung immer nein. Bei echten Aktionen bis zur Klärung durch den Anwalt: nein."
+          info="Ja: Nur wer Werbung zustimmt, kommt in den Lostopf. Ohne Verlosung immer nein. Bis der Anwalt das geklärt hat: nein."
         />
         <Textwahl
           name="textVerlosung"
@@ -312,14 +312,14 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
           text="Antwortfrist der Gewinner in Tagen"
           wert={a?.verlosung_antwort_tage}
           min={1}
-          info="So lange hat ein Gewinner Zeit, auf die Gewinner-Mail zu antworten. Danach kann das Los verfallen und es rückt jemand nach."
+          info="So lange hat ein Gewinner Zeit, sich zu melden. Danach kann jemand nachrücken."
         />
         <Optional
           name="fristGewinnerTage"
-          text="Löschfrist für gezogene Lose in Tagen, ab der Ziehung"
+          text="Nachrückfrist in Tagen"
           wert={a?.frist_gewinner_tage}
           min={1}
-          info="So lange nach der Ziehung rückt noch jemand nach, und gezogene Fans bleiben von der Löschfrist ohne Werbe-Einwilligung ausgenommen. Danach gelten wieder die normalen Fristen."
+          info="So lange nach der Ziehung kann jemand nachrücken. Bis dahin löschen wir die Gewinner nicht."
         />
       </Abschnitt>
     </div>
