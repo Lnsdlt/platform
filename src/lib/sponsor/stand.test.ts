@@ -416,6 +416,41 @@ describe("Werbe-Einwilligungen im Bericht (docs/plan-pilot.md, Entscheidung 4)",
     if (nachher.art !== "abschluss") throw new Error(nachher.art);
     expect(nachher.werbung).toEqual({ pflicht: false, teilnahmen: 6, einwilligungen: 2 });
     expect(nachher.werbung.teilnahmen).toBe(nachher.summe.gezaehlt);
+
+    // Fest nach dem Stichtag: Auch wenn der Lauf zur Prüffrist die Ereignisse gelöschter Fans
+    // entfernt (hier nachgestellt), bleibt die Zahl.
+    await db.sql`
+      delete from einwilligung_ereignis where teilnahme_id in (select id from teilnahme where aktion_id = ${aktion})`;
+    expect((await bericht(token)).bericht.werbung).toEqual({ pflicht: false, teilnahmen: 6, einwilligungen: 2 });
+  });
+
+  it("zählt Datenschutz und Verlosung nicht und keine Einwilligung, die vor der Bestätigung abgemeldet wurde", async () => {
+    const { aktion, a } = await laufend({ verlosung: true });
+    const [a1, a2] = await teilnahmen(a.av);
+    // a1: erteilt, über den Abmeldelink widerrufen, danach bestätigt (alles am selben Link).
+    const [t] = await db.sql`select verein_id, fan_id from teilnahme where id = ${a1}`;
+    const [l] = await db.sql`
+      insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
+      values (${testPruefwert()}, 'bestaetigen', ${t.verein_id}, ${a1}, ${t.fan_id}, now() + interval '1 day')
+      returning id`;
+    for (const art of ["erteilt", "widerrufen", "bestaetigt"]) {
+      await db.sql`
+        insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art, adress_pruefwert, link_token_id)
+        values (${t.verein_id}, ${t.fan_id}, ${a1}, ${texte.werbung}, ${art}, ${testPruefwert()}, ${l.id})`;
+    }
+    await werbung(a2);
+    const b = (await bericht(await erzeugen(aktion))).bericht;
+    // 7 Teilnahmen mit bestätigter Verlosungs-Einwilligung; zählt nur a2.
+    expect(b.werbung).toEqual({ pflicht: false, teilnahmen: 7, einwilligungen: 1 });
+  });
+
+  it("sagt, wenn die Einwilligung Pflicht war", async () => {
+    const { aktion } = await laufend();
+    await db.sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update aktion set werbe_einwilligung = 'pflicht' where id = ${aktion}`;
+    });
+    expect((await bericht(await erzeugen(aktion))).bericht.werbung.pflicht).toBe(true);
   });
 
   it("nennt keine Zahl je Verein", async () => {
@@ -433,6 +468,8 @@ describe("Werbe-Einwilligungen im Bericht (docs/plan-pilot.md, Entscheidung 4)",
     expect(w(1, 3)).toBe(33);
     expect(w(2, 3)).toBe(67);
     expect(w(5, 5)).toBe(100);
+    expect(w(199, 200)).toBe(99);
+    expect(w(1, 300)).toBe(1);
   });
 });
 
