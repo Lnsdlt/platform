@@ -42,7 +42,7 @@ function Werbung({ w }: { w: WerbungImBericht }) {
       <h3>Werbe-Einwilligungen</h3>
       <p>
         {w.einwilligungen} von {w.teilnahmen} {w.teilnahmen === 1 ? "Teilnahme" : "Teilnahmen"}
-        {p !== null && ` (${p} %)`}. Gezählt sind alle Vereine zusammen. Gezählt ist die Einwilligung bei der Teilnahme.
+        {p !== null && ` (${p} %)`}. Alle Vereine zusammen, gezählt bei der Teilnahme.
         Spätere Abmeldungen sind nicht abgezogen.
         {w.pflicht && " In dieser Aktion war die Einwilligung Voraussetzung für die Teilnahme."}
       </p>

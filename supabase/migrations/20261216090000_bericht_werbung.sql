@@ -21,8 +21,10 @@ as $$
     where e.teilnahme_id = p_teilnahme and t.art = 'werbung' and e.art = 'bestaetigt'
       and not exists (
         select 1 from public.einwilligung_ereignis w
-        where w.link_token_id = e.link_token_id and w.einwilligungstext_id = e.einwilligungstext_id
-          and w.art = 'widerrufen'))
+        where w.einwilligungstext_id = e.einwilligungstext_id and w.art = 'widerrufen'
+          -- Über den Link, oder über die Teilnahme, falls der Link mit dem Fan gelöscht wurde.
+          and (w.link_token_id = e.link_token_id
+               or (w.teilnahme_id = e.teilnahme_id and w.zeitpunkt < e.zeitpunkt))))
 $$;
 
 revoke all on function intern.werbung_bestaetigt(uuid) from public, anon, authenticated, service_role;
