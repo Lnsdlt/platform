@@ -16,7 +16,7 @@ export type AktionsAntwort =
 const ABLEHNUNG: Record<Exclude<AktionsAntwort, "erledigt">, string> = {
   ...ABLEHNUNG_TEXT,
   eingabe_fehler:
-    "Bitte prüfe die Eingaben: alle Pflichtfelder ausfüllen, Beträge mit höchstens zwei Nachkommastellen, Ende nach dem Beginn, Mindestalter nur mit Altersabfrage, Verlosungstext, Kopplung, Preis, Gewinnerzahl (1 bis 10) und Fristen der Verlosung genau mit Verlosung.",
+    "Bitte prüf die Eingaben: Pflichtfelder ausfüllen, Beträge mit höchstens zwei Nachkommastellen, Ende nach dem Beginn. Mit Altersabfrage braucht es ein Mindestalter, mit Verlosung Text, Preis, Gewinnerzahl (1 bis 10) und Fristen.",
   schriftzeichen: "Der Name enthält Zeichen, die im Material nicht darstellbar sind.",
   zeit_gibt_es_nicht: "Diese Uhrzeit gibt es wegen der Umstellung auf Sommerzeit nicht. Bitte wähle eine andere.",
   zeit_doppelt: "Diese Uhrzeit gibt es wegen der Umstellung auf Winterzeit zweimal. Bitte wähle eine andere.",
