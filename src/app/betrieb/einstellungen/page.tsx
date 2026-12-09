@@ -21,7 +21,7 @@ async function Inhalt() {
       </p>
     );
   return (
-    <div className="max-w-full overflow-x-auto">
+    <div className="relative max-w-full overflow-x-auto">
       <table className={TABELLE}>
         <thead>
           <tr>

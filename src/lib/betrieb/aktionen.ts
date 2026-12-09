@@ -130,7 +130,7 @@ export interface VereinDerAktion {
   teilnahmen: number;
   /** Zählende Teilnahmen, bestätigt in den letzten 7 Tagen. */
   teilnahmen_7_tage: number;
-  /** Auffällige und nicht gestrichene zählende Teilnahmen (Prüfansicht, Plan 4b Abschnitt 4). */
+  /** Offen auffällig: auffällige zählende Teilnahmen ohne Eintrag (nicht gestrichen, nicht aufgehoben, nicht als geprüft vermerkt). */
   auffaellig: number;
   /** Eingefrorene Zahlen des Vereins, oder null vor dem Einfrieren und ohne Platz in der Abrechnung. */
   abrechnung: { gezaehlt: number; gestrichen: number; grundbetrag_cent: number } | null;
