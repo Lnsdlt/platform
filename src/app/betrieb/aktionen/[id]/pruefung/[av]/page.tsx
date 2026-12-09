@@ -14,7 +14,7 @@ import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
-import { zeitpunkt } from "../../../../texte";
+import { zeitpunktGenau as zeitpunkt } from "../../../../texte";
 import { AUS_TEXT, LOGIN_TEXT } from "../../../../texte";
 import { Formular } from "../../../../vereine/formular";
 import { behaltenAktion, streichenAktion, streichungAufhebenAktion } from "../../../handlungen";
@@ -241,7 +241,7 @@ function Pruefung({ p }: { p: Pruefansicht }) {
                 <Zellen t={t} />
                 <td>{t.grund ? STREICH_GRUND_TEXT[t.grund] : "–"}</td>
                 <td>
-                  <Formular aktion={streichungAufhebenAktion} knopf="Aufheben" texte={AUFGEHOBEN}>
+                  <Formular aktion={streichungAufhebenAktion} knopf="Streichung aufheben" texte={AUFGEHOBEN}>
                     <input type="hidden" name={FELD.teilnahme} value={t.id} />
                   </Formular>
                 </td>
