@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { abrechnungEinfrieren } from "@/lib/betrieb/abrechnung";
-import { korrekturEintragen } from "@/lib/betrieb/auszahlung";
+import { buchen } from "@/lib/betrieb/auszahlung";
 import { berichtLesen, sponsorLinkErzeugen, sponsorLinkWiderrufen } from "@/lib/betrieb/bericht";
 import { auslosen, preisUebergeben, verlosungLesen } from "@/lib/betrieb/verlosung";
 import {
@@ -392,8 +392,16 @@ describe("Abschlussbericht", () => {
     await db.sql`select intern.fan_entfernen(${fansA[0]})`;
     const [rv] = await db.sql`select id from abrechnung_verein where aktion_je_verein_id = ${a.av}`;
     expect(
-      await korrekturEintragen(B.d, { ...B.g, abrechnungVereinId: rv.id, betrag: "-1,50", grund: "rueckforderung" }),
-    ).toEqual({ art: "erledigt" });
+      await buchen(B.d, {
+        ...B.g,
+        abrechnungVereinId: rv.id,
+        art: "kuerzen",
+        betrag: "1,50",
+        grund: "rueckforderung",
+        datum: null,
+        stand: "0",
+      }),
+    ).toMatchObject({ art: "erledigt" });
     expect(await auslosen(B.d, { ...B.g, aktionId: aktion })).toMatchObject({ art: "erledigt" });
     const v = (await verlosungLesen(B.d, B.token, aktion))!;
     const aktiv = v.ziehung!.gezogen.find((l) => l.zustand === "aktiv")!;

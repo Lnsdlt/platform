@@ -65,18 +65,6 @@ export function centAlsEingabe(cent: number): string {
   return `${Math.trunc(cent / 100)},${String(cent % 100).padStart(2, "0")}`;
 }
 
-/**
- * Betrag mit Vorzeichen in Euro, etwa "-3,50" oder "+12", in ganze Cent (Plan 4b, Abschnitte 7
- * und 8). Null bei allem anderen, auch bei 0. Erlaubt ist auch das typografische Minus.
- */
-export function euroMitVorzeichenInCent(wert: unknown): number | null {
-  if (typeof wert !== "string") return null;
-  const t = /^([+\-−]?)\s*(.*)$/.exec(wert.trim())!;
-  const cent = euroInCent(t[2]);
-  if (cent === null) return null;
-  return t[1] === "-" || t[1] === "−" ? -cent : cent;
-}
-
 /** Datum aus einem Feld type="date", "JJJJ-MM-TT", das es im Kalender gibt. Sonst null. */
 export function datum(wert: unknown): string | null {
   if (typeof wert !== "string") return null;

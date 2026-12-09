@@ -98,7 +98,8 @@ export type Ablehnung =
   | "nicht_freigeschaltet"
   | "bericht_vorbei"
   | "regeln_fehlen"
-  | "regeln_gesperrt";
+  | "regeln_gesperrt"
+  | "stand_geaendert";
 
 export type Ergebnis<T = unknown> = ({ art: "erledigt" } & T) | { art: Ablehnung };
 
