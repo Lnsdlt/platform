@@ -20,7 +20,8 @@ Freigegeben vom Inhaber am 08.12.2026. Dieses Dokument ist verbindlich für jede
 - Flach: keine Schatten, keine Verläufe, keine farbigen Kanten an Karten.
 - Genau ein orangefarbener Hauptknopf je Ansicht, und nur dort, wo wirklich ein Schritt ansteht.
 - Orange als Signal nur für Blockierendes und Fälliges, nie als Schmuck.
-- Pliant nur für Seitentitel und die eine Schlüsselzahl einer Ansicht. Alles andere in Reddit Sans.
+- Pliant nur für Seitentitel, die eine Schlüsselzahl einer Ansicht und die Wortmarke „Hometurf“ in der Leiste (wie im Board BV5). Alles andere in Reddit Sans.
+- Zeilenlisten mit Spalten (etwa der Posteingang) teilen ein Raster über alle Zeilen (`grid-cols-subgrid`), damit Chips und Knöpfe auf einer Linie stehen.
 
 ## Farben
 

@@ -30,14 +30,13 @@ export type OffenerPunkt =
   | { art: "auszahlung"; aktion: BetriebsStartseite["offeneAuszahlungen"][number]; faellig: Faelligkeit };
 
 /**
- * Achtung-Farbe nur für Fälliges und Blockierendes (docs/design.md): Systemwarnung, Prüffrist ab
- * „fällig“, Verlosung mit verstrichener Frist (Auslosen oder Antwort des Gewinners).
+ * Achtung-Farbe nur für Fälliges (docs/design.md, BV5): die Systemwarnung und jeder Punkt, dessen
+ * Frist verstrichen ist („seit …“, „seit über 10 Min.“). Kommendes („bis …“) und „ohne Frist“
+ * bleiben neutral, auch die Prüffrist in der Warnstufe „bald“.
  */
 export function istDringend(p: OffenerPunkt): boolean {
   if (p.art === "fristen") return true;
-  if (p.art === "prueffrist") return p.warnung !== "bald";
-  if (p.art === "verlosung") return p.vorbei;
-  return false;
+  return p.faellig.art === "seit" || p.faellig.art === "minuten";
 }
 
 /**

@@ -54,6 +54,7 @@ describe("offenePunkte", () => {
       jetzt: JETZT,
     });
     expect(p).toHaveLength(1);
+    expect(istDringend(p[0])).toBe(true);
     expect(p[0]).toMatchObject({ art: "benachrichtigungen", anzahl: 2, faellig: { art: "seit", zeitpunkt: new Date("2026-11-15T10:00:00Z") } });
   });
 

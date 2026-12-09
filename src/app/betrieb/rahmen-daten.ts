@@ -3,6 +3,7 @@ import { cache } from "react";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { benachrichtigungenLesen } from "@/lib/betrieb/benachrichtigungen";
 import { mailsOffenLesen } from "@/lib/betrieb/mails-offen";
+import { entwuerfeLesen, type Entwurf } from "@/lib/betrieb/entwuerfe";
 import { offenePunkte, type OffenerPunkt } from "@/lib/betrieb/offen";
 import { betriebsCookie, betriebsStartseite, type BetriebsStartseite } from "@/lib/betrieb/zugang";
 import type { OffeneBenachrichtigung } from "@/lib/betrieb/benachrichtigungen";
@@ -43,5 +44,18 @@ export const rahmenLaden = cache(async (): Promise<RahmenErgebnis> => {
   } catch (fehler) {
     protokolliereFehler("betrieb_rahmen", fehler);
     return { art: "fehler" };
+  }
+});
+
+/** Entwürfe mit Freigabe-Zustand, nur für die Startseite. Leer ohne Sitzung oder bei Fehler. */
+export const entwuerfeLaden = cache(async (): Promise<Entwurf[]> => {
+  const speicher = await cookies();
+  try {
+    const d = betriebsAbhaengigkeiten();
+    if (!d) return [];
+    return (await entwuerfeLesen(d, speicher.get(betriebsCookie(d.umgebung, "sitzung").name)?.value)) ?? [];
+  } catch (fehler) {
+    protokolliereFehler("betrieb_entwuerfe", fehler);
+    return [];
   }
 });
