@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState } from "react";
+import { KNOPF_HAUPT, Marke } from "@/app/_bausteine/knoepfe";
 import { LOGIN_FELD, LOGIN_TEXT, type LoginAntwort } from "../texte";
 
 type Aktion = (vorher: LoginAntwort | null, formData: FormData) => Promise<LoginAntwort>;
 
-/** Formular zum Anfordern eines Login-Links für Betreiber. Schlichtes HTML ohne eigene Gestaltung. */
+/** Formular zum Anfordern eines Login-Links für Betreiber. */
 export function LoginFormular({ marke, aktion }: { marke: string; aktion: Aktion }) {
   const [antwort, absenden, laeuft] = useActionState(aktion, null);
   if (antwort?.art === "angenommen" || antwort?.art === "gesperrt") {
@@ -22,7 +23,7 @@ export function LoginFormular({ marke, aktion }: { marke: string; aktion: Aktion
           <input type="text" name={LOGIN_FELD.falle} tabIndex={-1} autoComplete="off" defaultValue="" />
         </label>
       </div>
-      <p>
+      <p className="flex flex-col gap-1">
         <label>
           E-Mail-Adresse{" "}
           <input
@@ -35,12 +36,17 @@ export function LoginFormular({ marke, aktion }: { marke: string; aktion: Aktion
             aria-describedby={fehler ? "email-fehler" : undefined}
           />
         </label>
-        {fehler && <span id="email-fehler"> {LOGIN_TEXT.eingabe_fehler}</span>}
+        {fehler && (
+          <span id="email-fehler" className="text-[13px] text-fehler">
+            {LOGIN_TEXT.eingabe_fehler}
+          </span>
+        )}
       </p>
       {(antwort?.art === "fehler" || antwort?.art === "abgelehnt") && <p role="alert">{LOGIN_TEXT[antwort.art]}</p>}
       <p>
-        <button type="submit" disabled={laeuft}>
-          Link anfordern
+        <button type="submit" disabled={laeuft} className={KNOPF_HAUPT}>
+          <span>Link anfordern</span>
+          <Marke />
         </button>
       </p>
     </form>
