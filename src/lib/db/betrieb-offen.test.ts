@@ -111,3 +111,32 @@ describe("intern.betreiber_benachrichtigungen", () => {
     expect(liste.find((b) => b.verein === "TSV Offenbeispiel")?.verein_id).toBe(verein);
   });
 });
+
+describe("intern.betreiber_aktionen (Nächster Schritt, PR 9)", () => {
+  async function liste() {
+    return imBetreiberzugang(db.appSql, async (tx) => {
+      const [{ x }] = await tx`select intern.betreiber_aktionen(${pw}, ${adressen}) as x`;
+      return x as {
+        aktionen: { id: string; abgerechnet: boolean; offene_auszahlungen: number; einfrieren_ab: string }[];
+        sponsoren: { id: string; gesperrt: boolean }[];
+      };
+    });
+  }
+
+  it("liefert Einfrieren-ab, Abrechnung und offene Auszahlungen", async () => {
+    const a = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
+    const z = (await liste()).aktionen.find((x) => x.id === a)!;
+    expect(z).toMatchObject({ abgerechnet: false, offene_auszahlungen: 0 });
+    expect(typeof z.einfrieren_ab).toBe("string");
+  });
+
+  it("sperrt nur Sponsoren mit freigeschalteter Aktion", async () => {
+    const frei = await legeSponsorAn(db.sql, "Beispiel Brauerei Frei");
+    const gesperrt = await legeSponsorAn(db.sql, "Beispiel Brauerei Gesperrt");
+    await legeAktionAn(db.sql, { sponsorId: frei, texte, freischalten: false });
+    await legeAktionAn(db.sql, { sponsorId: gesperrt, texte });
+    const s = (await liste()).sponsoren;
+    expect(s.find((x) => x.id === frei)?.gesperrt).toBe(false);
+    expect(s.find((x) => x.id === gesperrt)?.gesperrt).toBe(true);
+  });
+});

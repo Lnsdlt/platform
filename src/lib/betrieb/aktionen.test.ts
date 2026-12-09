@@ -729,7 +729,7 @@ describe("Liste erlaubter Felder", () => {
     expect(JSON.stringify([liste, seite])).not.toContain(email);
     expect(Object.keys(liste!).sort()).toEqual(["aktionen", "sponsoren", "texte"]);
     expect(Object.keys(liste!.aktionen[0]).sort()).toEqual(
-      ["beginn", "ende", "id", "region", "sponsor", "titel", "vereine", "zustand"].sort(),
+      ["abgerechnet", "beginn", "einfrieren_ab", "ende", "id", "offene_auszahlungen", "region", "sponsor", "titel", "vereine", "zustand"].sort(),
     );
     expect(Object.keys(seite!.vereine[0]).sort()).toEqual(
       [

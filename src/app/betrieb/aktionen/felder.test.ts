@@ -9,7 +9,7 @@ import { AKTIONSFELDER } from "./texte";
 // und das Formular schickt genau die Felder, die die Server Action liest.
 
 const AUSWAHL: Auswahl = {
-  sponsoren: [{ id: "00000000-0000-4000-8000-000000000001", name: "Beispiel Stadtwerke" }],
+  sponsoren: [{ id: "00000000-0000-4000-8000-000000000001", name: "Beispiel Stadtwerke", gesperrt: false }],
   texte: {
     datenschutz: [{ id: "00000000-0000-4000-8000-000000000002", version: 1 }],
     werbung: [{ id: "00000000-0000-4000-8000-000000000003", version: 1 }],
