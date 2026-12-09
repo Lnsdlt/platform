@@ -21,13 +21,11 @@ import { aktionenLesen } from "./aktionen";
 import {
   auszahlungsCsv,
   auszahlungslisteLesen,
-  auszahlungVermerken,
   buchen,
   buchungPruefen,
   csvBetrag,
   csvDateiname,
   csvText,
-  korrekturEintragen,
   vorschauNach,
   type Auszahlungsliste,
 } from "./auszahlung";
@@ -131,10 +129,44 @@ async function zeile(b: Betreiber, aktion: string, name: string) {
   return (await liste(b, aktion)).vereine!.find((z) => z.verein === name)!;
 }
 
+/** Aktueller Stand eines Vereins wie in der Vorschau: Zahl seiner Einträge. */
+async function standJetzt(rv: string) {
+  const [{ n }] = await db.sql`
+    select (select count(*) from abrechnung_korrektur where abrechnung_verein_id = ${rv}::uuid)
+         + (select count(*) from auszahlung_vermerk where abrechnung_verein_id = ${rv}::uuid) as n`;
+  return String(n);
+}
+
+/** Buchung wie aus der Oberfläche, mit aktuellem Stand. Ohne die Aktion im Ergebnis. */
+async function buche(
+  b: Betreiber,
+  rv: string,
+  art: string,
+  betrag: string,
+  mehr: { grund?: string; datum?: string; stand?: string } = {},
+): Promise<{ art: string }> {
+  const r = await buchen(b.d, {
+    ...b.g,
+    abrechnungVereinId: rv,
+    art,
+    betrag,
+    grund: mehr.grund ?? null,
+    datum: mehr.datum ?? null,
+    stand: mehr.stand ?? (kennungsform(rv) ? await standJetzt(rv) : "0"),
+  });
+  return { art: r.art };
+}
+const kennungsform = (x: string) => /^[0-9a-f-]{36}$/.test(x);
+/** Korrektur mit Vorzeichen: minus kürzt, plus erhöht. */
 const korrektur = (b: Betreiber, rv: string, betrag: string, grund = "nachzahlung") =>
-  korrekturEintragen(b.d, { ...b.g, abrechnungVereinId: rv, betrag, grund });
+  betrag.startsWith("-")
+    ? buche(b, rv, "kuerzen", betrag.slice(1), { grund })
+    : buche(b, rv, "erhoehen", betrag, { grund });
+/** Vermerk mit Vorzeichen: plus ausgezahlt, minus zurückerhalten. */
 const vermerk = (b: Betreiber, rv: string, betrag: string, tag = heute()) =>
-  auszahlungVermerken(b.d, { ...b.g, abrechnungVereinId: rv, betrag, datum: tag });
+  betrag.startsWith("-")
+    ? buche(b, rv, "rueckzahlung", betrag.slice(1), { datum: tag })
+    : buche(b, rv, "auszahlung", betrag, { datum: tag });
 
 describe("Auszahlungsliste (Abschnitt 8)", () => {
   it("eine Zeile je Verein der Abrechnung, auch mit 0 €, nur Zahlen und Namen", async () => {
@@ -213,7 +245,7 @@ describe("Auszahlungsliste (Abschnitt 8)", () => {
     await vermerk(s.b, rv, "9");
     expect(await korrektur(s.b, rv, "-4,00", "rueckforderung")).toEqual({ art: "erledigt" });
     expect(await zeile(s.b, s.aktion, s.a.name)).toMatchObject({ summe_cent: 500, offen_cent: -400 });
-    expect(await vermerk(s.b, rv, "−4")).toEqual({ art: "erledigt" });
+    expect(await vermerk(s.b, rv, "-4")).toEqual({ art: "erledigt" });
     const z = await zeile(s.b, s.aktion, s.a.name);
     expect(z).toMatchObject({ summe_cent: 500, vermerkt_cent: 500, offen_cent: 0 });
     expect(z.vermerke.map((v) => v.betrag_cent)).toEqual([900, -400]);
@@ -230,7 +262,8 @@ describe("Auszahlungsliste (Abschnitt 8)", () => {
       korrektur(s.b, rv, "-5", "fehler_abrechnung"),
     ]);
     expect(r.filter((x) => x.art === "erledigt")).toHaveLength(1);
-    expect(r.filter((x) => x.art === "summe_negativ")).toHaveLength(2);
+    // Die anderen scheitern an der Summe oder, wenn sie den Stand vor der ersten gelesen haben, am Stand.
+    for (const x of r.filter((y) => y.art !== "erledigt")) expect(["summe_negativ", "stand_geaendert"]).toContain(x.art);
     expect((await zeile(s.b, s.aktion, s.a.name)).summe_cent).toBe(400);
     // Genau auf 0 geht.
     expect(await korrektur(s.b, rv, "-4", "sonstiges")).toEqual({ art: "erledigt" });
@@ -288,14 +321,13 @@ describe("Auszahlungsliste (Abschnitt 8)", () => {
     const s = await szenario();
     const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
     const fremd = { abrechnungVereinId: rv, betrag: "1", grund: "sonstiges", datum: heute() };
-    expect(await korrekturEintragen(s.b.d, { ...fremd, token: neuesToken(), origin: ORIGIN })).toEqual({ art: "ungueltig" });
-    expect(await auszahlungVermerken(s.b.d, { ...fremd, token: neuesToken(), origin: ORIGIN })).toEqual({ art: "ungueltig" });
-    expect(await korrekturEintragen(s.b.d, { ...fremd, token: s.b.token, origin: "https://fremd.invalid" })).toEqual({
-      art: "abgelehnt",
-    });
-    expect(await auszahlungVermerken(s.b.d, { ...fremd, token: s.b.token, origin: "https://fremd.invalid" })).toEqual({
-      art: "abgelehnt",
-    });
+    for (const art of ["kuerzen", "auszahlung"]) {
+      const e = { ...fremd, art, grund: "sonstiges", stand: "0" };
+      expect(await buchen(s.b.d, { ...e, token: neuesToken(), origin: ORIGIN }), art).toEqual({ art: "ungueltig" });
+      expect(await buchen(s.b.d, { ...e, token: s.b.token, origin: "https://fremd.invalid" }), art).toEqual({
+        art: "abgelehnt",
+      });
+    }
     expect(await korrektur(s.b, crypto.randomUUID(), "1")).toEqual({ art: "nicht_gefunden" });
     expect(await vermerk(s.b, crypto.randomUUID(), "1")).toEqual({ art: "nicht_gefunden" });
     expect(await korrektur(s.b, "x", "1")).toEqual({ art: "nicht_gefunden" });
@@ -320,38 +352,14 @@ describe("Auszahlungsliste (Abschnitt 8)", () => {
 });
 
 describe("Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6)", () => {
-  /** Aktueller Stand eines Vereins wie in der Vorschau: Zahl seiner Einträge. */
-  const standJetzt = async (rv: string) => {
-    const [{ n }] = await db.sql`
-      select (select count(*) from abrechnung_korrektur where abrechnung_verein_id = ${rv})
-           + (select count(*) from auszahlung_vermerk where abrechnung_verein_id = ${rv}) as n`;
-    return String(n);
-  };
-  const buche = async (
-    b: Betreiber,
-    rv: string,
-    art: string,
-    betrag: string,
-    mehr: { grund?: string; datum?: string; stand?: string } = {},
-  ) =>
-    buchen(b.d, {
-      ...b.g,
-      abrechnungVereinId: rv,
-      art,
-      betrag,
-      grund: mehr.grund ?? null,
-      datum: mehr.datum ?? null,
-      stand: mehr.stand ?? (await standJetzt(rv).catch(() => "0")),
-    });
-  const ohneAktion = (x: unknown) => ({ art: (x as { art: string }).art });
 
   it("leitet das Vorzeichen aus der Art ab: Auszahlung plus, Kürzen minus, Rückzahlung minus, Erhöhen plus", async () => {
     const s = await szenario();
     const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
-    expect(await buche(s.b, rv, "auszahlung", "5", { datum: heute() })).toMatchObject({ art: "erledigt", aktionId: s.aktion });
-    expect(await buche(s.b, rv, "kuerzen", "2,50", { grund: "rueckforderung" })).toMatchObject({ art: "erledigt" });
-    expect(await buche(s.b, rv, "rueckzahlung", "1", { datum: heute() })).toMatchObject({ art: "erledigt" });
-    expect(await buche(s.b, rv, "erhoehen", "0,50", { grund: "nachzahlung" })).toMatchObject({ art: "erledigt" });
+    expect(await buche(s.b, rv, "auszahlung", "5", { datum: heute() })).toEqual({ art: "erledigt" });
+    expect(await buche(s.b, rv, "kuerzen", "2,50", { grund: "rueckforderung" })).toEqual({ art: "erledigt" });
+    expect(await buche(s.b, rv, "rueckzahlung", "1", { datum: heute() })).toEqual({ art: "erledigt" });
+    expect(await buche(s.b, rv, "erhoehen", "0,50", { grund: "nachzahlung" })).toEqual({ art: "erledigt" });
     const z = await zeile(s.b, s.aktion, s.a.name);
     expect(z.vermerke.map((v) => v.betrag_cent)).toEqual([500, -100]);
     expect(z.korrekturen.map((k) => k.betrag_cent)).toEqual([-250, 50]);
@@ -404,7 +412,7 @@ describe("Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6)", () => {
     ] as const) {
       const vorher = await zeile(s.b, s.aktion, s.a.name);
       const n = vorschauNach(vorher, art, 125);
-      expect(ohneAktion(await buche(s.b, rv, art, "1,25", mehr)), art).toEqual({ art: "erledigt" });
+      expect((await buche(s.b, rv, art, "1,25", mehr)), art).toEqual({ art: "erledigt" });
       const nachher = await zeile(s.b, s.aktion, s.a.name);
       expect([n.anspruch_cent, n.ausgezahlt_cent, n.offen_cent], art).toEqual([
         nachher.summe_cent,
@@ -419,7 +427,7 @@ describe("Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6)", () => {
     const s = await szenario();
     const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
     const st = await standJetzt(rv);
-    expect(ohneAktion(await buche(s.b, rv, "auszahlung", "5", { datum: heute(), stand: st }))).toEqual({ art: "erledigt" });
+    expect((await buche(s.b, rv, "auszahlung", "5", { datum: heute(), stand: st }))).toEqual({ art: "erledigt" });
     expect(await buche(s.b, rv, "auszahlung", "5", { datum: heute(), stand: st })).toEqual({ art: "stand_geaendert" });
     expect((await zeile(s.b, s.aktion, s.a.name)).vermerke).toHaveLength(1);
   });
@@ -434,6 +442,45 @@ describe("Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6)", () => {
     ]);
     expect(r.map((x) => x.art).sort()).toEqual(["erledigt", "stand_geaendert"]);
     expect(await standJetzt(rv)).toBe("1");
+  });
+
+  it("liefert die Aktion der Zeile aus der Datenbank (für die Weiterleitung)", async () => {
+    const s = await szenario();
+    const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
+    const r = await buchen(s.b.d, {
+      ...s.b.g,
+      abrechnungVereinId: rv,
+      art: "auszahlung",
+      betrag: "1",
+      grund: null,
+      datum: heute(),
+      stand: await standJetzt(rv),
+    });
+    expect(r).toEqual({ art: "erledigt", aktionId: s.aktion });
+  });
+
+  it("wartet auf eine laufende Buchung und sieht danach deren Eintrag (Sperre)", async () => {
+    const s = await szenario();
+    const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
+    const st = await standJetzt(rv);
+    let zweite: Promise<{ art: string }> | undefined;
+    let fertig = false;
+    await db.sql.begin(async (tx) => {
+      await tx`select id from abrechnung_verein where id = ${rv} for update`;
+      zweite = buche(s.b, rv, "auszahlung", "5", { datum: heute(), stand: st }).finally(() => {
+        fertig = true;
+      });
+      await new Promise((r) => setTimeout(r, 300));
+      // Die Buchung steht in der Sperre und hat noch nicht gezählt.
+      expect(fertig).toBe(false);
+      await tx`insert into abrechnung_korrektur (abrechnung_verein_id, betrag_cent, grund, betreiber_id)
+        values (${rv}, 100, 'nachzahlung', ${s.b.id})`;
+    });
+    expect(await zweite).toEqual({ art: "stand_geaendert" });
+    expect(await standJetzt(rv)).toBe("1");
+    const [{ n }] = await db.sql`
+      select count(*)::int as n from betreiber_protokoll where handlung = 'auszahlung_vermerkt' and ${s.a.av}::uuid = any(objekte)`;
+    expect(n).toBe(0);
   });
 
   it("ohne Stand, mit unbekannter Zeile oder Datum außerhalb wird nichts gespeichert", async () => {

@@ -6,6 +6,7 @@
 -- So legt weder ein Doppelklick noch „Zurück“ zur alten Vorschau noch eine gleichzeitige Buchung
 -- einen zweiten Eintrag an, der so nicht gezeigt wurde (HTF47). Danach rufen die bestehenden
 -- Funktionen das Eintragen auf, mit ihren Prüfungen (HTF26, HTF31, HTF32) und Protokoll.
+-- Die inneren Funktionen liefern die Aktion nicht; sie wird hier einmal nachgeschlagen.
 -- Beträge kommen positiv in ganzen Cent (Regel 14); das Vorzeichen folgt aus der Art. Jede
 -- Buchung ist ein neuer Eintrag (Regel 12).
 
@@ -56,3 +57,8 @@ $$;
 revoke all on function intern.betreiber_buchen(text, text[], uuid, text, integer, text, date, integer)
   from public, anon, authenticated, service_role;
 grant execute on function intern.betreiber_buchen(text, text[], uuid, text, integer, text, date, integer) to betreiber_zugang;
+
+-- Die beiden alten Wege ohne Stand-Prüfung sind nur noch Bausteine dieser Funktion. Die
+-- Oberfläche darf sie nicht mehr direkt aufrufen.
+revoke execute on function intern.betreiber_korrektur_eintragen(text, text[], uuid, integer, text) from betreiber_zugang;
+revoke execute on function intern.betreiber_auszahlung_vermerken(text, text[], uuid, integer, date) from betreiber_zugang;

@@ -2,7 +2,7 @@ import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { imBetreiberzugang } from "@/lib/db/vereinsvorgang";
 import { istTokenForm } from "@/lib/sicherheit/pruefwerte";
 import { berlinTag, tagText } from "@/lib/tag";
-import { datum, euroInCent, euroMitVorzeichenInCent } from "./eingaben";
+import { datum, euroInCent } from "./eingaben";
 import { KORREKTUR_GRUENDE, type KorrekturGrund } from "./korrekturgruende";
 import { huelle, kennung, vorpruefung, type Ablehnung, type Ergebnis, type Grundlage } from "./vereine";
 import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugang";
@@ -69,6 +69,8 @@ function auszahlungZusatz(code: string): Ablehnung | null {
   if (code === "HTF26") return "nicht_gefunden";
   if (code === "HTF31") return "summe_negativ";
   if (code === "HTF32") return "datum_fehler";
+  if (code === "HTF47") return "stand_geaendert";
+  if (code === "HTF48") return "eingabe_fehler";
   return null;
 }
 
@@ -76,62 +78,6 @@ function istKorrekturGrund(wert: unknown): wert is KorrekturGrund {
   return typeof wert === "string" && (KORREKTUR_GRUENDE as readonly string[]).includes(wert);
 }
 
-/** Korrektur je Verein der Abrechnung: Betrag mit Vorzeichen, nie 0, Grund aus der Liste. */
-export async function korrekturEintragen(
-  d: BetriebsAbhaengigkeiten,
-  e: Grundlage & { abrechnungVereinId: unknown; betrag: unknown; grund: unknown },
-): Promise<Ergebnis> {
-  const pw = vorpruefung(d, e);
-  if (typeof pw !== "string") return pw;
-  const id = kennung(e.abrechnungVereinId);
-  if (!id) return { art: "nicht_gefunden" };
-  const cent = euroMitVorzeichenInCent(e.betrag);
-  if (cent === null || !istKorrekturGrund(e.grund)) return { art: "eingabe_fehler" };
-  return korrekturCent(d, pw, id, cent, e.grund);
-}
-
-async function korrekturCent(d: BetriebsAbhaengigkeiten, pw: string, id: string, cent: number, grund: KorrekturGrund): Promise<Ergebnis> {
-  const r = await huelle(
-    d,
-    async (tx) => {
-      const [{ x }] = await tx`
-        select intern.betreiber_korrektur_eintragen(${pw}, ${d.adressen}, ${id}, ${cent}, ${grund}) as x`;
-      return x as { id: string } | null;
-    },
-    auszahlungZusatz,
-  );
-  if ("ablehnung" in r) return { art: r.ablehnung! };
-  return r.wert ? { art: "erledigt" } : { art: "ungueltig" };
-}
-
-/** Vermerk zur Auszahlung: Datum und Betrag mit Vorzeichen, nie 0. Plus ausgezahlt, minus zurückerhalten. */
-export async function auszahlungVermerken(
-  d: BetriebsAbhaengigkeiten,
-  e: Grundlage & { abrechnungVereinId: unknown; betrag: unknown; datum: unknown },
-): Promise<Ergebnis> {
-  const pw = vorpruefung(d, e);
-  if (typeof pw !== "string") return pw;
-  const id = kennung(e.abrechnungVereinId);
-  if (!id) return { art: "nicht_gefunden" };
-  const cent = euroMitVorzeichenInCent(e.betrag);
-  const tag = datum(e.datum);
-  if (cent === null || !tag) return { art: "eingabe_fehler" };
-  return vermerkCent(d, pw, id, cent, tag);
-}
-
-async function vermerkCent(d: BetriebsAbhaengigkeiten, pw: string, id: string, cent: number, tag: string): Promise<Ergebnis> {
-  const r = await huelle(
-    d,
-    async (tx) => {
-      const [{ x }] = await tx`
-        select intern.betreiber_auszahlung_vermerken(${pw}, ${d.adressen}, ${id}, ${cent}, ${tag}::date) as x`;
-      return x as { id: string } | null;
-    },
-    auszahlungZusatz,
-  );
-  if ("ablehnung" in r) return { art: r.ablehnung! };
-  return r.wert ? { art: "erledigt" } : { art: "ungueltig" };
-}
 
 // ---- Buchung ohne Vorzeichen (docs/plan-pilot.md, PR 6) ----
 
@@ -240,7 +186,7 @@ export async function buchen(
         select intern.betreiber_buchen(${pw}, ${d.adressen}, ${id}, ${b.art}, ${b.cent}, ${b.grund}, ${b.datum}::date, ${st}) as x`;
       return x as { id: string; aktion_id: string } | null;
     },
-    (code) => (code === "HTF47" ? "stand_geaendert" : auszahlungZusatz(code)),
+    auszahlungZusatz,
   );
   if ("ablehnung" in r) return { art: r.ablehnung! };
   return r.wert ? { art: "erledigt", aktionId: r.wert.aktion_id } : { art: "ungueltig" };
