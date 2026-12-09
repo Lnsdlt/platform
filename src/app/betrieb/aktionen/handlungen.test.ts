@@ -31,6 +31,7 @@ function formular(): FormData {
   const f = new FormData();
   for (const [k, v] of Object.entries({
     aktion: "00000000-0000-4000-8000-000000000000",
+    bestaetigt: "ja",
     verein: "00000000-0000-4000-8000-000000000001",
     aktion_je_verein: "00000000-0000-4000-8000-000000000002",
     sponsor_id: "",
@@ -122,5 +123,15 @@ describe("Keine Bankverbindung (Regel 13)", () => {
       .map((n) => readFileSync(`${ordner}/${n}`, "utf8"));
     expect(quellen.length).toBeGreaterThan(3);
     for (const q of quellen) expect(q).not.toMatch(/iban|\bbic\b|konto|bank/i);
+  });
+});
+
+describe("Bestätigung vor unumkehrbaren Schritten (BV5)", () => {
+  it("lehnt Freischalten und Einfrieren ohne Bestätigung ab, bevor etwas geschieht", async () => {
+    for (const aktion of [a.freischaltenAktion, a.einfrierenAktion]) {
+      const f = formular();
+      f.delete("bestaetigt");
+      expect(await aktion(null, f)).toBe("unbestaetigt");
+    }
   });
 });

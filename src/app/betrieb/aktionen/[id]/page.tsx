@@ -19,6 +19,7 @@ import { datum, zeitpunkt } from "../../texte";
 import { AUS_TEXT, LOGIN_TEXT } from "../../texte";
 import { AuskunftKnopf } from "../../vereine/auskunft-knopf";
 import { Formular } from "../../vereine/formular";
+import { Bestaetigung, MitErgebnis } from "./bestaetigung";
 import { AktionsKopf, Pruefliste, type PruefZeile } from "./kopf";
 import { VereineDerAktion, type VereineParameter } from "./vereine-tabelle";
 import {
@@ -32,6 +33,7 @@ import {
 import {
   ALLE_EINGELADEN,
   EINFRIEREN_HINWEIS,
+  EINFRIEREN_KURZ,
   EINGEFROREN,
   FELD,
   FREIGABE_ANGEFRAGT,
@@ -191,7 +193,6 @@ function standDerVereine(a: AktionSeite) {
   return {
     gesamt: aktiv.length,
     eingeladen: aktiv.filter((v) => v.eingeladen).length,
-    mitPerson: aktiv.filter((v) => v.ansprechperson).length,
     zusagen: aktiv.filter((v) => v.zugesagt).length,
     zurueckgezogen: a.vereine.filter((v) => v.zurueckgezogen).length,
     ohnePerson: aktiv.filter((v) => !v.ansprechperson).length,
@@ -249,6 +250,10 @@ function NaechsterSchritt({
   const titel = (t: string) => <h2 className="m-0 text-[16px] leading-snug font-semibold">{t}</h2>;
   if (a.status === "entwurf") {
     const vereineOk = a.vereine_gezaehlt >= 1 && a.vereine_gezaehlt <= a.hoechstzahl_vereine;
+    // Weitere Voraussetzungen von intern.aktion_freischalten (HTF16, HTF03): nur sichtbar, wenn sie fehlen.
+    const vorbei = jetzt >= new Date(a.ende);
+    const ohneGeld = a.betrag_cent == null || a.obergrenze_cent == null;
+    const bereit = vereineOk && fz === "freigegeben" && !vorbei && !ohneGeld;
     return (
       <Panel label="Nächster Schritt">
         <div className="flex flex-col gap-4">
@@ -261,19 +266,31 @@ function NaechsterSchritt({
                 { text: `Vereine: ${a.vereine_gezaehlt} von höchstens ${a.hoechstzahl_vereine}`, stand: vereineOk ? "erledigt" : "fehlt" },
                 { text: `Freigabe zum aktuellen Stand: ${fz === "freigegeben" ? "ja" : "nein"}`, stand: fz === "freigegeben" ? "erledigt" : "fehlt" },
                 { text: "Texte ohne „ENTWURF“ (nur in Produktion geprüft)", stand: produktion ? undefined : "erledigt" },
+                ...(ohneGeld ? [{ text: "Betrag und Obergrenze eingetragen: nein", stand: "fehlt" as const }] : []),
+                ...(vorbei ? [{ text: `Aktion beendet am ${zeitpunkt(new Date(a.ende))}`, stand: "fehlt" as const }] : []),
               ]}
             />
             <StandDerVereine a={a} />
           </div>
-          {fz === "freigegeben" ? (
-            <Formular aktion={freischaltenAktion} knopf="Aktion freischalten" texte={FREIGESCHALTET} art="haupt">
-              <input type="hidden" name={FELD.aktion} value={a.id} />
-            </Formular>
-          ) : (
-            <div className="border-t border-linie-stark pt-4">
-              <Freigabe a={a} f={f} gueltigTage={gueltigTage} mitAnfrage={a.zustand !== "beendet"} />
-            </div>
+          {bereit && (
+            <Bestaetigung
+              aktion={freischaltenAktion}
+              knopf="Aktion freischalten"
+              titel="Aktion freischalten?"
+              feldText="Ja, die Aktion freischalten. Danach lässt sie sich nicht mehr ändern."
+              texte={FREIGESCHALTET}
+              felder={<input type="hidden" name={FELD.aktion} value={a.id} />}
+            >
+              <p className="m-0">{FREISCHALTEN_HINWEIS}</p>
+              <p className="m-0">
+                Beginn {zeitpunkt(new Date(a.beginn))}, Ende {zeitpunkt(new Date(a.ende))}.
+              </p>
+            </Bestaetigung>
           )}
+          {/* Der Freigabe-Bereich bleibt im Entwurf immer im Schrittfeld (BV5), mit Anfragen, Widerrufen, Name entfernen und Auskunft. */}
+          <div className="border-t border-linie-stark pt-4">
+            <Freigabe a={a} f={f} gueltigTage={gueltigTage} mitAnfrage={!vorbei} />
+          </div>
         </div>
       </Panel>
     );
@@ -310,10 +327,30 @@ function NaechsterSchritt({
               },
             ]}
           />
-          {/* Bleibt nach dem Einfrieren stehen, damit die Meldung sichtbar bleibt. Der Knopf erst ab einfrieren_ab. */}
-          <Formular aktion={einfrierenAktion} knopf="Abrechnung einfrieren" texte={EINGEFROREN} ohneKnopf={!moeglich} art="haupt">
-            <input type="hidden" name={FELD.aktion} value={a.id} />
-          </Formular>
+          {/* Der Knopf erst ab einfrieren_ab. */}
+          {moeglich && (
+            <Bestaetigung
+              aktion={einfrierenAktion}
+              knopf="Abrechnung einfrieren"
+              titel="Abrechnung einfrieren?"
+              feldText="Ja, die Abrechnung jetzt einfrieren. Danach lässt sich nichts mehr streichen."
+              texte={EINGEFROREN}
+              felder={<input type="hidden" name={FELD.aktion} value={a.id} />}
+            >
+              <p className="m-0">{EINFRIEREN_KURZ}</p>
+              {s.offenAuffaellig > 0 && (
+                <p className="m-0">
+                  {`Noch ${s.offenAuffaellig === 1 ? "1 offene auffällige Teilnahme" : `${s.offenAuffaellig} offene auffällige Teilnahmen`} in ${
+                    s.vereineAuffaellig === 1 ? "1 Verein" : `${s.vereineAuffaellig} Vereinen`
+                  }.`}{" "}
+                  <Link href={`/betrieb/aktionen/${a.id}?filter=aufmerksamkeit#vereine`} prefetch={false} className="font-semibold underline decoration-[1.5px] underline-offset-[3px]">
+                    Erst prüfen
+                  </Link>
+                </p>
+              )}
+              <p className="m-0">Korrekturen kommen danach als neue Einträge.</p>
+            </Bestaetigung>
+          )}
         </div>
       </Panel>
     );
@@ -475,13 +512,15 @@ function Bereich({
   );
   return (
     <div className="flex min-w-0 flex-col gap-7">
-      <AktionsKopf a={a} zahlen={kennzahlen(a)} schritte={schritte} aktiv="uebersicht" />
-      <NaechsterSchritt a={a} f={f} fz={fz} gueltigTage={gueltigTage} produktion={wirksameUmgebung(process.env) === "produktion"} />
-      <Abrechnung a={a} auszahlungOffen={auszahlungOffen} verlosungOffen={verlosungOffen} />
+      <MitErgebnis>
+        <AktionsKopf a={a} zahlen={kennzahlen(a)} schritte={schritte} aktiv="uebersicht" />
+        <NaechsterSchritt a={a} f={f} fz={fz} gueltigTage={gueltigTage} produktion={wirksameUmgebung(process.env) === "produktion"} />
+        <Abrechnung a={a} auszahlungOffen={auszahlungOffen} verlosungOffen={verlosungOffen} />
 
-      <VereineDerAktion a={a} p={vereineParameter} />
+        <VereineDerAktion a={a} p={vereineParameter} />
 
-      {a.status === "freigeschaltet" && <Freigabe a={a} f={f} gueltigTage={gueltigTage} mitAnfrage={false} />}
+        {a.status === "freigeschaltet" && <Freigabe a={a} f={f} gueltigTage={gueltigTage} mitAnfrage={false} />}
+      </MitErgebnis>
     </div>
   );
 }

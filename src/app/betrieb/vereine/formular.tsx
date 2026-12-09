@@ -21,6 +21,7 @@ export function Formular<A extends string>({
   behalten = false,
   ohneKnopf = false,
   art,
+  knopfZusatz,
   children,
 }: {
   aktion: Aktion<A>;
@@ -29,6 +30,8 @@ export function Formular<A extends string>({
   behalten?: boolean;
   ohneKnopf?: boolean;
   art?: "haupt" | "neben" | "menue" | "menue-zerstoerend";
+  /** Zusatz für Bildschirmleser am Knopf, etwa der Vereinsname bei „Einladen“. */
+  knopfZusatz?: string;
   children?: ReactNode;
 }) {
   const [antwort, absenden, laeuft] = useActionState<A | null, FormData>(aktion, null);
@@ -70,7 +73,10 @@ export function Formular<A extends string>({
               <Marke />
             </>
           ) : (
-            knopf
+            <>
+              {knopf}
+              {knopfZusatz && <span className="sr-only">{` für ${knopfZusatz}`}</span>}
+            </>
           )}
         </button>
       )}

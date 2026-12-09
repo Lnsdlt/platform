@@ -69,7 +69,7 @@ export function Ablaufzeile({ schritte }: { schritte: Schritt[] }) {
   const danach = schritte[nummer];
   return (
     <section aria-label="Ablauf der Aktion">
-      <ol className="m-0 hidden list-none grid-cols-5 p-0 lg:grid">
+      <ol role="list" className="m-0 hidden list-none grid-cols-5 p-0 lg:grid">
         {schritte.map((s, i) => (
           <li
             key={s.name}
@@ -169,7 +169,7 @@ export function Pruefliste({ titel, zeilen }: { titel: string; zeilen: PruefZeil
   return (
     <div className="flex flex-col gap-1">
       <h3 className="m-0 text-[13px] leading-snug font-semibold text-grau">{titel}</h3>
-      <ul className="m-0 list-none p-0">
+      <ul role="list" className="m-0 list-none p-0">
         {zeilen.map((z, i) => (
           <li key={i} className="grid grid-cols-[22px_minmax(0,1fr)] items-center gap-x-2.5 py-[7px]">
             {z.stand === "erledigt" ? (

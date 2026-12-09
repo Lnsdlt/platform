@@ -133,12 +133,16 @@ export function vereinsZeilen(
 /** Hinweise je Verein in der Vereinstabelle (Entwurf BV5), in fester Reihenfolge. */
 export type VereinsHinweis = "ohne_ansprechperson" | "nicht_eingeladen" | "keine_zusage" | "zurueckgezogen" | "obergrenze";
 
+/**
+ * Je Zeile ein Hinweis zum nächsten fehlenden Schritt (BV5): erst die Ansprechperson, dann die
+ * Einladung, dann die Zusage. Dazu „Obergrenze erreicht“, wenn sie erreicht ist.
+ */
 export function vereinsHinweise(z: Pick<VereinsZeile, "v" | "obergrenzeErreicht">): VereinsHinweis[] {
-  const h: VereinsHinweis[] = [];
   if (z.v.zurueckgezogen) return ["zurueckgezogen"];
+  const h: VereinsHinweis[] = [];
   if (!z.v.ansprechperson) h.push("ohne_ansprechperson");
   else if (!z.v.eingeladen) h.push("nicht_eingeladen");
-  if (!z.v.zugesagt) h.push("keine_zusage");
+  else if (!z.v.zugesagt) h.push("keine_zusage");
   if (z.obergrenzeErreicht) h.push("obergrenze");
   return h;
 }

@@ -37,7 +37,7 @@ export function Textlink({ href, children, leise }: { href: string; children: Re
     <Link
       href={href}
       prefetch={false}
-      className={`inline-flex min-h-11 items-center underline underline-offset-[3px] ${
+      className={`relative inline-flex min-h-11 items-center underline underline-offset-[3px] ${
         leise ? "font-normal text-grau decoration-1" : "font-semibold text-inherit decoration-[1.5px]"
       }`}
     >
