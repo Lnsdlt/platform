@@ -152,7 +152,7 @@ export function AktionsKopf({
           <Chip>{betriebZustand(a.zustand, new Date(a.beginn), a.abrechnung !== null)}</Chip>
         </div>
         <p className={`m-0 text-[14px] text-grau [overflow-wrap:anywhere]`}>
-          {a.sponsor} · {a.region} · {zeitraum(a)}
+          {[a.sponsor, a.region, zeitraum(a)].filter(Boolean).join(" · ")}
         </p>
       </div>
       {zahlen.length > 0 && <Kennzahlen zahlen={zahlen} />}

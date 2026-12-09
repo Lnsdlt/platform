@@ -1,3 +1,4 @@
+import { fehlendeRegeln } from "@/lib/betrieb/aktionen";
 import { Chip, META } from "@/app/_bausteine/kennzeichen";
 import { Nebenknopf } from "@/app/_bausteine/knoepfe";
 import { Menue, MENUEPUNKT } from "@/app/_bausteine/menue";
@@ -178,7 +179,9 @@ export function VereineDerAktion({ a, p }: { a: AktionSeite; p: VereineParameter
   const offen = alle.filter(brauchtAufmerksamkeit);
   const zeilen = p.filter === "aufmerksamkeit" ? offen : alle;
   const zahlen = a.status === "freigeschaltet";
-  const voll = a.vereine_gezaehlt >= a.hoechstzahl_vereine;
+  const voll = a.hoechstzahl_vereine !== null && a.vereine_gezaehlt >= a.hoechstzahl_vereine;
+  // Kurzer Entwurf: Vereine erst mit allen Regeln (HTF45).
+  const ohneRegeln = fehlendeRegeln(a).length > 0;
   const obergrenze = a.obergrenze_cent == null ? null : euro(a.obergrenze_cent);
   // Nach dem Einfrieren gelten nur die eingefrorenen Zahlen (Regel 12), nie die laufenden Teilnahmen.
   const eingefroren = a.abrechnung !== null;
@@ -196,17 +199,19 @@ export function VereineDerAktion({ a, p }: { a: AktionSeite; p: VereineParameter
             Vereine
           </h2>
           <p className={`m-0 ${META} text-[14px]`}>
-            {a.vereine_gezaehlt} von höchstens {a.hoechstzahl_vereine}. Im Entwurf zurückgezogene Vereine zählen nicht mit.
+            {a.vereine_gezaehlt} von höchstens {a.hoechstzahl_vereine ?? "–"}. Im Entwurf zurückgezogene Vereine zählen nicht mit.
           </p>
         </div>
         {a.zustand !== "beendet" &&
-          (voll ? (
+          (ohneRegeln ? (
+            <span className="text-[14px] text-grau">Vereine erst mit allen Regeln</span>
+          ) : voll ? (
             <span className="text-[14px] text-grau">Höchstzahl erreicht</span>
           ) : (
             !p.hinzufuegen && <Nebenknopf href={adresse(a, p, { hinzufuegen: true })}>Vereine hinzufügen</Nebenknopf>
           ))}
       </div>
-      {p.hinzufuegen && !voll && a.zustand !== "beendet" && (
+      {p.hinzufuegen && !voll && !ohneRegeln && a.zustand !== "beendet" && (
         <div className="rounded-xl bg-creme px-5 py-2">
           <p className="m-0 flex justify-end">
             <Textlink href={adresse(a, p, { hinzufuegen: false })} leise>

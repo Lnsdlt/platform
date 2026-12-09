@@ -96,7 +96,9 @@ export type Ablehnung =
   | "mail_fehler"
   | "schon_benachrichtigt"
   | "nicht_freigeschaltet"
-  | "bericht_vorbei";
+  | "bericht_vorbei"
+  | "regeln_fehlen"
+  | "regeln_gesperrt";
 
 export type Ergebnis<T = unknown> = ({ art: "erledigt" } & T) | { art: Ablehnung };
 
@@ -178,6 +180,10 @@ function ablehnungAus(fehler: unknown): Ablehnung | null {
   if (code === "HTF18") return "abhaengig";
   if (code === "HTF19") return "schon_dabei";
   if (code === "HTF03") return "eingabe_fehler";
+  // Kurzer Entwurf (docs/plan-pilot.md): Vereine, Freigabe und Freischalten erst mit allen Regeln.
+  if (code === "HTF45") return "regeln_fehlen";
+  if (code === "HTF46") return "regeln_gesperrt";
+  if (code === "23514" && constraint === "aktion_frei_nur_vollstaendig") return "regeln_fehlen";
   if (code === "23505" && constraint === "ansprechperson_aktiv_je_mail") return "adresse_vergeben";
   if (code === "23505" && constraint === "ansprechperson_aktiv_je_verein") return "schon_aktiv";
   if (code === "23514") return "eingabe_fehler";

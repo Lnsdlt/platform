@@ -24,7 +24,7 @@ import { AktionsKopf } from "../kopf";
 function Einstellungen({ a }: { a: AktionSeite }) {
   const zeilen: [string, string][] = [
     ["Sponsor", a.sponsor],
-    ["Region", a.region],
+    ["Region", a.region ?? "–"],
     ["Kampagnentyp", istKampagnentyp(a.kampagnentyp) ? KAMPAGNENTYP_TEXT[a.kampagnentyp] : a.kampagnentyp],
     ["Betrag je bestätigter Teilnahme", a.betrag_cent == null ? "–" : euro(a.betrag_cent)],
     ["Obergrenze je Verein", a.obergrenze_cent == null ? "–" : euro(a.obergrenze_cent)],

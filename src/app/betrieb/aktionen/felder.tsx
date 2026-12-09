@@ -81,7 +81,7 @@ function Auswahlgruppe({
   text: string;
   info?: React.ReactNode;
   optionen: { wert: string; text: string }[];
-  wert?: string;
+  wert?: string | null;
 }) {
   return (
     <fieldset className={info ? MIT_INFO : undefined}>
@@ -107,7 +107,7 @@ function Auswahlgruppe({
   );
 }
 
-function JaNein({ name, wert, text, info }: { name: string; wert?: boolean; text: string; info?: React.ReactNode }) {
+function JaNein({ name, wert, text, info }: { name: string; wert?: boolean | null; text: string; info?: React.ReactNode }) {
   return (
     <Auswahlgruppe
       name={name}
@@ -117,12 +117,12 @@ function JaNein({ name, wert, text, info }: { name: string; wert?: boolean; text
         { wert: "ja", text: "ja" },
         { wert: "nein", text: "nein" },
       ]}
-      wert={wert === undefined ? undefined : wert ? "ja" : "nein"}
+      wert={wert == null ? undefined : wert ? "ja" : "nein"}
     />
   );
 }
 
-function Zahl({ name, text, wert, min, max, info }: { name: string; text: string; wert?: number; min: number; max?: number; info?: React.ReactNode }) {
+function Zahl({ name, text, wert, min, max, info }: { name: string; text: string; wert?: number | null; min: number; max?: number; info?: React.ReactNode }) {
   return (
     <Feld id={feldId(name)} text={text} info={info}>
       <input
@@ -134,16 +134,16 @@ function Zahl({ name, text, wert, min, max, info }: { name: string; text: string
         min={min}
         max={max}
         step={1}
-        defaultValue={wert}
+        defaultValue={wert ?? undefined}
       />
     </Feld>
   );
 }
 
-function Text({ name, text, wert, max }: { name: string; text: string; wert?: string; max: number }) {
+function Text({ name, text, wert, max }: { name: string; text: string; wert?: string | null; max: number }) {
   return (
     <Feld id={feldId(name)} text={text}>
-      <input type="text" name={name} required maxLength={max} defaultValue={wert} />
+      <input type="text" name={name} required maxLength={max} defaultValue={wert ?? undefined} />
     </Feld>
   );
 }

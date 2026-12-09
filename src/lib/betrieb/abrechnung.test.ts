@@ -296,8 +296,8 @@ describe("Einfrieren", () => {
     const [{ ab, pe }] = await db.sql`
       select ende + make_interval(hours => nachfrist_stunden + 1) as ab, ende + make_interval(days => pruef_frist_tage) as pe
       from aktion where id = ${aktion}`;
-    expect(new Date(vorher!.einfrieren_ab).getTime()).toBe(ab.getTime());
-    expect(new Date(vorher!.pruef_ende).getTime()).toBe(pe.getTime());
+    expect(new Date(vorher!.einfrieren_ab!).getTime()).toBe(ab.getTime());
+    expect(new Date(vorher!.pruef_ende!).getTime()).toBe(pe.getTime());
     await abrechnungEinfrieren(b.d, { ...b.g, aktionId: aktion });
     const nachher = await aktionLesen(b.d, b.token, aktion);
     expect(nachher!.abrechnung).toMatchObject({ art: "hand" });
