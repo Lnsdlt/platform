@@ -104,14 +104,15 @@ export type Zustand = "entwurf" | "freigeschaltet" | "laeuft" | "beendet";
 export interface AktionInListe {
   id: string;
   titel: string;
-  region: string;
+  /** Null im kurzen Entwurf. */
+  region: string | null;
   sponsor: string;
   zustand: Zustand;
   beginn: string;
   ende: string;
   vereine: number;
   /** Ab hier geht Einfrieren (intern.einfrieren_ab). */
-  einfrieren_ab: string;
+  einfrieren_ab: string | null;
   abgerechnet: boolean;
   /** Vereine mit offenem Betrag nach der Abrechnung. */
   offene_auszahlungen: number;
@@ -310,8 +311,7 @@ export function aktionsWerte(
   // Ab hier sind alle Regeln gesetzt oder null. Die Prüfungen greifen, sobald beide Seiten gesetzt
   // sind, wie die CHECK-Bedingungen auf aktion [H1]: ein Fenster zum Prüfen nach der Nachfrist,
   // und Fans ohne Werbe-Einwilligung erst nach dem Ende der Prüffrist löschen.
-  const n = (x: number | null | undefined) => x ?? null;
-  const [nf, pf, lf] = [n(nachfrist), n(pruefFrist), n(loeschfrist)];
+  const [nf, pf, lf] = [gesetzt(nachfrist), gesetzt(pruefFrist), gesetzt(loeschfrist)];
   if (pf !== null && nf !== null && pf * 24 <= nf + 1) return { art: "fristen_fehler" };
   if (lf !== null && pf !== null && lf < pf) return { art: "fristen_fehler" };
   // Mit Verlosung bleiben nach dem Einfrieren mindestens etwa 13 Tage zum Auslosen (Plan 4b, H1).
