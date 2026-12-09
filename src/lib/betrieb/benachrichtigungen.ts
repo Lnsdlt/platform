@@ -19,6 +19,7 @@ export type { Benachrichtigungsart };
 export interface OffeneBenachrichtigung {
   id: string;
   art: Benachrichtigungsart;
+  verein_id: string;
   verein: string;
   aktion_id: string;
   aktion: string;

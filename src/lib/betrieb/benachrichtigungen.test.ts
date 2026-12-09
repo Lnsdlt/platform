@@ -302,7 +302,7 @@ describe("Liste erlaubter Felder und Markieren", () => {
       return [l as Record<string, unknown>[], o as Record<string, unknown>[]];
     });
     expect(Object.keys(liste.find((x) => x.id === id)!).sort()).toEqual(
-      ["aktion", "aktion_id", "art", "faellig_seit", "id", "verein", "wartet_auf_person"].sort(),
+      ["aktion", "aktion_id", "art", "faellig_seit", "id", "verein", "verein_id", "wartet_auf_person"].sort(),
     );
     expect(Object.keys(zuVersenden.find((x) => x.id === id)!).sort()).toEqual(
       // "abrechnung" seit Plan 4b (C2), nur bei dieser Art gefüllt.
