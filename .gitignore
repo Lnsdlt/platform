@@ -50,3 +50,6 @@ next-env.d.ts
 /.mails/
 # Lokal geschriebene Auskünfte an Ansprechpersonen (npm run verein:auskunft)
 /.auskunft/
+
+# Fotos aus npm run pruefen:design
+/design-fotos/
