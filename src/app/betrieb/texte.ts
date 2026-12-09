@@ -121,10 +121,9 @@ export const VERLOSUNG_WARNUNG = {
 /** Startseite: letzter Lauf der Fristen (Plan 4a, Abschnitte 8 und 9). */
 export const FRISTEN_TEXT = {
   keinLauf: "Es gab noch keinen Lauf der Fristen.",
-  warnung: `Der tägliche Lauf der Fristen fehlt seit mehr als ${FRISTEN_WARNUNG_STUNDEN} Stunden. Bitte die Zeitpläne in Vercel und die Logs von /api/fristen prüfen.`,
   // Startseite: zuerst die Folgen, die Technik nur aufgeklappt.
-  folgen: "Fällige Daten werden nicht gelöscht, und Abrechnungen frieren nach der Prüffrist nicht ein.",
-  technik: "Zeitplan in Vercel und die Logs von /api/fristen prüfen. Danach den Lauf von Hand anstoßen (docs/umgebungen.md).",
+  folgen: "Personendaten bleiben über ihre Löschfrist hinaus gespeichert. Abrechnungen frieren nach der Prüffrist nicht ein.",
+  technik: `Der Lauf fehlt seit mehr als ${FRISTEN_WARNUNG_STUNDEN} Stunden. Zeitplan in Vercel und die Logs von /api/fristen prüfen. Danach den Lauf von Hand aufrufen.`,
 };
 
 /** Zeitpunkt für Anzeigen im Betreiberbereich, ohne Sekunden, immer nach Europe/Berlin (BV5). */

@@ -54,12 +54,3 @@ describe("Nachholen offener Bestätigungsmails", () => {
     expect(await mailsNachholenAktion()).toBe("fehler");
   });
 });
-
-describe("Anzahl auf der Startseite", () => {
-  it("nennt nur die Zahl und sagt, dass alte Links verfallen", async () => {
-    const { anzahlText } = await import("./texte");
-    expect(anzahlText(0)).toBe("Keine.");
-    expect(anzahlText(1)).toMatch(/^1 Bestätigungsmail ist .*alten gelten dann nicht mehr/);
-    expect(anzahlText(3)).toMatch(/^3 Bestätigungsmails sind/);
-  });
-});

@@ -102,7 +102,7 @@ function Punkt({ p }: { p: OffenerPunkt }) {
           titel="Nachrichten an Vereine"
           faellig={<Faellig f={p.faellig} dringend={dringend} />}
           handlung={
-            <Formular aktion={benachrichtigungenVersendenAktion} knopf="Jetzt verschicken" texte={VERSAND_TEXT} art="neben" />
+            <Formular aktion={benachrichtigungenVersendenAktion} knopf="Jetzt verschicken" texte={VERSAND_TEXT} art="neben" knopfZusatz="die Nachrichten an Vereine" />
           }
         >
           <Was>{anzahl(p.anzahl, "Nachricht wartet", "Nachrichten warten")} auf den Versand</Was>
@@ -137,7 +137,7 @@ function Punkt({ p }: { p: OffenerPunkt }) {
         <Zeile
           titel="Mails an Fans"
           faellig={<Faellig f={p.faellig} dringend={dringend} />}
-          handlung={<Formular aktion={mailsNachholenAktion} knopf="Jetzt nachholen" texte={NACHHOL_TEXT} art="neben" />}
+          handlung={<Formular aktion={mailsNachholenAktion} knopf="Jetzt nachholen" texte={NACHHOL_TEXT} art="neben" knopfZusatz="die Bestätigungsmails" />}
         >
           <Was nebensatz="Ohne die Mail können Fans ihre Teilnahme nicht bestätigen. Nachholen schickt neue Links, die alten gelten dann nicht mehr.">
             {anzahl(p.anzahl, "Bestätigungsmail hängt", "Bestätigungsmails hängen")} seit über 10 Minuten
@@ -149,11 +149,16 @@ function Punkt({ p }: { p: OffenerPunkt }) {
         <Zeile
           titel="Prüffrist"
           faellig={<Faellig f={p.faellig} dringend={dringend} />}
-          handlung={<Nebenknopf href={`/betrieb/aktionen/${p.aktion.id}`}>Prüfen und abrechnen</Nebenknopf>}
+          handlung={
+            <Nebenknopf href={`/betrieb/aktionen/${p.aktion.id}`}>
+              {p.warnung === "vorbei" ? "Abrechnung einfrieren" : "Teilnahmen prüfen"}
+              <span className="sr-only"> in {p.aktion.titel}</span>
+            </Nebenknopf>
+          }
         >
           <Was nebensatz={pruefWarnungText(p.warnung, pruefEndeVon(p.aktion))}>
             <NamensLink href={`/betrieb/aktionen/${p.aktion.id}`}>{p.aktion.titel}</NamensLink>:{" "}
-            {p.warnung === "bald" ? "Prüffrist endet bald" : p.warnung === "faellig" ? "Prüffrist vorbei, Abrechnung folgt" : "Abrechnung nicht eingefroren"}
+            {p.warnung === "bald" ? "Prüffrist endet bald" : p.warnung === "faellig" ? "Prüffrist vorbei" : "Abrechnung nicht eingefroren"}
           </Was>
         </Zeile>
       );
@@ -165,15 +170,23 @@ function Punkt({ p }: { p: OffenerPunkt }) {
           titel="Verlosung"
           faellig={<Faellig f={p.faellig} dringend={dringend} />}
           handlung={
-            <Nebenknopf href={`/betrieb/aktionen/${v.id}/verlosung`}>{v.ausgelost ? "Gewinner betreuen" : "Jetzt auslosen"}</Nebenknopf>
+            // Ist die Frist vorbei, verspricht der Knopf nichts Unmögliches, sondern führt zur Verlosung.
+            <Nebenknopf href={`/betrieb/aktionen/${v.id}/verlosung`}>
+              {p.vorbei ? "Zur Verlosung" : v.ausgelost ? "Preise übergeben" : "Jetzt auslosen"}
+              <span className="sr-only"> für {v.titel}</span>
+            </Nebenknopf>
           }
         >
           <Was
             nebensatz={
               <>
                 {v.ausgelost
-                  ? `Nachrücken möglich bis ${zeitpunkt(new Date(v.frist_bis!))}.`
-                  : `Auslosen möglich bis ${zeitpunkt(new Date(v.auslosen_bis))}.`}
+                  ? p.vorbei
+                    ? `Die Nachrückfrist ist seit ${zeitpunkt(new Date(v.frist_bis!))} vorbei.`
+                    : `Nachrücken möglich bis ${zeitpunkt(new Date(v.frist_bis!))}.`
+                  : p.vorbei
+                    ? `Auslosen war möglich bis ${zeitpunkt(new Date(v.auslosen_bis))}.`
+                    : `Auslosen möglich bis ${zeitpunkt(new Date(v.auslosen_bis))}.`}
                 {warnung && ` ${VERLOSUNG_WARNUNG[warnung]}`}
               </>
             }
@@ -189,7 +202,11 @@ function Punkt({ p }: { p: OffenerPunkt }) {
         <Zeile
           titel="Auszahlung"
           faellig={<Faellig f={p.faellig} dringend={dringend} />}
-          handlung={<Nebenknopf href={`/betrieb/aktionen/${p.aktion.id}/auszahlung`}>Auszahlen</Nebenknopf>}
+          handlung={
+            <Nebenknopf href={`/betrieb/aktionen/${p.aktion.id}/auszahlung`}>
+              Auszahlung vermerken<span className="sr-only"> für {p.aktion.titel}</span>
+            </Nebenknopf>
+          }
         >
           <Was>
             <NamensLink href={`/betrieb/aktionen/${p.aktion.id}/auszahlung`}>{p.aktion.titel}</NamensLink>:{" "}
