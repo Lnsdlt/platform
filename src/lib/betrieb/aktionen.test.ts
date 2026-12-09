@@ -222,13 +222,27 @@ describe("aktionsWerte", () => {
 
   it("verlangt das Mindestalter genau mit der Altersabfrage und den Verlosungstext genau mit der Verlosung", () => {
     expect(aktionsWerte(felder(sp, { altersabfrage: "ja", mindestalter: "" }))).toEqual({ art: "eingabe_fehler" });
-    expect(aktionsWerte(felder(sp, { altersabfrage: "nein", mindestalter: "16" }))).toEqual({ art: "eingabe_fehler" });
+    // Ausgeblendete Felder ohne „ja“ werden nicht gelesen (docs/plan-pilot.md, PR 4).
+    expect(aktionsWerte(felder(sp, { altersabfrage: "nein", mindestalter: "16" }))).toMatchObject({
+      werte: { altersabfrage: false, mindestalter: null },
+    });
     expect(aktionsWerte(felder(sp, { altersabfrage: "ja", mindestalter: "16" }))).toMatchObject({
       werte: { altersabfrage: true, mindestalter: 16 },
     });
     expect(aktionsWerte(felder(sp, { verlosung: "ja", textVerlosung: "" }))).toEqual({ art: "eingabe_fehler" });
-    expect(aktionsWerte(felder(sp, { verlosung: "nein", textVerlosung: sp }))).toEqual({ art: "eingabe_fehler" });
-    expect(aktionsWerte(felder(sp, { verlosung: "nein", gekoppelt: "ja" }))).toEqual({ art: "eingabe_fehler" });
+    expect(aktionsWerte(felder(sp, { verlosung: "nein", textVerlosung: sp }))).toMatchObject({
+      werte: { verlosung: false, text_verlosung_id: null },
+    });
+    // Ohne Verlosung keine Kopplung, auch wenn das ausgeblendete Feld „ja“ hätte; offene Verlosung lässt sie offen.
+    expect(aktionsWerte(felder(sp, { verlosung: "nein", gekoppelt: "ja" }))).toMatchObject({
+      werte: { verlosung_an_werbung_gekoppelt: false },
+    });
+    expect(aktionsWerte(felder(sp, { verlosung: "nein", gekoppelt: "" }))).toMatchObject({
+      werte: { verlosung_an_werbung_gekoppelt: false },
+    });
+    expect(aktionsWerte(felder(sp, { verlosung: "", gekoppelt: "" }))).toMatchObject({
+      werte: { verlosung: null, verlosung_an_werbung_gekoppelt: null },
+    });
   });
 
   it("verlangt Preis, Gewinnerzahl, Antwortfrist und Frist für Gewinner genau mit der Verlosung (Plan 4b, H2)", () => {
@@ -248,7 +262,11 @@ describe("aktionsWerte", () => {
     });
     for (const k of ["verlosungPreis", "verlosungGewinner", "verlosungAntwortTage", "fristGewinnerTage"] as const) {
       expect(aktionsWerte(felder(sp, { ...mit, [k]: "" })), k).toEqual({ art: "eingabe_fehler" });
-      expect(aktionsWerte(felder(sp, { [k]: MIT_VERLOSUNG[k] })), k).toEqual({ art: "eingabe_fehler" });
+      // Ohne Verlosung sind die Felder ausgeblendet und werden nicht gelesen (docs/plan-pilot.md, PR 4).
+      expect(aktionsWerte(felder(sp, { [k]: MIT_VERLOSUNG[k] })), k).toMatchObject({
+        art: "ok",
+        werte: { verlosung_preis: null, verlosung_gewinner: null, verlosung_antwort_tage: null, frist_gewinner_tage: null },
+      });
     }
     for (const g of ["0", "11", "1,5"]) {
       expect(aktionsWerte(felder(sp, { ...mit, verlosungGewinner: g })), g).toEqual({ art: "eingabe_fehler" });
