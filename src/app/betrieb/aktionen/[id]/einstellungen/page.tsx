@@ -5,7 +5,7 @@ import { META } from "@/app/_bausteine/kennzeichen";
 import { TABELLE, ZEILENKOPF, ZELLE } from "@/app/_bausteine/tabelle";
 import { istKampagnentyp } from "@/kampagnentypen";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
-import { aktionLesen, type AktionSeite } from "@/lib/betrieb/aktionen";
+import { aktionLesen, type AktionSeite, aktionenLesen, fehlendeRegeln, REGELN } from "@/lib/betrieb/aktionen";
 import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { euro } from "@/lib/geld";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
@@ -14,6 +14,7 @@ import { wirksameUmgebung } from "@/lib/umgebung";
 import { AUS_TEXT, LOGIN_TEXT, zeitpunkt } from "../../../texte";
 import { Formular } from "../../../vereine/formular";
 import { AktionFelder } from "../../felder";
+import { VorlageWahl } from "../../vorlage";
 import { aktionSpeichernAktion } from "../../handlungen";
 import { AKTION_GESPEICHERT, FELD, KAMPAGNENTYP_TEXT } from "../../texte";
 import { AktionsKopf } from "../kopf";
@@ -65,14 +66,28 @@ function Einstellungen({ a }: { a: AktionSeite }) {
 }
 
 
-async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
+async function Inhalt({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ vorlage?: string | string[] }> }) {
   const speicher = await cookies();
   const { id } = await params;
+  const q = await searchParams;
+  const vorlageId = (Array.isArray(q.vorlage) ? q.vorlage[0] : q.vorlage) || undefined;
   if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
   let a: AktionSeite | null | "aus";
+  let vorlage: AktionSeite | null = null;
+  let andere: { id: string; titel: string }[] = [];
   try {
     const d = betriebsAbhaengigkeiten();
-    a = d ? await aktionLesen(d, speicher.get(betriebsCookie(d.umgebung, "sitzung").name)?.value, id) : "aus";
+    const token = d ? speicher.get(betriebsCookie(d.umgebung, "sitzung").name)?.value : undefined;
+    a = d ? await aktionLesen(d, token, id) : "aus";
+    if (d && a && a !== "aus" && a.status === "entwurf") {
+      // Vorlage nur im Entwurf; ein Lesefehler lässt das Formular unverändert.
+      andere = ((await aktionenLesen(d, token))?.aktionen ?? []).filter((x) => x.id !== id);
+      if (vorlageId)
+        vorlage = await aktionLesen(d, token, vorlageId).catch((fehler) => {
+          protokolliereFehler("betrieb_aktion_vorlage", fehler);
+          return null;
+        });
+    }
   } catch (fehler) {
     protokolliereFehler("betrieb_aktion_einstellungen", fehler);
     return <p>{LOGIN_TEXT.fehler}</p>;
@@ -92,9 +107,16 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
           <p className={`m-0 ${META} text-[14px]`}>
             Bis zur Freischaltung änderbar. Geänderte Werte, denen ein Verein zugesagt hat, setzen seine Zusage zurück.
           </p>
-          <Formular aktion={aktionSpeichernAktion} knopf="Speichern" texte={AKTION_GESPEICHERT} behalten art="neben">
+          {fehlendeRegeln(a).length > 0 && (
+            <p className="m-0 text-[14px]">
+              <span className="font-semibold">Es fehlen noch:</span> {fehlendeRegeln(a).map((k) => REGELN[k]).join(", ")}.
+              Speichern geht auch mit Lücken; Vereine und Freigabe erst mit allen Regeln.
+            </p>
+          )}
+          <VorlageWahl aktionen={andere} gewaehlt={vorlage} gesucht={!!vorlageId} />
+          <Formular aktion={aktionSpeichernAktion} knopf="Speichern" texte={AKTION_GESPEICHERT} behalten art="haupt">
             <input type="hidden" name={FELD.aktion} value={a.id} />
-            <AktionFelder auswahl={a} a={a} />
+            <AktionFelder auswahl={a} a={a} vorlage={vorlage ?? undefined} />
           </Formular>
         </section>
       ) : (
@@ -107,11 +129,17 @@ async function Inhalt({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-export default function AktionEinstellungenSeite({ params }: { params: Promise<{ id: string }> }) {
+export default function AktionEinstellungenSeite({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ vorlage?: string | string[] }>;
+}) {
   return (
     <main className="min-w-0">
       <Suspense fallback={<p>Einen Moment …</p>}>
-        <Inhalt params={params} />
+        <Inhalt params={params} searchParams={searchParams} />
       </Suspense>
     </main>
   );

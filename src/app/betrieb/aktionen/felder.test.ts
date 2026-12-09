@@ -69,7 +69,7 @@ function angehakt(h: string, name: string): string | null {
 describe("Felder der Aktion beim Anlegen (Plan 4a, Abschnitt 4)", () => {
   const leer = html({});
   it("haben keine Vorauswahl: kein Radio angehakt, jede Auswahl auf der leeren Option", () => {
-    expect(leer).not.toMatch(/checked/);
+    expect(leer).not.toMatch(/\schecked=""/);
     const opt = leer.match(/<option[^>]*selected[^>]*>/g) ?? [];
     expect(opt.length).toBe(leer.match(/<select/g)!.length);
     for (const o of opt) expect(o).toContain('value=""');
@@ -84,6 +84,24 @@ describe("Felder der Aktion beim Anlegen (Plan 4a, Abschnitt 4)", () => {
   it("schicken genau die Felder, die die Server Action liest", () => {
     const namen = new Set([...leer.matchAll(/name="([^"]+)"/g)].map((m) => m[1]));
     expect([...namen].sort()).toEqual([...AKTIONSFELDER].sort());
+  });
+});
+
+describe("Einstieg (docs/plan-pilot.md, PR 4)", () => {
+  it("fragt nur Sponsor, Angebot, Vergütung und Zeitraum ab, alles Pflicht", () => {
+    const h = html({ teil: "einstieg" });
+    const namen = [...h.matchAll(/name="([^"]+)"/g)].map((m) => m[1]).sort();
+    expect(namen).toEqual(["beginn", "betrag", "ende", "kampagnentyp", "obergrenze", "sponsor", "titel"]);
+    for (const n of namen) expect(h, n).toMatch(new RegExp(`<(input|select)[^>]*required=""[^>]*name="${n}"|<(input|select)[^>]*name="${n}"[^>]*required=""`));
+  });
+
+  it("verlangt im ganzen Formular keine Regel als Pflicht (kurzer Entwurf)", () => {
+    const h = html({});
+    for (const n of ["region", "hoechstzahl", "nachfrist", "pruefFrist", "werbeEinwilligung", "altersabfrage", "verlosung", "textWerbung"]) {
+      const felder = h.match(new RegExp(`<(input|select)[^>]*name="${n}"[^>]*>`, "g")) ?? [];
+      expect(felder.length, n).toBeGreaterThan(0);
+      for (const f of felder) expect(f, n).not.toContain("required");
+    }
   });
 });
 

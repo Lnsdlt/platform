@@ -101,7 +101,7 @@ function Auswahlgruppe({
       <div className="clear-left" aria-describedby={beschrieben(name, info)}>
         {optionen.map((o) => (
           <label key={o.wert}>
-            <input type="radio" name={name} value={o.wert} required defaultChecked={wert === o.wert} /> {o.text}
+            <input type="radio" name={name} value={o.wert} defaultChecked={wert === o.wert} /> {o.text}
           </label>
         ))}
       </div>
@@ -132,7 +132,6 @@ function Zahl({ name, text, wert, min, max, info }: { name: string; text: string
         aria-describedby={beschrieben(name, info)}
         type="number"
         name={name}
-        required
         min={min}
         max={max}
         step={1}
@@ -142,10 +141,10 @@ function Zahl({ name, text, wert, min, max, info }: { name: string; text: string
   );
 }
 
-function Text({ name, text, wert, max }: { name: string; text: string; wert?: string | null; max: number }) {
+function Text({ name, text, wert, max, pflicht = true }: { name: string; text: string; wert?: string | null; max: number; pflicht?: boolean }) {
   return (
     <Feld id={feldId(name)} text={text}>
-      <input type="text" name={name} required maxLength={max} defaultValue={wert ?? undefined} />
+      <input type="text" name={name} required={pflicht} maxLength={max} defaultValue={wert ?? undefined} />
     </Feld>
   );
 }
@@ -199,9 +198,9 @@ function Euro({ name, text, wert, info }: { name: string; text: string; wert?: n
 }
 
 /** Abschnitt des Formulars mit Überschrift; Felder im Raster, ab sm zweispaltig. */
-function Abschnitt({ titel, hinweis, children }: { titel: string; hinweis?: string; children: React.ReactNode }) {
+function Abschnitt({ titel, hinweis, zusatz = "", children }: { titel: string; hinweis?: string; zusatz?: string; children: React.ReactNode }) {
   return (
-    <fieldset className="m-0! flex min-w-0 flex-col gap-2 border-0! border-t! border-linie-stark! p-0! pt-5!">
+    <fieldset className={`m-0! flex min-w-0 flex-col gap-2 border-0! border-t! border-linie-stark! p-0! pt-5! ${zusatz}`}>
       <legend className="float-left mb-1! w-full p-0 text-[16px]! leading-snug font-semibold">{titel}</legend>
       {hinweis && <p className="clear-left m-0! text-[13px] text-grau">{hinweis}</p>}
       <div className="clear-left grid gap-x-4 sm:grid-cols-2 [&>div]:my-1.5 [&>fieldset]:my-1.5! [&>p]:my-1.5! [&_label:not(:has(input[type=radio]))]:mr-0! [&>div>label]:flex [&>div>label]:flex-col [&>div>label]:gap-1 [&>div>div>label]:flex [&>div>div>label]:flex-col [&>div>div>label]:gap-1">
@@ -233,9 +232,8 @@ function Textwahl({
     <p>
       <label>
         {text}{" "}
-        <select name={name} required={!ohne} defaultValue={wert ?? ""}>
-          <option value="" disabled={!ohne}>
-            {ohne ?? "Bitte wählen"}
+        <select name={name} defaultValue={wert ?? ""}>
+          <option value="">{ohne ?? "Bitte wählen"}
           </option>
           {versionen.map((t) => (
             <option key={t.id} value={t.id}>
@@ -277,13 +275,34 @@ export function regelnAusVorlage(v: AktionSeite): Partial<AktionSeite> {
   };
 }
 
-export function AktionFelder({ auswahl, a, vorlage }: { auswahl: Auswahl; a?: AktionSeite; vorlage?: AktionSeite }) {
-  // Beim Ändern die gespeicherten Werte; beim Anlegen nur die Regeln einer ausdrücklich gewählten
-  // Vorlage, sonst nichts.
-  const w: Partial<AktionSeite> = a ?? (vorlage ? regelnAusVorlage(vorlage) : {});
+const VERLOSUNG_JA = "[&:has(input[name=verlosung][value=ja]:checked)_[data-nur-verlosung]]:grid";
+const ALTER_JA = "[&:has(input[name=altersabfrage][value=ja]:checked)_[data-nur-alter]]:block";
+// Felder, die nur mit „ja“ gelten, stehen in einer eigenen Rasterzeile über beide Spalten.
+const NUR_MIT_JA =
+  "col-span-full hidden gap-x-4 sm:grid-cols-subgrid [&>div]:my-1.5 [&>fieldset]:my-1.5! [&>p]:my-1.5! [&>div>label]:flex [&>div>label]:flex-col [&>div>label]:gap-1";
+
+/**
+ * Felder einer Aktion. `teil="einstieg"`: nur, was ein kurzer Entwurf braucht (Sponsor, Angebot,
+ * Vergütung, Zeitraum). `teil="alle"`: dazu alle Regeln; die sind im Entwurf nicht Pflicht und
+ * werden vor Freigabe und Vereinen verlangt (docs/plan-pilot.md, Entscheidung 1). Felder, die nur mit
+ * Verlosung oder Altersabfrage gelten, erscheinen erst bei „ja“ (CSS, ohne JavaScript).
+ */
+export function AktionFelder({
+  auswahl,
+  a,
+  vorlage,
+  teil = "alle",
+}: {
+  auswahl: Auswahl;
+  a?: AktionSeite;
+  vorlage?: AktionSeite;
+  teil?: "einstieg" | "alle";
+}) {
+  // Beim Ändern die gespeicherten Werte; eine ausdrücklich gewählte Vorlage setzt nur Regeln.
+  const w: Partial<AktionSeite> = { ...(a ?? {}), ...(vorlage ? regelnAusVorlage(vorlage) : {}) };
   return (
     <div className="flex flex-col gap-6">
-      <Abschnitt titel="Grunddaten">
+      <Abschnitt titel="Sponsor und Angebot">
         <p>
           <label>
             Sponsor{" "}
@@ -317,10 +336,10 @@ export function AktionFelder({ auswahl, a, vorlage }: { auswahl: Auswahl; a?: Ak
           {a && <input type="hidden" name="kampagnentyp" value={a.kampagnentyp} />}
         </p>
         <Text name="titel" text="Titel" wert={w.titel} max={200} />
-        <Text name="region" text="Region" wert={w.region} max={100} />
+        {teil === "alle" && <Text name="region" text="Region" wert={w.region} max={100} pflicht={false} />}
       </Abschnitt>
 
-      <Abschnitt titel="Geld und Vereine">
+      <Abschnitt titel="Vergütung">
         <Euro
           name="betrag"
           text="Betrag je bestätigter Teilnahme"
@@ -333,120 +352,131 @@ export function AktionFelder({ auswahl, a, vorlage }: { auswahl: Auswahl; a?: Ak
           wert={w.obergrenze_cent}
           info="Mehr gibt es pro Verein nicht. Fans können trotzdem weiter mitmachen."
         />
-        <Zahl
-          name="hoechstzahl"
-          text="Höchstzahl der Vereine"
-          wert={w.hoechstzahl_vereine}
-          min={1}
-          max={1000}
-          info="So viele Vereine dürfen höchstens mitmachen. Mal Obergrenze ergibt das die Höchstkosten für den Sponsor."
-        />
+        {teil === "alle" && (
+          <Zahl
+            name="hoechstzahl"
+            text="Höchstzahl der Vereine"
+            wert={w.hoechstzahl_vereine}
+            min={1}
+            max={1000}
+            info="So viele Vereine dürfen höchstens mitmachen. Mal Obergrenze ergibt das die Höchstkosten für den Sponsor."
+          />
+        )}
       </Abschnitt>
 
-      <Abschnitt titel="Zeitraum und Fristen" hinweis="Zeiten in Ortszeit Berlin.">
+      <Abschnitt titel={teil === "alle" ? "Zeitraum und Fristen" : "Zeitraum"} hinweis="Zeiten in Ortszeit Berlin.">
         <Zeit name="beginn" text="Beginn" wert={w.beginn} />
         <Zeit name="ende" text="Ende" wert={w.ende} />
-        <Zahl
-          name="nachfrist"
-          text="Nachfrist für Bestätigungen in Stunden"
-          wert={w.nachfrist_stunden}
-          min={0}
-          info="So lange zählt eine Bestätigung noch, wenn die Aktion vorbei ist."
-        />
-        <Zahl
-          name="pruefFrist"
-          text="Prüffrist nach dem Ende in Tagen"
-          wert={w.pruef_frist_tage}
-          min={1}
-          info="So lange kannst du nach dem Ende verdächtige Teilnahmen streichen. Danach wird abgerechnet."
-        />
-        <Zahl
-          name="fristFreigabeName"
-          text="Frist für den Namen in der Freigabe in Tagen"
-          wert={w.frist_freigabe_name_tage}
-          min={0}
-          info="So lange nach dem Ende behalten wir den Namen der Person, die beim Sponsor freigegeben hat."
-        />
+        {teil === "alle" && (
+          <>
+            <Zahl
+              name="nachfrist"
+              text="Nachfrist für Bestätigungen in Stunden"
+              wert={w.nachfrist_stunden}
+              min={0}
+              info="So lange zählt eine Bestätigung noch, wenn die Aktion vorbei ist."
+            />
+            <Zahl
+              name="pruefFrist"
+              text="Prüffrist nach dem Ende in Tagen"
+              wert={w.pruef_frist_tage}
+              min={1}
+              info="So lange kannst du nach dem Ende verdächtige Teilnahmen streichen. Danach wird abgerechnet."
+            />
+            <Zahl
+              name="fristFreigabeName"
+              text="Frist für den Namen in der Freigabe in Tagen"
+              wert={w.frist_freigabe_name_tage}
+              min={0}
+              info="So lange nach dem Ende behalten wir den Namen der Person, die beim Sponsor freigegeben hat."
+            />
+          </>
+        )}
       </Abschnitt>
 
-      <Abschnitt titel="Einwilligung und Datenschutz">
-        <Auswahlgruppe
-          name="werbeEinwilligung"
-          text="Werbe-Einwilligung"
-          info="Pflicht: Nur wer Werbung zustimmt, kann mitmachen. Kür: Zustimmen ist freiwillig."
-          optionen={[
-            { wert: "pflicht", text: "Pflicht" },
-            { wert: "kuer", text: "Kür" },
-          ]}
-          wert={w.werbe_einwilligung}
-        />
-        <Textwahl name="textWerbung" text="Text der Werbe-Einwilligung" versionen={auswahl.texte.werbung} wert={w.text_werbung_id} />
-        <Textwahl name="textDatenschutz" text="Datenschutzhinweis" versionen={auswahl.texte.datenschutz} wert={w.text_datenschutz_id} />
-        <JaNein
-          name="altersabfrage"
-          text="Altersabfrage"
-          wert={w.altersabfrage}
-          info="Fans bestätigen, dass sie alt genug sind. Das Alter trägst du im nächsten Feld ein."
-        />
-        <p>
-          <label>
-            Mindestalter, nur mit Altersabfrage{" "}
-            <input type="number" name="mindestalter" min={1} max={99} step={1} defaultValue={w.mindestalter ?? undefined} />
-          </label>
-        </p>
-        <Zahl
-          name="fristUnbestaetigt"
-          text="Löschfrist unbestätigter Anmeldungen in Tagen"
-          wert={w.frist_unbestaetigt_tage}
-          min={1}
-          info="So lange warten wir auf die Bestätigung per Mail. Danach wird die Anmeldung gelöscht, spätestens am Ende der Nachfrist."
-        />
-        <Zahl
-          name="loeschfristOhneWerbung"
-          text="Löschfrist ohne Werbe-Einwilligung in Tagen"
-          wert={w.loeschfrist_ohne_werbung_tage}
-          min={0}
-          info="So lange nach dem Ende behalten wir Name und Mail von Fans ohne Werbe-Zustimmung. Mindestens so lang wie die Prüffrist, mit Verlosung 14 Tage mehr. Gewinner bleiben bis zum Ende der Nachrückfrist."
-        />
-      </Abschnitt>
+      {teil === "alle" && (
+        <>
+          <Abschnitt titel="Einwilligung und Datenschutz" zusatz={ALTER_JA}>
+            <Auswahlgruppe
+              name="werbeEinwilligung"
+              text="Werbe-Einwilligung"
+              info="Pflicht: Nur wer Werbung zustimmt, kann mitmachen. Kür: Zustimmen ist freiwillig."
+              optionen={[
+                { wert: "pflicht", text: "Pflicht" },
+                { wert: "kuer", text: "Kür" },
+              ]}
+              wert={w.werbe_einwilligung}
+            />
+            <Textwahl name="textWerbung" text="Text der Werbe-Einwilligung" versionen={auswahl.texte.werbung} wert={w.text_werbung_id} />
+            <Textwahl name="textDatenschutz" text="Datenschutzhinweis" versionen={auswahl.texte.datenschutz} wert={w.text_datenschutz_id} />
+            <JaNein
+              name="altersabfrage"
+              text="Altersabfrage"
+              wert={w.altersabfrage}
+              info="Fans bestätigen, dass sie alt genug sind."
+            />
+            <p data-nur-alter="" className="hidden">
+              <label>
+                Mindestalter{" "}
+                <input type="number" name="mindestalter" min={1} max={99} step={1} defaultValue={w.mindestalter ?? undefined} />
+              </label>
+            </p>
+            <Zahl
+              name="fristUnbestaetigt"
+              text="Löschfrist unbestätigter Anmeldungen in Tagen"
+              wert={w.frist_unbestaetigt_tage}
+              min={1}
+              info="So lange warten wir auf die Bestätigung per Mail. Danach wird die Anmeldung gelöscht, spätestens am Ende der Nachfrist."
+            />
+            <Zahl
+              name="loeschfristOhneWerbung"
+              text="Löschfrist ohne Werbe-Einwilligung in Tagen"
+              wert={w.loeschfrist_ohne_werbung_tage}
+              min={0}
+              info="So lange nach dem Ende behalten wir Name und Mail von Fans ohne Werbe-Zustimmung. Mindestens so lang wie die Prüffrist, mit Verlosung 14 Tage mehr. Gewinner bleiben bis zum Ende der Nachrückfrist."
+            />
+          </Abschnitt>
 
-      <Abschnitt titel="Verlosung" hinweis="Ohne Verlosung: Kopplung auf „nein“, den Rest leer lassen.">
-        <JaNein name="verlosung" text="Verlosung unter den Teilnehmern" wert={w.verlosung} />
-        <JaNein
-          name="gekoppelt"
-          text="Verlosung an die Werbe-Einwilligung gekoppelt"
-          wert={w.verlosung_an_werbung_gekoppelt}
-          info="Ja: Nur wer Werbung zustimmt, kommt in den Lostopf. Ohne Verlosung immer nein. Bis der Anwalt das geklärt hat: nein."
-        />
-        <Textwahl
-          name="textVerlosung"
-          text="Text der Verlosung"
-          versionen={auswahl.texte.verlosung}
-          wert={w.text_verlosung_id}
-          ohne="Keiner, nur ohne Verlosung"
-        />
-        <p>
-          <label>
-            Preis der Verlosung, ohne Namen von Personen{" "}
-            <input type="text" name="verlosungPreis" maxLength={200} defaultValue={w.verlosung_preis ?? undefined} />
-          </label>
-        </p>
-        <Optional name="verlosungGewinner" text="Zahl der Gewinner" wert={w.verlosung_gewinner} min={1} max={10} />
-        <Optional
-          name="verlosungAntwortTage"
-          text="Antwortfrist der Gewinner in Tagen"
-          wert={w.verlosung_antwort_tage}
-          min={1}
-          info="So lange hat ein Gewinner Zeit, sich zu melden. Danach kann jemand nachrücken."
-        />
-        <Optional
-          name="fristGewinnerTage"
-          text="Nachrückfrist in Tagen"
-          wert={w.frist_gewinner_tage}
-          min={1}
-          info="So lange nach der Ziehung kann jemand nachrücken. Bis dahin löschen wir die Gewinner nicht."
-        />
-      </Abschnitt>
+          <Abschnitt titel="Verlosung" zusatz={VERLOSUNG_JA}>
+            <JaNein name="verlosung" text="Verlosung unter den Teilnehmern" wert={w.verlosung} />
+            <div data-nur-verlosung="" className={NUR_MIT_JA}>
+              <JaNein
+                name="gekoppelt"
+                text="Verlosung an die Werbe-Einwilligung gekoppelt"
+                wert={w.verlosung_an_werbung_gekoppelt}
+                info="Ja: Nur wer Werbung zustimmt, kommt in den Lostopf. Bis der Anwalt das geklärt hat: nein."
+              />
+              <Textwahl
+                name="textVerlosung"
+                text="Text der Verlosung"
+                versionen={auswahl.texte.verlosung}
+                wert={w.text_verlosung_id}
+              />
+              <p>
+                <label>
+                  Preis der Verlosung, ohne Namen von Personen{" "}
+                  <input type="text" name="verlosungPreis" maxLength={200} defaultValue={w.verlosung_preis ?? undefined} />
+                </label>
+              </p>
+              <Optional name="verlosungGewinner" text="Zahl der Gewinner" wert={w.verlosung_gewinner} min={1} max={10} />
+              <Optional
+                name="verlosungAntwortTage"
+                text="Antwortfrist der Gewinner in Tagen"
+                wert={w.verlosung_antwort_tage}
+                min={1}
+                info="So lange hat ein Gewinner Zeit, sich zu melden. Danach kann jemand nachrücken."
+              />
+              <Optional
+                name="fristGewinnerTage"
+                text="Nachrückfrist in Tagen"
+                wert={w.frist_gewinner_tage}
+                min={1}
+                info="So lange nach der Ziehung kann jemand nachrücken. Bis dahin löschen wir die Gewinner nicht."
+              />
+            </div>
+          </Abschnitt>
+        </>
+      )}
     </div>
   );
 }

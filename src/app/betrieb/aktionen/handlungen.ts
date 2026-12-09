@@ -1,5 +1,6 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import {
   aktionAnlegen,
   aktionSpeichern,
@@ -36,8 +37,17 @@ export async function sponsorSpeichernAktion(_v: AktionsAntwort | null, f: FormD
   );
 }
 
+/** Legt den kurzen Entwurf an und führt danach auf die Seite der Aktion, wo „Regeln ergänzen“ steht. */
 export async function aktionAnlegenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
-  return handlung("betrieb_aktion_anlegen", (d, g) => aktionAnlegen(d, { ...g, ...felder(f) }));
+  let neu: string | undefined;
+  const antwort = await handlung("betrieb_aktion_anlegen", async (d, g) => {
+    const r = await aktionAnlegen(d, { ...g, ...felder(f) });
+    if (r.art === "erledigt") neu = r.aktionId;
+    return r;
+  });
+  // redirect wirft absichtlich; deshalb außerhalb der Fehlerbehandlung von handlung.
+  if (antwort === "erledigt" && neu) redirect(`/betrieb/aktionen/${neu}`);
+  return antwort;
 }
 
 export async function aktionSpeichernAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
