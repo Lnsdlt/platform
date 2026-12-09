@@ -8,6 +8,7 @@ import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
 import { loginAnfordernAktion } from "../aktionen";
 import { AUS_TEXT, LOGIN_TEXT } from "../texte";
+import { Seitentitel } from "@/app/_bausteine/kennzeichen";
 import { LoginFormular } from "./formular";
 
 // Login-Link für Betreiber anfordern (Plan 4a, Abschnitt 1). Die Marke enthält den Zeitpunkt
@@ -27,7 +28,7 @@ async function Inhalt() {
   if (!marke) return <p>{AUS_TEXT}</p>;
   return (
     <>
-      <p>Gib deine E-Mail-Adresse als Betreiber ein. Wir schicken dir einen Link zum Anmelden.</p>
+      <p className="m-0 text-[14px]">Gib deine E-Mail-Adresse als Betreiber ein. Wir schicken dir einen Link zum Anmelden.</p>
       <LoginFormular marke={marke} aktion={loginAnfordernAktion} />
     </>
   );
@@ -35,8 +36,8 @@ async function Inhalt() {
 
 export default function BetriebAnmeldenSeite() {
   return (
-    <main>
-      <h1>Anmelden für Betreiber</h1>
+    <main className="flex w-full max-w-[440px] min-w-0 flex-col gap-5">
+      <Seitentitel>Anmelden für Betreiber</Seitentitel>
       <Suspense fallback={<p>Einen Moment …</p>}>
         <Inhalt />
       </Suspense>

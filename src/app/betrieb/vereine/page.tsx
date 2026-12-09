@@ -7,6 +7,8 @@ import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
+import { Chip, H2, META, Seitentitel } from "@/app/_bausteine/kennzeichen";
+import { KOPF, NamensLink, RECHTS, TABELLE, ZEILENKOPF, ZELLE } from "@/app/_bausteine/tabelle";
 import { AUS_TEXT, LOGIN_TEXT } from "../texte";
 import { vereinAnlegenAktion } from "./aktionen";
 import { PersonFelder, VereinFelder } from "./felder";
@@ -14,6 +16,7 @@ import { Formular } from "./formular";
 import { ANGELEGT } from "./texte";
 
 // Liste bekannter Vereine (Plan 4a, Abschnitte 3 und 8): ohne Name und Mail der Ansprechperson.
+// Für diese Seite gibt es kein BV5-Board; gestaltet nach docs/design.md wie die Aktionsliste.
 // Hängt an der Sitzung, kein "use cache". Links auf die Seite eines Vereins laden nicht vorab,
 // weil diese Seite beim Aufruf den Eintrag „angezeigt“ schreibt.
 
@@ -49,54 +52,74 @@ async function Inhalt() {
   return (
     <>
       {liste.length === 0 ? (
-        <p>Noch keine Vereine.</p>
+        <p className="m-0 text-[14px]">Noch keine Vereine.</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Kurzname</th>
-              <th>Ansprechperson</th>
-              <th>Wappen</th>
-              <th>Farbe</th>
-              <th>Aktionen</th>
-            </tr>
-          </thead>
-          <tbody>
-            {liste.map((v) => (
-              <tr key={v.id}>
-                <td>
-                  <Link href={`/betrieb/vereine/${v.id}`} prefetch={false}>
-                    {v.name}
-                  </Link>
-                </td>
-                <td>{v.kurzname}</td>
-                <td>{janein(v.ansprechperson)}</td>
-                <td>{janein(v.wappen)}</td>
-                <td>{janein(v.farbe)}</td>
-                <td>{v.aktionen}</td>
+        <>
+        {/* Am Handy als Liste wie die Aktionsliste, ab Laptop als Tabelle. */}
+        <ul className="m-0 list-none p-0 lg:hidden">
+          {liste.map((v) => (
+            <li key={v.id} className="flex flex-col gap-0.5 border-t border-linie py-2 last:border-b">
+              <span className="flex flex-wrap items-center gap-2">
+                <NamensLink href={`/betrieb/vereine/${v.id}`}>{v.name}</NamensLink>
+                {!v.ansprechperson && <Chip art="achtung">keine Ansprechperson</Chip>}
+              </span>
+              <span className={META}>
+                {v.kurzname} · Wappen {janein(v.wappen)} · Farbe {janein(v.farbe)} · {v.aktionen}{" "}
+                {v.aktionen === 1 ? "Aktion" : "Aktionen"}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden max-w-full lg:block">
+          <table className={TABELLE}>
+            <thead>
+              <tr>
+                {["Name", "Kurzname", "Ansprechperson", "Wappen", "Farbe"].map((t) => (
+                  <th key={t} scope="col" className={KOPF}>
+                    {t}
+                  </th>
+                ))}
+                <th scope="col" className={`${KOPF} ${RECHTS}`}>
+                  Aktionen
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {liste.map((v) => (
+                <tr key={v.id}>
+                  <th scope="row" className={ZEILENKOPF}>
+                    <NamensLink href={`/betrieb/vereine/${v.id}`}>{v.name}</NamensLink>
+                  </th>
+                  <td className={ZELLE}>{v.kurzname}</td>
+                  <td className={ZELLE}>{v.ansprechperson ? "ja" : <Chip art="achtung">nein</Chip>}</td>
+                  <td className={ZELLE}>{janein(v.wappen)}</td>
+                  <td className={ZELLE}>{janein(v.farbe)}</td>
+                  <td className={`${ZELLE} ${RECHTS}`}>{v.aktionen}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        </>
       )}
-      <h2>Verein anlegen</h2>
-      <Formular aktion={vereinAnlegenAktion} knopf="Verein anlegen" texte={ANGELEGT}>
-        <VereinFelder />
-        <h3>Ansprechperson</h3>
-        <PersonFelder />
-      </Formular>
+      <section aria-labelledby="anlegen" className="flex min-w-0 flex-col gap-2 rounded-xl bg-creme p-5">
+        <h2 id="anlegen" className={H2}>
+          Verein anlegen
+        </h2>
+        <Formular aktion={vereinAnlegenAktion} knopf="Verein anlegen" texte={ANGELEGT} art="haupt">
+          <VereinFelder />
+          <h3 className="mt-3 mb-0 text-[15px] font-semibold">Ansprechperson</h3>
+          <PersonFelder />
+        </Formular>
+      </section>
     </>
   );
 }
 
 export default function BetriebVereineSeite() {
   return (
-    <main>
-      <h1>Vereine</h1>
-      <p>
-        <Link href="/betrieb">Zurück zum Betrieb</Link>
-      </p>
+    <main className="flex min-w-0 flex-col gap-7">
+      <Seitentitel>Vereine</Seitentitel>
       <Suspense fallback={<p>Einen Moment …</p>}>
         <Inhalt />
       </Suspense>

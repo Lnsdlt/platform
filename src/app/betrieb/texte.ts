@@ -124,9 +124,34 @@ export const FRISTEN_TEXT = {
   warnung: `Der tägliche Lauf der Fristen fehlt seit mehr als ${FRISTEN_WARNUNG_STUNDEN} Stunden. Bitte die Zeitpläne in Vercel und die Logs von /api/fristen prüfen.`,
 };
 
-/** Zeitpunkt für Anzeigen im Betreiberbereich, immer nach Europe/Berlin. */
+/** Zeitpunkt für Anzeigen im Betreiberbereich, ohne Sekunden, immer nach Europe/Berlin (BV5). */
 export function zeitpunkt(datum: Date): string {
+  return datum.toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "short" });
+}
+
+/** Zeitpunkt mit Sekunden, für das Protokoll und die Prüfansicht (Serien innerhalb einer Minute). */
+export function zeitpunktGenau(datum: Date): string {
   return datum.toLocaleString("de-DE", { timeZone: "Europe/Berlin", dateStyle: "medium", timeStyle: "medium" });
+}
+
+/** Datum ohne Uhrzeit, nach Europe/Berlin. */
+export function datum(d: Date): string {
+  return d.toLocaleDateString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+/**
+ * Zustand einer Aktion im Betreiberbereich (BV5): „Geplant · ab …“ statt „freigeschaltet, noch
+ * nicht begonnen“, und „beendet“ getrennt in „Abrechnung offen“ und „abgerechnet“.
+ */
+export function betriebZustand(
+  zustand: "entwurf" | "freigeschaltet" | "laeuft" | "beendet",
+  beginn: Date,
+  abgerechnet: boolean,
+): string {
+  if (zustand === "entwurf") return "Entwurf";
+  if (zustand === "freigeschaltet") return `Geplant · ab ${datum(beginn)}`;
+  if (zustand === "laeuft") return "läuft";
+  return abgerechnet ? "abgerechnet" : "Abrechnung offen";
 }
 
 /** Text der Warnung zur Prüffrist auf der Startseite (Plan 4b, Abschnitt 1), Zeitpunkt nach Europe/Berlin. */

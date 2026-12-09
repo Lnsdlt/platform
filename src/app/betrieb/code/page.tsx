@@ -9,6 +9,7 @@ import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
 import { codeAktion } from "../aktionen";
 import { AUS_TEXT, CODE_TEXT, LOGIN_TEXT } from "../texte";
+import { Seitentitel } from "@/app/_bausteine/kennzeichen";
 import { CodeFormular } from "./formular";
 import { Weiter } from "./weiter";
 
@@ -63,15 +64,21 @@ async function Inhalt() {
   }
   return (
     <>
-      <h2>Zweiten Faktor einrichten</h2>
+      <h2 className="m-0 text-[16px] font-semibold">Zweiten Faktor einrichten</h2>
       <p>
         Scanne den QR-Code mit deiner Authenticator-App oder gib den Schlüssel von Hand ein. Danach gib den Code ein,
         den die App zeigt.
       </p>
       {/* eslint-disable-next-line @next/next/no-img-element -- data-URL, kein Bild aus dem Netz */}
-      <img src={qrDatenUrl(seite.otpauth).datenUrl} alt="QR-Code zum Einrichten des zweiten Faktors" width={240} height={240} />
+      <img
+        src={qrDatenUrl(seite.otpauth).datenUrl}
+        alt="QR-Code zum Einrichten des zweiten Faktors"
+        width={240}
+        height={240}
+        className="rounded-xl bg-weiss p-3"
+      />
       <p>
-        Schlüssel: <code>{seite.geheimnis}</code>
+        Schlüssel: <code className="break-all">{seite.geheimnis}</code>
       </p>
       <CodeFormular aktion={codeAktion} knopf="Einrichten und anmelden" />
     </>
@@ -80,8 +87,8 @@ async function Inhalt() {
 
 export default function BetriebCodeSeite() {
   return (
-    <main>
-      <h1>Anmelden für Betreiber</h1>
+    <main className="flex w-full max-w-[440px] min-w-0 flex-col gap-5">
+      <Seitentitel>Anmelden für Betreiber</Seitentitel>
       <Suspense fallback={<p>Einen Moment …</p>}>
         <Inhalt />
       </Suspense>

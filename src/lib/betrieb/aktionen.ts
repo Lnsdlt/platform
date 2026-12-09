@@ -94,7 +94,8 @@ export interface Textversion {
 }
 
 export interface Auswahl {
-  sponsoren: { id: string; name: string }[];
+  /** gesperrt: Umbenennen geht nicht, solange eine freigeschaltete Aktion an ihm hängt. */
+  sponsoren: { id: string; name: string; gesperrt: boolean }[];
   texte: { datenschutz: Textversion[]; werbung: Textversion[]; verlosung: Textversion[] };
 }
 
@@ -109,6 +110,11 @@ export interface AktionInListe {
   beginn: string;
   ende: string;
   vereine: number;
+  /** Ab hier geht Einfrieren (intern.einfrieren_ab). */
+  einfrieren_ab: string;
+  abgerechnet: boolean;
+  /** Vereine mit offenem Betrag nach der Abrechnung. */
+  offene_auszahlungen: number;
 }
 
 export interface VereinDerAktion {
@@ -124,7 +130,7 @@ export interface VereinDerAktion {
   teilnahmen: number;
   /** Zählende Teilnahmen, bestätigt in den letzten 7 Tagen. */
   teilnahmen_7_tage: number;
-  /** Auffällige und nicht gestrichene zählende Teilnahmen (Prüfansicht, Plan 4b Abschnitt 4). */
+  /** Offen auffällig: auffällige zählende Teilnahmen ohne Eintrag (nicht gestrichen, nicht aufgehoben, nicht als geprüft vermerkt). */
   auffaellig: number;
   /** Eingefrorene Zahlen des Vereins, oder null vor dem Einfrieren und ohne Platz in der Abrechnung. */
   abrechnung: { gezaehlt: number; gestrichen: number; grundbetrag_cent: number } | null;

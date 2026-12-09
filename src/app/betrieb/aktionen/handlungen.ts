@@ -111,6 +111,8 @@ export async function freigabeNameEntfernenAktion(_v: AktionsAntwort | null, f: 
 
 /** Freischalten und danach alle offenen Benachrichtigungen verschicken (Plan 4a, Abschnitt 6). */
 export async function freischaltenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  // Unumkehrbar: nur mit Bestätigung aus Dialog oder Bestätigungsfeld (BV5).
+  if (f.get(FELD.bestaetigt) !== "ja") return "unbestaetigt";
   return handlung(
     "betrieb_freischalten",
     (d, g) => aktionFreischalten(d, { ...g, aktionId: f.get(FELD.aktion) }, (m) => d.versand.senden(m)),
@@ -143,6 +145,8 @@ export async function streichungAufhebenAktion(_v: AktionsAntwort | null, f: For
 }
 
 export async function einfrierenAktion(_v: AktionsAntwort | null, f: FormData): Antwort {
+  // Unumkehrbar (Regel 12): nur mit Bestätigung aus Dialog oder Bestätigungsfeld (BV5).
+  if (f.get(FELD.bestaetigt) !== "ja") return "unbestaetigt";
   return handlung("betrieb_einfrieren", (d, g) => abrechnungEinfrieren(d, { ...g, aktionId: f.get(FELD.aktion) }));
 }
 

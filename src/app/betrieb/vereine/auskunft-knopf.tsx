@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { KNOPF_NEBEN } from "@/app/_bausteine/knoepfe";
 import { FELD } from "./texte";
 
 // Auskunft herunterladen (Plan 4a, Abschnitt 3): per POST über fetch, nicht als Formular. Unter
@@ -10,7 +11,18 @@ import { FELD } from "./texte";
 const FEHLER = "Das hat gerade nicht geklappt. Bitte versuch es später noch einmal.";
 
 /** `feld` und `art` unterscheiden Ansprechperson und Freigabe-Anfrage (Abschnitte 3 und 5). */
-export function AuskunftKnopf({ id, feld = FELD.ansprechperson, art = "ansprechperson" }: { id: string; feld?: string; art?: string }) {
+export function AuskunftKnopf({
+  id,
+  feld = FELD.ansprechperson,
+  art = "ansprechperson",
+  zusatz,
+}: {
+  id: string;
+  feld?: string;
+  art?: string;
+  /** Kontext für Bildschirmleser, wenn mehrere gleichlautende Knöpfe auf der Seite stehen. */
+  zusatz?: string;
+}) {
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
 
@@ -42,10 +54,15 @@ export function AuskunftKnopf({ id, feld = FELD.ansprechperson, art = "ansprechp
 
   return (
     <>
-      <button type="button" onClick={laden} disabled={laeuft}>
+      <button type="button" onClick={laden} disabled={laeuft} className={KNOPF_NEBEN}>
         Auskunft herunterladen
+        {zusatz && <span className="sr-only">{` für ${zusatz}`}</span>}
       </button>
-      {fehler && <span role="alert"> {fehler}</span>}
+      {fehler && (
+        <span role="alert" className="text-[13px] text-fehler">
+          {fehler}
+        </span>
+      )}
     </>
   );
 }

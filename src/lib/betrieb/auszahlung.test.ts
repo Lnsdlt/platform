@@ -17,6 +17,7 @@ import { neuesToken, sitzungPruefwert } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schluessel";
 import { vereinsAktionen } from "@/lib/verein/zusage";
 import { abrechnungEinfrieren } from "./abrechnung";
+import { aktionenLesen } from "./aktionen";
 import {
   auszahlungsCsv,
   auszahlungslisteLesen,
@@ -485,5 +486,18 @@ describe("Keine Bankdaten (Regel 13)", () => {
       where table_schema = 'public' and table_name in ('abrechnung_korrektur', 'auszahlung_vermerk')`;
     expect(spalten.length).toBeGreaterThan(0);
     for (const { column_name } of spalten) expect(column_name).not.toMatch(/iban|bic|konto|bank/i);
+  });
+});
+
+describe("Aktionsliste: offene Auszahlungen (BV5, PR 9)", () => {
+  it("zählt Vereine mit offenem Betrag wie die Startseite und fällt nach dem Vermerk auf 0", async () => {
+    const s = await szenario();
+    const zeileDerAktion = async () => (await aktionenLesen(s.b.d, s.b.token))!.aktionen.find((x) => x.id === s.aktion)!;
+    expect(await zeileDerAktion()).toMatchObject({ abgerechnet: true, offene_auszahlungen: 1 });
+    const startseite = (await betriebsStartseite(s.b.d, s.b.token))!.offeneAuszahlungen.find((x) => x.id === s.aktion);
+    expect(startseite?.vereine).toBe(1);
+    const rv = (await zeile(s.b, s.aktion, s.a.name)).abrechnung_verein_id;
+    expect(await vermerk(s.b, rv, "9,00")).toEqual({ art: "erledigt" });
+    expect(await zeileDerAktion()).toMatchObject({ abgerechnet: true, offene_auszahlungen: 0 });
   });
 });
