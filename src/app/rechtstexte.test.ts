@@ -12,8 +12,15 @@ import { DATENSCHUTZERKLAERUNG, IMPRESSUM } from "@/lib/rechtstexte/texte";
 const WURZEL = process.cwd();
 
 describe("Impressum und Datenschutzerklärung", () => {
-  it("sind von jeder Seite verlinkt: Es gibt genau ein Layout, und es verlinkt beide", () => {
-    expect(globSync("src/app/**/layout.tsx", { cwd: WURZEL })).toEqual(["src/app/layout.tsx"]);
+  it("sind von jeder Seite verlinkt: Das Wurzel-Layout verlinkt beide, andere Layouts liegen nur darin", () => {
+    // Verschachtelte Layouts (etwa der Rahmen des Betriebs) ersetzen das Wurzel-Layout nicht,
+    // solange sie kein eigenes <html> oder <body> rendern und es keine weitere Wurzel gibt.
+    const layouts = globSync("src/app/**/layout.tsx", { cwd: WURZEL });
+    expect(layouts).toContain("src/app/layout.tsx");
+    for (const l of layouts.filter((x) => x !== "src/app/layout.tsx")) {
+      expect(l).not.toMatch(/\(/);
+      expect(readFileSync(join(WURZEL, l), "utf8")).not.toMatch(/<html|<body/);
+    }
     const layout = readFileSync(join(WURZEL, "src/app/layout.tsx"), "utf8");
     expect(layout).toContain('href="/impressum"');
     expect(layout).toContain('href="/datenschutz"');

@@ -1,7 +1,6 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
-import { KnopfFormular } from "@/app/_teile/knopf-formular";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
 import { benachrichtigungenLesen, type OffeneBenachrichtigung } from "@/lib/betrieb/benachrichtigungen";
 import { mailsOffenLesen } from "@/lib/betrieb/mails-offen";
@@ -13,14 +12,13 @@ import { euro } from "@/lib/geld";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
 import { wirksameUmgebung } from "@/lib/umgebung";
-import { abmeldenAktion } from "./aktionen";
 import { benachrichtigungenVersendenAktion } from "./benachrichtigungen/handlungen";
 import { ART_TEXT, VERSAND_TEXT } from "./benachrichtigungen/texte";
 import { mailsNachholenAktion } from "./mails-offen/handlungen";
 import { anzahlText, NACHHOL_TEXT } from "./mails-offen/texte";
 import { ProtokollTabelle } from "./protokoll-tabelle";
 import { Formular } from "./vereine/formular";
-import { ABMELDE_TEXT, AUS_TEXT, FRISTEN_TEXT, LOGIN_TEXT, VERLOSUNG_WARNUNG, pruefWarnungText, zeitpunkt } from "./texte";
+import { AUS_TEXT, FRISTEN_TEXT, LOGIN_TEXT, VERLOSUNG_WARNUNG, pruefWarnungText, zeitpunkt } from "./texte";
 
 const FRIST_TEXT: Record<FristArt, string> = {
   ende: "Ende",
@@ -122,16 +120,6 @@ async function Inhalt() {
   }
   return (
     <>
-      <p>
-        Angemeldet als {seite.mail}. Die Sitzung endet am {zeitpunkt(seite.sitzungLaeuftAb)}.
-      </p>
-      <KnopfFormular aktion={abmeldenAktion} knopf="Abmelden" texte={ABMELDE_TEXT} />
-      <p>
-        <Link href="/betrieb/aktionen">Aktionen</Link>
-      </p>
-      <p>
-        <Link href="/betrieb/vereine">Vereine</Link>
-      </p>
       <h2>Freigeschaltete Aktionen ohne Abrechnung</h2>
       <PruefWarnungen seite={seite} jetzt={new Date()} />
       <LaufendeAktionen seite={seite} />
@@ -171,12 +159,6 @@ async function Inhalt() {
           })}
         </ul>
       )}
-      <h2>Fristen</h2>
-      <p>
-        {seite.letzterFristenlauf
-          ? `Letzter Lauf der Fristen: ${zeitpunkt(seite.letzterFristenlauf)}.`
-          : FRISTEN_TEXT.keinLauf}
-      </p>
       {fristenWarnung(seite.letzterFristenlauf, new Date()) && <p role="alert">{FRISTEN_TEXT.warnung}</p>}
       <h2>Offene Benachrichtigungen an Vereine</h2>
       {offen.length === 0 ? (
@@ -220,17 +202,6 @@ async function Inhalt() {
       <p>
         <Link href="/betrieb/protokoll">Ganzes Protokoll</Link>
       </p>
-      <h2>Betriebseinstellungen</h2>
-      <table>
-        <tbody>
-          {Object.entries(seite.einstellungen).map(([name, wert]) => (
-            <tr key={name}>
-              <th scope="row">{name}</th>
-              <td>{wert}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </>
   );
 }
