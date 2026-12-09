@@ -439,6 +439,8 @@ describe("Werbe-Einwilligungen im Bericht (docs/plan-pilot.md, Entscheidung 4)",
         values (${t.verein_id}, ${t.fan_id}, ${a1}, ${texte.werbung}, ${art}, ${testPruefwert()}, ${l.id})`;
     }
     await werbung(a2);
+    // Auch wenn der Fan danach gelöscht wird und der Link mit ihm wegfällt.
+    await db.sql`select intern.fan_entfernen(${t.fan_id})`;
     const b = (await bericht(await erzeugen(aktion))).bericht;
     // 7 Teilnahmen mit bestätigter Verlosungs-Einwilligung; zählt nur a2.
     expect(b.werbung).toEqual({ pflicht: false, teilnahmen: 7, einwilligungen: 1 });
