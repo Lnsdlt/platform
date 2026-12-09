@@ -99,6 +99,16 @@ describe("Betrag nach der Freigabe geändert (docs/plan-pilot.md, PR 8)", () => 
     const b = await betreiber();
     const s = await sponsorSpeichern(b.d, { ...b.g, sponsorId: "", name: "Beispiel Stadtwerke" });
     if (s.art !== "erledigt") throw new Error(s.art);
+    // Zeiten einmal festlegen: Sonst ändert ein Minutenwechsel Beginn und Ende mit, und das setzt
+    // Zusage und Freigabe auch ohne Betragsänderung zurück. 10:00 UTC liegt nie in der doppelten
+    // Stunde der Zeitumstellung.
+    const mittag = (tage: number) => {
+      const t = new Date(Date.now() + tage * TAG);
+      t.setUTCHours(10, 0, 0, 0);
+      return berlinAnzeige(t);
+    };
+    const beginn = mittag(-1);
+    const ende = mittag(10);
     const felder = (betrag: string): AktionsFelder => ({
       sponsor: s.sponsorId,
       titel: "Saisonstart Beispiel",
@@ -106,8 +116,8 @@ describe("Betrag nach der Freigabe geändert (docs/plan-pilot.md, PR 8)", () => 
       hoechstzahl: "30",
       fristFreigabeName: "1095",
       kampagnentyp: "geld_je_teilnahme",
-      beginn: berlinAnzeige(new Date(Date.now() - TAG)),
-      ende: berlinAnzeige(new Date(Date.now() + 10 * TAG)),
+      beginn,
+      ende,
       nachfrist: "24",
       fristUnbestaetigt: "7",
       pruefFrist: "14",
@@ -146,7 +156,8 @@ describe("Betrag nach der Freigabe geändert (docs/plan-pilot.md, PR 8)", () => 
       ).toBe("zugesagt");
     }
     /** Anfrage an den Sponsor; er sieht den Betrag und gibt genau diesen Stand frei. */
-    async function sponsorGibtFrei(erwartet: string) {
+    /** Anfrage stellen und Vorschau laden; gibt Token und gezeigten Stand zurück. */
+    async function anfrageMitVorschau(erwartet: string) {
       const r = await freigabeAnfragen(b.d, { ...b.g, aktionId: aktion, name: "Erika Beispiel", email: "erika@sponsor.invalid" });
       if (r.art !== "erledigt") throw new Error(r.art);
       const token = (r.mail as Mail).text.match(/\/sponsor\/freigabe#([A-Za-z0-9_-]+)/)![1];
@@ -154,9 +165,14 @@ describe("Betrag nach der Freigabe geändert (docs/plan-pilot.md, PR 8)", () => 
       const vorschau = await vorschauLaden(sponsorAbh(), e);
       if (vorschau.art !== "vorschau") throw new Error(vorschau.art);
       expect(vorschau.vorschau.eckdaten.map((x) => x.wert).join(" | ")).toContain(erwartet);
-      expect(await standFreigeben(sponsorAbh(), { ...e, ip: ip(), name: "Erika Beispiel", stand: vorschau.vorschau.stand })).toBe(
-        "freigegeben",
-      );
+      return { token, stand: vorschau.vorschau.stand };
+    }
+    const freigeben = (x: { token: string; stand: string }) =>
+      standFreigeben(sponsorAbh(), { token: x.token, origin: BASIS, ip: ip(), name: "Erika Beispiel", stand: x.stand });
+    async function sponsorGibtFrei(erwartet: string) {
+      const x = await anfrageMitVorschau(erwartet);
+      expect(await freigeben(x)).toBe("freigegeben");
+      return x;
     }
     /** Passt je Freigabe zum aktuellen Stand, älteste zuerst. */
     const freigaben = async () =>
@@ -167,8 +183,10 @@ describe("Betrag nach der Freigabe geändert (docs/plan-pilot.md, PR 8)", () => 
 
     // 1. Zusage und Freigabe zu 3 €.
     await vereinSagtZu("3,00 €");
-    await sponsorGibtFrei("3,00 €");
+    const erste = await sponsorGibtFrei("3,00 €");
     expect(await freigaben()).toEqual([true]);
+    // Eine zweite Anfrage ist offen, der Sponsor hat die Vorschau mit 3 € vor sich.
+    const offen = await anfrageMitVorschau("3,00 €");
 
     // 2. Betrag geändert: Zusage zurückgesetzt, Freigabe passt nicht mehr, Freischalten abgelehnt.
     expect(await aktionSpeichern(b.d, { ...b.g, aktionId: aktion, ...felder("4") })).toEqual({ art: "erledigt" });
@@ -177,6 +195,10 @@ describe("Betrag nach der Freigabe geändert (docs/plan-pilot.md, PR 8)", () => 
     expect(nachAenderung.zugesagtAm).toBeNull();
     expect(await freigaben()).toEqual([false]);
     expect((await freischalten()).art).toBe("ohne_freigabe");
+    // Die offene Vorschau mit 3 € lässt sich nicht mehr freigeben, der erste Link gar nicht mehr.
+    expect(await freigeben(offen)).toBe("stand_geaendert");
+    expect(await freigeben(erste)).toBe("ungueltig");
+    expect(await freigaben()).toEqual([false]);
 
     // 3. Verein sagt neu zu. Ohne neue Freigabe geht es weiter nicht.
     await vereinSagtZu("4,00 €");
