@@ -154,6 +154,10 @@ try {
       const seite = await kontext.newPage();
       await seite.goto(`${basis}${pfad}`, { waitUntil: "networkidle" });
       await seite.screenshot({ path: dateiname(pfad, b.name), fullPage: true });
+      // axe bei voller Seitenhöhe: Sonst liegt die klebende Leiste unten über dem Inhalt am
+      // unteren Rand des Fensters und axe meldet dort verdeckte Klickziele, die beim Scrollen frei sind.
+      const hoehe = await seite.evaluate(() => document.documentElement.scrollHeight);
+      await seite.setViewportSize({ width: b.width, height: Math.max(b.height, hoehe) });
       const ergebnis = await new AxeBuilder({ page: seite }).withTags(REGELN).analyze();
       for (const v of ergebnis.violations) {
         verstoesse += v.nodes.length;
