@@ -1,6 +1,6 @@
 import { euro } from "@/lib/geld";
 import { euroMitVorzeichen } from "@/lib/geld-vorzeichen";
-import type { Bericht } from "@/lib/sponsor/bericht";
+import { anteilProzent, type Bericht, type WerbungImBericht } from "@/lib/sponsor/bericht";
 
 // Gemeinsame Darstellung von Zwischenstand und Abschlussbericht für Sponsor und Betreiber (Plan 4b,
 // Abschnitt 10). Schlichtes, druckbares HTML ohne eigene Gestaltung. Nur Zahlen je Verein.
@@ -31,6 +31,21 @@ function Kopf({ b }: { b: Bericht }) {
       Aktion „{b.kopf.titel}“ von {b.kopf.sponsor}. Zeitraum: {berichtZeit(b.kopf.beginn)} bis {berichtZeit(b.kopf.ende)}.
       Bestätigungen zählen bis {berichtZeit(b.kopf.zaehlt_bis)}.
     </p>
+  );
+}
+
+/** Werbe-Einwilligungen nur als Gesamtzahl über alle Vereine (docs/plan-pilot.md, Entscheidung 4). */
+function Werbung({ w }: { w: WerbungImBericht }) {
+  const p = anteilProzent(w);
+  return (
+    <>
+      <h3>Werbe-Einwilligungen</h3>
+      <p>
+        {w.einwilligungen} von {w.teilnahmen} {w.teilnahmen === 1 ? "Teilnahme" : "Teilnahmen"}
+        {p !== null && ` (${p} %)`}. Gezählt ist die Bestätigung bei der Teilnahme, alle Vereine zusammen.
+        {w.pflicht && " In dieser Aktion war die Einwilligung Voraussetzung für die Teilnahme."}
+      </p>
+    </>
   );
 }
 
@@ -71,6 +86,7 @@ function Zwischenstand({ b }: { b: Extract<Bericht, { art: "zwischenstand" }> })
           </tr>
         </tfoot>
       </table>
+      <Werbung w={b.werbung} />
     </>
   );
 }
@@ -138,6 +154,7 @@ function Abschluss({ b }: { b: Extract<Bericht, { art: "abschluss" }> }) {
           )}
         </tfoot>
       </table>
+      <Werbung w={b.werbung} />
       {b.verlosung && (
         <>
           <h3>Verlosung</h3>
