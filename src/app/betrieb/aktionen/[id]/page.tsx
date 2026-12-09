@@ -1,8 +1,9 @@
+import { Hauptknopf } from "@/app/_bausteine/knoepfe";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
-import { aktionLesen, type AktionSeite } from "@/lib/betrieb/aktionen";
+import { aktionLesen, type AktionSeite, fehlendeRegeln, REGELN, regelnVollstaendig } from "@/lib/betrieb/aktionen";
 import { freigabenLesen, type AnfrageZustand, type FreigabenDerAktion } from "@/lib/betrieb/freigabe";
 import { ablauf } from "@/lib/betrieb/ablauf";
 import { NAECHSTER_SCHRITT, type FreigabeZustand } from "@/lib/betrieb/entwuerfe";
@@ -54,8 +55,9 @@ const ANFRAGE_TEXT: Record<AnfrageZustand, string> = {
   abgelaufen: "abgelaufen",
 };
 
-/** Zustand der Freigabe für Ablaufzeile und nächsten Schritt. */
-function freigabeZustand(f: FreigabenDerAktion): FreigabeZustand {
+/** Zustand der Freigabe für Ablaufzeile und nächsten Schritt; im kurzen Entwurf zuerst die Regeln. */
+function freigabeZustand(f: FreigabenDerAktion, a: AktionSeite): FreigabeZustand {
+  if (a.status === "entwurf" && fehlendeRegeln(a).length > 0) return "regeln";
   if (f.freigaben.some((x) => x.passt)) return "freigegeben";
   if (f.anfragen.some((x) => x.zustand === "offen")) return "angefragt";
   if (f.freigaben.length > 0) return "veraltet";
@@ -249,21 +251,37 @@ function NaechsterSchritt({
   const jetzt = new Date();
   const titel = (t: string) => <h2 className="m-0 text-[16px] leading-snug font-semibold">{t}</h2>;
   if (a.status === "entwurf") {
-    const vereineOk = a.vereine_gezaehlt >= 1 && a.vereine_gezaehlt <= a.hoechstzahl_vereine;
+    const vereineOk = a.vereine_gezaehlt >= 1 && a.hoechstzahl_vereine !== null && a.vereine_gezaehlt <= a.hoechstzahl_vereine;
     // Weitere Voraussetzungen von intern.aktion_freischalten (HTF16, HTF03): nur sichtbar, wenn sie fehlen.
     const vorbei = jetzt >= new Date(a.ende);
     const ohneGeld = a.betrag_cent == null || a.obergrenze_cent == null;
     const bereit = vereineOk && fz === "freigegeben" && !vorbei && !ohneGeld;
+    const fehlen = fehlendeRegeln(a);
     return (
       <Panel label="Nächster Schritt">
         <div className="flex flex-col gap-4">
           {titel(`Nächster Schritt: ${NAECHSTER_SCHRITT[fz]}`)}
-          <p className="m-0 text-[14px]">{FREISCHALTEN_HINWEIS}</p>
+          {fehlen.length > 0 ? (
+            <>
+              <p className="m-0 max-w-[760px] text-[14px]">
+                Vereine hinzufügen und die Freigabe anfragen geht erst mit allen Regeln. Es fehlen:{" "}
+                {fehlen.map((k) => REGELN[k]).join(", ")}.
+              </p>
+              <p className="m-0">
+                <Hauptknopf href={`/betrieb/aktionen/${a.id}/einstellungen`}>Regeln ergänzen</Hauptknopf>
+              </p>
+            </>
+          ) : (
+            <p className="m-0 text-[14px]">{FREISCHALTEN_HINWEIS}</p>
+          )}
           <div className="grid gap-x-8 gap-y-3 lg:grid-cols-2">
             <Pruefliste
               titel="Voraussetzungen zum Freischalten"
               zeilen={[
-                { text: `Vereine: ${a.vereine_gezaehlt} von höchstens ${a.hoechstzahl_vereine}`, stand: vereineOk ? "erledigt" : "fehlt" },
+                ...(fehlen.length > 0
+                  ? [{ text: `Regeln vollständig: ${fehlen.length === 1 ? "1 fehlt" : `${fehlen.length} fehlen`}`, stand: "fehlt" as const }]
+                  : []),
+                { text: `Vereine: ${a.vereine_gezaehlt} von höchstens ${a.hoechstzahl_vereine ?? "–"}`, stand: vereineOk ? "erledigt" : "fehlt" },
                 { text: `Freigabe zum aktuellen Stand: ${fz === "freigegeben" ? "ja" : "nein"}`, stand: fz === "freigegeben" ? "erledigt" : "fehlt" },
                 { text: "Texte ohne „ENTWURF“ (nur in Produktion geprüft)", stand: produktion ? undefined : "erledigt" },
                 ...(ohneGeld ? [{ text: "Betrag und Obergrenze eingetragen: nein", stand: "fehlt" as const }] : []),
@@ -289,12 +307,14 @@ function NaechsterSchritt({
           )}
           {/* Der Freigabe-Bereich bleibt im Entwurf immer im Schrittfeld (BV5), mit Anfragen, Widerrufen, Name entfernen und Auskunft. */}
           <div className="border-t border-linie-stark pt-4">
-            <Freigabe a={a} f={f} gueltigTage={gueltigTage} mitAnfrage={!vorbei} />
+            <Freigabe a={a} f={f} gueltigTage={gueltigTage} mitAnfrage={!vorbei && fehlen.length === 0} />
           </div>
         </div>
       </Panel>
     );
   }
+  // Nach der Freischaltung sind alle Regeln gesetzt (CHECK aktion_frei_nur_vollstaendig).
+  if (!regelnVollstaendig(a)) return null;
   if (!a.abrechnung) {
     const beendet = jetzt >= new Date(a.ende);
     if (!beendet)
@@ -449,7 +469,7 @@ function Abrechnung({ a, auszahlungOffen, verlosungOffen }: { a: AktionSeite; au
 /** Kennzahlen im Kopf nach Zustand (BV5). Vor dem Einfrieren aus den zählenden Teilnahmen (Regel 10), danach aus der eingefrorenen Grundlage (Regel 12). */
 function kennzahlen(a: AktionSeite) {
   const jetzt = new Date();
-  const vereine = `${a.vereine_gezaehlt} von höchstens ${a.hoechstzahl_vereine}`;
+  const vereine = `${a.vereine_gezaehlt} von höchstens ${a.hoechstzahl_vereine ?? "–"}`;
   if (a.status === "entwurf")
     return [
       { name: "Vereine", wert: vereine },
@@ -466,6 +486,7 @@ function kennzahlen(a: AktionSeite) {
       { name: "Eingefroren am", wert: zeitpunkt(new Date(a.abrechnung.zeitpunkt)) },
     ];
   }
+  if (!regelnVollstaendig(a)) return [];
   const u = aktionUeberblick({ ...a, teilnahmen: a.vereine.map((v) => v.teilnahmen) }, jetzt);
   const beendet = jetzt >= new Date(a.ende);
   const frist = u.naechsteFrist ? `${FRIST_TEXT[u.naechsteFrist.art]}: ${zeitpunkt(u.naechsteFrist.zeitpunkt)}` : "–";
@@ -494,7 +515,7 @@ function Bereich({
   auszahlungOffen: number;
   verlosungOffen: number | null;
 }) {
-  const fz = freigabeZustand(f);
+  const fz = freigabeZustand(f, a);
   const passend = f.freigaben.find((x) => x.passt) ?? f.freigaben[0];
   const schritte = ablauf(
     {
@@ -504,7 +525,7 @@ function Bereich({
       freigabeAm: passend ? new Date(passend.zeitpunkt) : null,
       beginn: new Date(a.beginn),
       ende: new Date(a.ende),
-      einfrierenAb: new Date(a.einfrieren_ab),
+      einfrierenAb: a.einfrieren_ab ? new Date(a.einfrieren_ab) : null,
       abgerechnetAm: a.abrechnung ? new Date(a.abrechnung.zeitpunkt) : null,
     },
     new Date(),

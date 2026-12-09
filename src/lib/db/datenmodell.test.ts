@@ -85,9 +85,18 @@ describe("Aktion und Einstellungen", () => {
     const id = await legeAktionAn(db.sql, { sponsorId: sponsor, texte, freischalten: false });
     const [{ altersabfrage }] = await db.sql`select altersabfrage from aktion where id = ${id}`;
     expect(altersabfrage).toBe(false);
+    // Im Entwurf darf die Altersabfrage leer sein (kurzer Entwurf, docs/plan-pilot.md); freigeschaltet
+    // nie. Einen Standardwert gibt es nicht.
+    await db.sql`update aktion set altersabfrage = null where id = ${id}`;
+    // Die Sperre gegen direktes Freischalten (Plan 2) wird hier geöffnet, damit die CHECK-Bedingung
+    // selbst greift und nicht schon der Trigger.
     await expect(
-      db.sql`update aktion set altersabfrage = null where id = ${id}`,
-    ).rejects.toThrow(/null value/);
+      db.sql.begin(async (tx) => {
+        await tx`select set_config('hometurf.freischaltung', 'an', true)`;
+        await tx`update aktion set status = 'freigeschaltet' where id = ${id}`;
+      }),
+    ).rejects.toThrow(/aktion_frei_nur_vollstaendig/);
+    await db.sql`update aktion set altersabfrage = false where id = ${id}`;
     await expect(
       db.sql`update aktion set altersabfrage = true where id = ${id}`,
     ).rejects.toThrow(/check constraint/);

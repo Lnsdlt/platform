@@ -7,7 +7,8 @@ import { betreiberSitzungPruefwert, type BetriebsAbhaengigkeiten } from "./zugan
 // Entwürfe mit dem Zustand ihrer Freigabe durch den Sponsor, für „Nächster Schritt“ auf der
 // Startseite (Entwurf BV5). Keine Personendaten.
 
-export type FreigabeZustand = "freigegeben" | "angefragt" | "veraltet" | "keine";
+/** "regeln": Im kurzen Entwurf fehlen noch Regeln (docs/plan-pilot.md); vorher geht keine Freigabe. */
+export type FreigabeZustand = "freigegeben" | "angefragt" | "veraltet" | "keine" | "regeln";
 
 export interface Entwurf {
   id: string;
@@ -19,6 +20,7 @@ export interface Entwurf {
 
 /** Nächster Schritt eines Entwurfs nach dem Zustand seiner Freigabe. */
 export const NAECHSTER_SCHRITT: Record<FreigabeZustand, string> = {
+  regeln: "Regeln ergänzen",
   keine: "Freigabe anfragen",
   veraltet: "Freigabe neu anfragen",
   angefragt: "Freigabe des Sponsors abwarten",

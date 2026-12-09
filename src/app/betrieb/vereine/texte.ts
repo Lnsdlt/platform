@@ -49,6 +49,8 @@ export const ABLEHNUNG_TEXT: Record<Exclude<HandlungsAntwort, "erledigt">, strin
   schon_benachrichtigt: "Dieser Gewinner ist schon benachrichtigt. Die Antwortfrist läuft ab der ersten Mail.",
   nicht_freigeschaltet: "Einen Sponsor-Link gibt es erst nach der Freischaltung der Aktion.",
   bericht_vorbei: "Der Bericht ist für den Sponsor nicht mehr abrufbar: 90 Tage nach dem Stichtag sind vorbei.",
+  regeln_fehlen: "Dafür braucht die Aktion zuerst alle Regeln. Ergänze sie unter „Einstellungen“.",
+  regeln_gesperrt: "Vereine oder eine Freigabe hängen schon an der Aktion. Regeln lassen sich ändern, aber nicht mehr leeren.",
   passt_nicht: "Die Auswahl passt nicht mehr zum Stand, etwa weil schon gestrichen. Die Seite zeigt jetzt den aktuellen Stand.",
   nicht_versandt:
     "Eingetragen, aber die Mail ging nicht hinaus. Bitte lade mit dem Knopf „Einladen“ auf der Seite des Vereins erneut ein.",

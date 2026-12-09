@@ -62,23 +62,23 @@ export interface AktionsFelder {
 export interface AktionsWerte {
   sponsor_id: string;
   titel: string;
-  region: string;
+  region: string | null;
   kampagnentyp: string;
-  hoechstzahl_vereine: number;
-  frist_freigabe_name_tage: number;
+  hoechstzahl_vereine: number | null;
+  frist_freigabe_name_tage: number | null;
   beginn: string;
   ende: string;
-  nachfrist_stunden: number;
-  frist_unbestaetigt_tage: number;
-  pruef_frist_tage: number;
-  loeschfrist_ohne_werbung_tage: number;
-  werbe_einwilligung: "pflicht" | "kuer";
-  altersabfrage: boolean;
+  nachfrist_stunden: number | null;
+  frist_unbestaetigt_tage: number | null;
+  pruef_frist_tage: number | null;
+  loeschfrist_ohne_werbung_tage: number | null;
+  werbe_einwilligung: "pflicht" | "kuer" | null;
+  altersabfrage: boolean | null;
   mindestalter: number | null;
-  verlosung: boolean;
-  verlosung_an_werbung_gekoppelt: boolean;
-  text_datenschutz_id: string;
-  text_werbung_id: string;
+  verlosung: boolean | null;
+  verlosung_an_werbung_gekoppelt: boolean | null;
+  text_datenschutz_id: string | null;
+  text_werbung_id: string | null;
   text_verlosung_id: string | null;
   verlosung_preis: string | null;
   verlosung_gewinner: number | null;
@@ -143,25 +143,25 @@ export interface AktionSeite extends Auswahl {
   sponsor_id: string;
   sponsor: string;
   titel: string;
-  region: string;
+  region: string | null;
   kampagnentyp: string;
   status: "entwurf" | "freigeschaltet";
   zustand: Zustand;
-  hoechstzahl_vereine: number;
-  frist_freigabe_name_tage: number;
+  hoechstzahl_vereine: number | null;
+  frist_freigabe_name_tage: number | null;
   beginn: string;
   ende: string;
-  nachfrist_stunden: number;
-  frist_unbestaetigt_tage: number;
-  pruef_frist_tage: number;
-  loeschfrist_ohne_werbung_tage: number;
-  werbe_einwilligung: "pflicht" | "kuer";
-  altersabfrage: boolean;
+  nachfrist_stunden: number | null;
+  frist_unbestaetigt_tage: number | null;
+  pruef_frist_tage: number | null;
+  loeschfrist_ohne_werbung_tage: number | null;
+  werbe_einwilligung: "pflicht" | "kuer" | null;
+  altersabfrage: boolean | null;
   mindestalter: number | null;
-  verlosung: boolean;
-  verlosung_an_werbung_gekoppelt: boolean;
-  text_datenschutz_id: string;
-  text_werbung_id: string;
+  verlosung: boolean | null;
+  verlosung_an_werbung_gekoppelt: boolean | null;
+  text_datenschutz_id: string | null;
+  text_werbung_id: string | null;
   text_verlosung_id: string | null;
   verlosung_preis: string | null;
   verlosung_gewinner: number | null;
@@ -170,13 +170,46 @@ export interface AktionSeite extends Auswahl {
   betrag_cent: number | null;
   obergrenze_cent: number | null;
   vereine_gezaehlt: number;
-  /** Ab hier geht Einfrieren: Ende plus Nachfrist plus 1 Stunde. */
-  einfrieren_ab: string;
-  /** Ende der Prüffrist. Danach friert der tägliche Lauf ein (C1b). */
-  pruef_ende: string;
+  /** Ab hier geht Einfrieren: Ende plus Nachfrist plus 1 Stunde. Null im kurzen Entwurf. */
+  einfrieren_ab: string | null;
+  /** Ende der Prüffrist. Danach friert der tägliche Lauf ein (C1b). Null im kurzen Entwurf. */
+  pruef_ende: string | null;
   abrechnung: { zeitpunkt: string; art: "hand" | "automatisch" } | null;
   vereine: VereinDerAktion[];
   verfuegbar: { id: string; name: string; kurzname: string }[];
+}
+
+/** Regeln, die im kurzen Entwurf leer sein dürfen (docs/plan-pilot.md), mit Namen für die Prüfliste. */
+export const REGELN = {
+  region: "Region",
+  hoechstzahl_vereine: "Höchstzahl der Vereine",
+  nachfrist_stunden: "Nachfrist",
+  pruef_frist_tage: "Prüffrist",
+  frist_freigabe_name_tage: "Frist für den Namen in der Freigabe",
+  werbe_einwilligung: "Werbe-Einwilligung",
+  text_werbung_id: "Text der Werbe-Einwilligung",
+  text_datenschutz_id: "Datenschutzhinweis",
+  altersabfrage: "Altersabfrage",
+  frist_unbestaetigt_tage: "Löschfrist unbestätigter Anmeldungen",
+  loeschfrist_ohne_werbung_tage: "Löschfrist ohne Werbe-Einwilligung",
+  verlosung: "Verlosung",
+  verlosung_an_werbung_gekoppelt: "Kopplung der Verlosung",
+} as const;
+export type Regel = keyof typeof REGELN;
+
+/** Aktion mit allen Regeln. Freigeschaltete Aktionen sind es immer (CHECK aktion_frei_nur_vollstaendig). */
+export type VollstaendigeAktion = AktionSeite & { [K in Regel]: NonNullable<AktionSeite[K]> } & {
+  einfrieren_ab: string;
+  pruef_ende: string;
+};
+
+/** Welche Regeln noch fehlen, in der Reihenfolge des Formulars. */
+export function fehlendeRegeln(a: Pick<AktionSeite, Regel>): Regel[] {
+  return (Object.keys(REGELN) as Regel[]).filter((k) => a[k] === null);
+}
+
+export function regelnVollstaendig(a: AktionSeite): a is VollstaendigeAktion {
+  return fehlendeRegeln(a).length === 0 && a.einfrieren_ab !== null && a.pruef_ende !== null;
 }
 
 // ---- Eingaben ----
@@ -195,6 +228,21 @@ function janein(wert: unknown): boolean | null {
   return wert === "ja" ? true : wert === "nein" ? false : null;
 }
 
+/**
+ * Feld einer Regel, die im Entwurf leer sein darf: leer ergibt null, ein gültiger Wert den Wert,
+ * ein ausgefüllter ungültiger Wert undefined (Eingabefehler).
+ */
+function wahlweise<T>(wert: unknown, pruefen: (x: unknown) => T | null): T | null | undefined {
+  if (leer(wert)) return null;
+  const w = pruefen(wert);
+  return w === null ? undefined : w;
+}
+
+/** Nach der Prüfung auf undefined: nur noch Wert oder null. */
+function gesetzt<T>(x: T | null | undefined): T | null {
+  return x ?? null;
+}
+
 /** Leeres Feld als null, sonst der Wert, den die Prüfung erwartet. */
 function leer(wert: unknown): boolean {
   return wert === "" || wert === null || wert === undefined;
@@ -205,8 +253,8 @@ type Verlosungswerte = Pick<
   "verlosung_preis" | "verlosung_gewinner" | "verlosung_antwort_tage" | "frist_gewinner_tage"
 >;
 
-/** Die vier Werte der Verlosung: alle gesetzt mit Verlosung, alle leer ohne. Sonst null. */
-function verlosungsWerte(f: AktionsFelder, verlosung: boolean): Verlosungswerte | null {
+/** Die vier Werte der Verlosung: alle gesetzt mit Verlosung, alle leer ohne (oder offen). Sonst null. */
+function verlosungsWerte(f: AktionsFelder, verlosung: boolean | null): Verlosungswerte | null {
   const felder = [f.verlosungPreis, f.verlosungGewinner, f.verlosungAntwortTage, f.fristGewinnerTage];
   if (!verlosung) {
     return felder.every(leer)
@@ -230,45 +278,52 @@ export function aktionsWerte(
   f: AktionsFelder,
 ): { art: "ok"; werte: AktionsWerte } | { art: "eingabe_fehler" | "zeit_gibt_es_nicht" | "zeit_doppelt" | "betrag_fehler" | "fristen_fehler" } {
   const fehler = { art: "eingabe_fehler" } as const;
+  // Pflicht schon im Entwurf: Sponsor, Titel, Kampagnentyp, Geld und Zeitraum.
   const sponsor = uuid(f.sponsor);
   const titel = text(f.titel, 200);
-  const region = text(f.region, 100);
   const typ = istKampagnentyp(f.kampagnentyp) ? f.kampagnentyp : null;
-  const hoechstzahl = ganzzahl(f.hoechstzahl, 1, 1000);
-  const fristName = ganzzahl(f.fristFreigabeName, 0, GROESSTE_FRIST);
-  const nachfrist = ganzzahl(f.nachfrist, 0, GROESSTE_FRIST);
-  const fristUnbestaetigt = ganzzahl(f.fristUnbestaetigt, 1, GROESSTE_FRIST);
-  const pruefFrist = ganzzahl(f.pruefFrist, 0, GROESSTE_FRIST);
-  const loeschfrist = ganzzahl(f.loeschfristOhneWerbung, 0, GROESSTE_FRIST);
-  const werbung = f.werbeEinwilligung === "pflicht" || f.werbeEinwilligung === "kuer" ? f.werbeEinwilligung : null;
-  const altersabfrage = janein(f.altersabfrage);
-  const verlosung = janein(f.verlosung);
-  const gekoppelt = janein(f.gekoppelt);
-  const textDatenschutz = uuid(f.textDatenschutz);
-  const textWerbung = uuid(f.textWerbung);
   const betrag = euroInCent(f.betrag);
   const obergrenze = euroInCent(f.obergrenze);
+  if (!sponsor || !titel || !typ || betrag === null || obergrenze === null) return fehler;
+
+  // Regeln: im Entwurf dürfen sie leer sein (kurzer Entwurf, docs/plan-pilot.md). Leer wird null,
+  // nie ein Standardwert. Ein ausgefülltes, aber ungültiges Feld bleibt ein Eingabefehler.
+  const region = wahlweise(f.region, (x) => text(x, 100));
+  const hoechstzahl = wahlweise(f.hoechstzahl, (x) => ganzzahl(x, 1, 1000));
+  const fristName = wahlweise(f.fristFreigabeName, (x) => ganzzahl(x, 0, GROESSTE_FRIST));
+  const nachfrist = wahlweise(f.nachfrist, (x) => ganzzahl(x, 0, GROESSTE_FRIST));
+  const fristUnbestaetigt = wahlweise(f.fristUnbestaetigt, (x) => ganzzahl(x, 1, GROESSTE_FRIST));
+  const pruefFrist = wahlweise(f.pruefFrist, (x) => ganzzahl(x, 0, GROESSTE_FRIST));
+  const loeschfrist = wahlweise(f.loeschfristOhneWerbung, (x) => ganzzahl(x, 0, GROESSTE_FRIST));
+  const werbung = wahlweise(f.werbeEinwilligung, (x) => (x === "pflicht" || x === "kuer" ? x : null));
+  const altersabfrage = wahlweise(f.altersabfrage, janein);
+  const verlosung = wahlweise(f.verlosung, janein);
+  const gekoppelt = wahlweise(f.gekoppelt, janein);
+  const textDatenschutz = wahlweise(f.textDatenschutz, uuid);
+  const textWerbung = wahlweise(f.textWerbung, uuid);
   if (
-    !sponsor || !titel || !region || !typ || hoechstzahl === null || fristName === null || nachfrist === null ||
-    fristUnbestaetigt === null || pruefFrist === null || loeschfrist === null || !werbung ||
-    altersabfrage === null || verlosung === null || gekoppelt === null || !textDatenschutz || !textWerbung ||
-    betrag === null || obergrenze === null
+    [region, hoechstzahl, fristName, nachfrist, fristUnbestaetigt, pruefFrist, loeschfrist, werbung, altersabfrage, verlosung,
+      gekoppelt, textDatenschutz, textWerbung].some((x) => x === undefined)
   ) {
     return fehler;
   }
-  // Wie die CHECK-Bedingungen auf aktion [H1]: ein Fenster zum Prüfen nach der Nachfrist, und
-  // Fans ohne Werbe-Einwilligung erst nach dem Ende der Prüffrist löschen.
-  if (pruefFrist * 24 <= nachfrist + 1 || loeschfrist < pruefFrist) return { art: "fristen_fehler" };
+  // Ab hier sind alle Regeln gesetzt oder null. Die Prüfungen greifen, sobald beide Seiten gesetzt
+  // sind, wie die CHECK-Bedingungen auf aktion [H1]: ein Fenster zum Prüfen nach der Nachfrist,
+  // und Fans ohne Werbe-Einwilligung erst nach dem Ende der Prüffrist löschen.
+  const n = (x: number | null | undefined) => x ?? null;
+  const [nf, pf, lf] = [n(nachfrist), n(pruefFrist), n(loeschfrist)];
+  if (pf !== null && nf !== null && pf * 24 <= nf + 1) return { art: "fristen_fehler" };
+  if (lf !== null && pf !== null && lf < pf) return { art: "fristen_fehler" };
   // Mit Verlosung bleiben nach dem Einfrieren mindestens etwa 13 Tage zum Auslosen (Plan 4b, H1).
-  if (verlosung && loeschfrist < pruefFrist + 14) return { art: "fristen_fehler" };
-  // Mindestalter genau mit der Altersabfrage, Verlosungstext und Kopplung nur mit der Verlosung.
-  const mindestalter = altersabfrage ? ganzzahl(f.mindestalter, 1, 99) : leer(f.mindestalter) ? null : undefined;
-  if (mindestalter === undefined || (altersabfrage && mindestalter === null)) return fehler;
-  const textVerlosung = verlosung ? uuid(f.textVerlosung) : leer(f.textVerlosung) ? null : undefined;
-  if (textVerlosung === undefined || (verlosung && textVerlosung === null)) return fehler;
-  if (!verlosung && gekoppelt) return fehler;
+  if (verlosung === true && lf !== null && pf !== null && lf < pf + 14) return { art: "fristen_fehler" };
+  // Mindestalter nur mit Altersabfrage, Verlosungstext und Kopplung nur mit der Verlosung.
+  const mindestalter = altersabfrage === true ? ganzzahl(f.mindestalter, 1, 99) : leer(f.mindestalter) ? null : undefined;
+  if (mindestalter === undefined || (altersabfrage === true && mindestalter === null)) return fehler;
+  const textVerlosung = verlosung === true ? uuid(f.textVerlosung) : leer(f.textVerlosung) ? null : undefined;
+  if (textVerlosung === undefined || (verlosung === true && textVerlosung === null)) return fehler;
+  if (verlosung !== true && gekoppelt === true) return fehler;
   // Preis, Gewinnerzahl, Antwortfrist und Frist für Gewinner: Pflicht mit Verlosung, leer ohne (H2).
-  const vl = verlosungsWerte(f, verlosung);
+  const vl = verlosungsWerte(f, verlosung ?? null);
   if (!vl) return fehler;
 
   const beginn = berlinZeit(f.beginn);
@@ -291,23 +346,23 @@ export function aktionsWerte(
     werte: {
       sponsor_id: sponsor,
       titel,
-      region,
+      region: gesetzt(region),
       kampagnentyp: typ,
-      hoechstzahl_vereine: hoechstzahl,
-      frist_freigabe_name_tage: fristName,
+      hoechstzahl_vereine: gesetzt(hoechstzahl),
+      frist_freigabe_name_tage: gesetzt(fristName),
       beginn: beginn.zeit.toISOString(),
       ende: ende.zeit.toISOString(),
-      nachfrist_stunden: nachfrist,
-      frist_unbestaetigt_tage: fristUnbestaetigt,
-      pruef_frist_tage: pruefFrist,
-      loeschfrist_ohne_werbung_tage: loeschfrist,
-      werbe_einwilligung: werbung,
-      altersabfrage,
+      nachfrist_stunden: gesetzt(nachfrist),
+      frist_unbestaetigt_tage: gesetzt(fristUnbestaetigt),
+      pruef_frist_tage: gesetzt(pruefFrist),
+      loeschfrist_ohne_werbung_tage: gesetzt(loeschfrist),
+      werbe_einwilligung: gesetzt(werbung),
+      altersabfrage: gesetzt(altersabfrage),
       mindestalter,
-      verlosung,
-      verlosung_an_werbung_gekoppelt: gekoppelt,
-      text_datenschutz_id: textDatenschutz,
-      text_werbung_id: textWerbung,
+      verlosung: gesetzt(verlosung),
+      verlosung_an_werbung_gekoppelt: gesetzt(gekoppelt),
+      text_datenschutz_id: gesetzt(textDatenschutz),
+      text_werbung_id: gesetzt(textWerbung),
       text_verlosung_id: textVerlosung,
       ...vl,
       betrag_cent: betrag,

@@ -194,14 +194,30 @@ describe("aktionsWerte", () => {
     });
   });
 
-  it("hat keinen Standardwert: Jedes fehlende Feld ist ein Eingabefehler", () => {
-    for (const k of Object.keys(felder(sp)) as (keyof AktionsFelder)[]) {
-      if (k === "mindestalter" || k === "textVerlosung") continue;
-      // Nur mit Verlosung Pflicht; eigener Test.
-      if (["verlosungPreis", "verlosungGewinner", "verlosungAntwortTage", "fristGewinnerTage"].includes(k)) continue;
+  // Kurzer Entwurf (docs/plan-pilot.md): Pflicht sind nur Sponsor, Titel, Typ, Geld und Zeitraum.
+  const PFLICHT = ["sponsor", "titel", "kampagnentyp", "betrag", "obergrenze", "beginn", "ende"];
+
+  it("hat keinen Standardwert: Fehlt ein Pflichtfeld, ist das ein Eingabefehler", () => {
+    for (const k of PFLICHT) {
       expect(aktionsWerte(felder(sp, { [k]: "" })), k).toEqual({ art: "eingabe_fehler" });
       expect(aktionsWerte(felder(sp, { [k]: null })), k).toEqual({ art: "eingabe_fehler" });
     }
+  });
+
+  it("lässt eine leere Regel als null stehen, nie als Standardwert", () => {
+    const regeln = { region: "region", hoechstzahl: "hoechstzahl_vereine", nachfrist: "nachfrist_stunden",
+      werbeEinwilligung: "werbe_einwilligung", altersabfrage: "altersabfrage", textWerbung: "text_werbung_id" } as const;
+    for (const [feld, spalte] of Object.entries(regeln)) {
+      const w = aktionsWerte(felder(sp, { [feld]: "" }));
+      expect(w, feld).toMatchObject({ art: "ok" });
+      if (w.art === "ok") expect(w.werte[spalte], feld).toBeNull();
+    }
+  });
+
+  it("weist eine ausgefüllte, aber ungültige Regel weiter ab", () => {
+    expect(aktionsWerte(felder(sp, { nachfrist: "-1" }))).toEqual({ art: "eingabe_fehler" });
+    expect(aktionsWerte(felder(sp, { werbeEinwilligung: "vielleicht" }))).toEqual({ art: "eingabe_fehler" });
+    expect(aktionsWerte(felder(sp, { textWerbung: "keine-kennung" }))).toEqual({ art: "eingabe_fehler" });
   });
 
   it("verlangt das Mindestalter genau mit der Altersabfrage und den Verlosungstext genau mit der Verlosung", () => {
@@ -384,7 +400,7 @@ describe("Aktion anlegen und speichern", () => {
     for (const falsch of [
       { ...w.werte, verlosung: false, text_verlosung_id: texte.verlosung },
       { ...w.werte, verlosung: true, text_verlosung_id: null },
-      { ...w.werte, region: undefined },
+      { ...w.werte, titel: undefined },
     ]) {
       await expect(
         db.appSql.begin(async (tx) => {

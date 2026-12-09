@@ -171,7 +171,7 @@ function Zaehler({ p }: { p: Pruefansicht }) {
 function Bereich({ p, a }: { p: Pruefansicht; a: AktionSeite | null }) {
   const jetzt = new Date();
   const zeile =
-    a && jetzt < new Date(a.ende) ? `Läuft bis ${zeitpunktKurz(new Date(a.ende))}` : a ? `Ende der Prüffrist ${zeitpunktKurz(new Date(a.pruef_ende))}` : null;
+    a && jetzt < new Date(a.ende) ? `Läuft bis ${zeitpunktKurz(new Date(a.ende))}` : a?.pruef_ende ? `Ende der Prüffrist ${zeitpunktKurz(new Date(a.pruef_ende))}` : null;
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-col gap-3">

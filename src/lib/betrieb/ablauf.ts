@@ -16,12 +16,13 @@ export interface AblaufDaten {
   status: "entwurf" | "freigeschaltet";
   vereine: number;
   /** Freigabe zum aktuellen Stand, offene Anfrage, nur ältere Freigaben, nichts. */
-  freigabe: "freigegeben" | "angefragt" | "veraltet" | "keine";
+  freigabe: "freigegeben" | "angefragt" | "veraltet" | "keine" | "regeln";
   /** Zeitpunkt der passenden Freigabe, falls es eine gibt. */
   freigabeAm: Date | null;
   beginn: Date;
   ende: Date;
-  einfrierenAb: Date;
+  /** Null nur im kurzen Entwurf; nach der Freischaltung immer gesetzt. */
+  einfrierenAb: Date | null;
   abgerechnetAm: Date | null;
 }
 
@@ -41,7 +42,9 @@ export function ablauf(d: AblaufDaten, jetzt: Date, datum: (d: Date) => string):
           ? "angefragt, wartet"
           : d.freigabe === "veraltet"
             ? "veraltet"
-            : "noch nicht angefragt";
+            : d.freigabe === "regeln"
+              ? "erst nach den Regeln"
+              : "noch nicht angefragt";
     return [
       entwurf,
       { name: "Freigabe", zustand: frei ? "erledigt" : "jetzt", unterzeile: freigabeText },
@@ -62,6 +65,7 @@ export function ablauf(d: AblaufDaten, jetzt: Date, datum: (d: Date) => string):
   };
   let abrechnung: Schritt;
   if (d.abgerechnetAm) abrechnung = { name: "Abrechnung", zustand: "erledigt", unterzeile: `eingefroren ${datum(d.abgerechnetAm)}` };
+  else if (!d.einfrierenAb) abrechnung = { name: "Abrechnung", zustand: "später", unterzeile: "" };
   else if (!beendet) abrechnung = { name: "Abrechnung", zustand: "später", unterzeile: `ab ${datum(d.einfrierenAb)}` };
   else if (t >= d.einfrierenAb.getTime())
     abrechnung = { name: "Abrechnung", zustand: "jetzt", unterzeile: `möglich seit ${datum(d.einfrierenAb)}` };
