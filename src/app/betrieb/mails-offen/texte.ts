@@ -11,9 +11,3 @@ export const NACHHOL_TEXT: Record<NachholAntwort, string> = {
   erledigt: "Nachgeholt, höchstens 50 je Klick. Die Anzahl zeigt, was noch offen ist.",
   teilweise: "Nicht alle Mails gingen hinaus. Sie bleiben offen. Bitte versuch es später noch einmal.",
 };
-
-export function anzahlText(n: number): string {
-  if (n === 0) return "Keine.";
-  const mails = n === 1 ? "1 Bestätigungsmail ist" : `${n} Bestätigungsmails sind`;
-  return `${mails} seit über 10 Minuten offen. Nachholen erzeugt neue Links, die alten gelten dann nicht mehr.`;
-}
