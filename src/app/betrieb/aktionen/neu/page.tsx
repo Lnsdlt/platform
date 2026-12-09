@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { Seitentitel } from "@/app/_bausteine/kennzeichen";
 import { Brotkrume } from "@/app/_bausteine/navigation";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
-import { aktionenLesen } from "@/lib/betrieb/aktionen";
+import { aktionenLesen, aktionLesen, type AktionSeite } from "@/lib/betrieb/aktionen";
 import { betriebsCookie } from "@/lib/betrieb/zugang";
 import { betriebsAbhaengigkeiten } from "@/lib/server/betrieb-abhaengigkeiten";
 import { protokolliereFehler } from "@/lib/server/fehler";
@@ -14,17 +14,28 @@ import { Formular } from "../../vereine/formular";
 import { AktionFelder } from "../felder";
 import { aktionAnlegenAktion } from "../handlungen";
 import { AKTION_ANGELEGT } from "../texte";
+import { VorlageWahl } from "../vorlage";
 
 // Aktion im Entwurf anlegen (Entwurf BV5: Knopf „Aktion anlegen“ auf der Aktionsliste führt
 // hierher). Formular und Handlung wie bisher. Hängt an der Sitzung, kein "use cache".
 
-async function Inhalt() {
+async function Inhalt({ vorlageId }: { vorlageId: Promise<string | undefined> }) {
   const speicher = await cookies();
   if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
   let seite: Awaited<ReturnType<typeof aktionenLesen>> | "aus";
+  let vorlage: AktionSeite | null = null;
+  let id: string | undefined;
   try {
     const d = betriebsAbhaengigkeiten();
-    seite = d ? await aktionenLesen(d, speicher.get(betriebsCookie(d.umgebung, "sitzung").name)?.value) : "aus";
+    const token = d ? speicher.get(betriebsCookie(d.umgebung, "sitzung").name)?.value : undefined;
+    seite = d ? await aktionenLesen(d, token) : "aus";
+    id = await vorlageId;
+    // Eine Vorlage, die nicht lädt, lässt das Formular leer, statt die Seite zu sperren.
+    if (d && seite && seite !== "aus" && id)
+      vorlage = await aktionLesen(d, token, id).catch((fehler) => {
+        protokolliereFehler("betrieb_aktion_vorlage", fehler);
+        return null;
+      });
   } catch (fehler) {
     protokolliereFehler("betrieb_aktion_neu", fehler);
     return <p>{LOGIN_TEXT.fehler}</p>;
@@ -43,13 +54,18 @@ async function Inhalt() {
       </p>
     );
   return (
-    <Formular aktion={aktionAnlegenAktion} knopf="Aktion im Entwurf anlegen" texte={AKTION_ANGELEGT} behalten art="haupt">
-      <AktionFelder auswahl={seite} />
-    </Formular>
+    <>
+      <VorlageWahl aktionen={seite.aktionen} gewaehlt={vorlage} gesucht={!!id} />
+      <Formular aktion={aktionAnlegenAktion} knopf="Aktion im Entwurf anlegen" texte={AKTION_ANGELEGT} behalten art="haupt">
+        <AktionFelder auswahl={seite} vorlage={vorlage ?? undefined} />
+      </Formular>
+    </>
   );
 }
 
-export default function AktionAnlegenSeite() {
+export default function AktionAnlegenSeite({ searchParams }: { searchParams: Promise<{ vorlage?: string | string[] }> }) {
+  // aktionLesen prüft die Kennung selbst; eine ungültige ergibt null.
+  const vorlageId = searchParams.then((q) => (Array.isArray(q.vorlage) ? q.vorlage[0] : q.vorlage) || undefined);
   return (
     <main className="flex min-w-0 max-w-[720px] flex-col gap-6">
       <Brotkrume
@@ -60,7 +76,7 @@ export default function AktionAnlegenSeite() {
       />
       <Seitentitel>Aktion anlegen</Seitentitel>
       <Suspense fallback={<p>Einen Moment …</p>}>
-        <Inhalt />
+        <Inhalt vorlageId={vorlageId} />
       </Suspense>
     </main>
   );
