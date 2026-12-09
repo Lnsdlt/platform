@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useRef, type ReactNode } from "react";
 import { KNOPF_HAUPT, KNOPF_NEBEN, Marke } from "@/app/_bausteine/knoepfe";
+import { MENUEPUNKT, MENUEPUNKT_ZERSTOEREND } from "@/app/_bausteine/menue";
 
 type Aktion<A extends string> = (vorher: A | null, formData: FormData) => Promise<A>;
 
@@ -27,7 +28,7 @@ export function Formular<A extends string>({
   texte: Record<A, string>;
   behalten?: boolean;
   ohneKnopf?: boolean;
-  art?: "haupt" | "neben";
+  art?: "haupt" | "neben" | "menue" | "menue-zerstoerend";
   children?: ReactNode;
 }) {
   const [antwort, absenden, laeuft] = useActionState<A | null, FormData>(aktion, null);
@@ -56,7 +57,13 @@ export function Formular<A extends string>({
         </p>
       )}
       {!ohneKnopf && art && (
-        <button type="submit" disabled={laeuft} className={art === "haupt" ? KNOPF_HAUPT : KNOPF_NEBEN}>
+        <button
+          type="submit"
+          disabled={laeuft}
+          className={
+            art === "haupt" ? KNOPF_HAUPT : art === "neben" ? KNOPF_NEBEN : art === "menue" ? MENUEPUNKT : MENUEPUNKT_ZERSTOEREND
+          }
+        >
           {art === "haupt" ? (
             <>
               <span>{knopf}</span>

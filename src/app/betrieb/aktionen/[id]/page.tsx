@@ -2,11 +2,11 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { Suspense } from "react";
 import { istGesperrt } from "@/lib/anmeldung/sperre";
-import { aktionLesen, type AktionSeite, type VereinDerAktion } from "@/lib/betrieb/aktionen";
+import { aktionLesen, type AktionSeite } from "@/lib/betrieb/aktionen";
 import { freigabenLesen, type AnfrageZustand, type FreigabenDerAktion } from "@/lib/betrieb/freigabe";
 import { ablauf } from "@/lib/betrieb/ablauf";
 import { NAECHSTER_SCHRITT, type FreigabeZustand } from "@/lib/betrieb/entwuerfe";
-import { aktionUeberblick, sortierungLesen, vereinsZeilen, type FristArt, type Sortierung, type VereinsZeile } from "@/lib/betrieb/ueberblick";
+import { aktionUeberblick, filterLesen, sortierungLesen, type FristArt } from "@/lib/betrieb/ueberblick";
 import { META, Panel } from "@/app/_bausteine/kennzeichen";
 import { KOPF, RECHTS, TABELLE, Textlink, ZEILENKOPF, ZELLE } from "@/app/_bausteine/tabelle";
 import { betriebsCookie } from "@/lib/betrieb/zugang";
@@ -20,98 +20,30 @@ import { AUS_TEXT, LOGIN_TEXT } from "../../texte";
 import { AuskunftKnopf } from "../../vereine/auskunft-knopf";
 import { Formular } from "../../vereine/formular";
 import { AktionsKopf, Pruefliste, type PruefZeile } from "./kopf";
+import { VereineDerAktion, type VereineParameter } from "./vereine-tabelle";
 import {
   alleEinladenAktion,
   einfrierenAktion,
-  einladenAktion,
   freigabeAnfragenAktion,
   freigabeNameEntfernenAktion,
   freigabeWiderrufenAktion,
   freischaltenAktion,
-  kennungAendernAktion,
-  vereinEntfernenAktion,
-  vereineHinzufuegenAktion,
 } from "../handlungen";
 import {
   ALLE_EINGELADEN,
   EINFRIEREN_HINWEIS,
   EINGEFROREN,
-  EINGELADEN,
-  ENTFERNT,
   FELD,
   FREIGABE_ANGEFRAGT,
   FREIGABE_WIDERRUFEN,
   FREIGESCHALTET,
   FREISCHALTEN_HINWEIS,
-  HINZUGEFUEGT,
-  KENNUNG_GEAENDERT,
   NAME_ENTFERNT,
 } from "../texte";
 
 // Seite einer Aktion (Plan 4a, Abschnitte 4 und 8): Einstellungen, Vereine mit Kennung, Zusage,
 // Rückzug und Einladung, Hinzufügen, Freigabe durch den Sponsor. Keine Personendaten. Kein
 // "use cache".
-
-function janein(wert: boolean): string {
-  return wert ? "ja" : "nein";
-}
-
-function VereinZeile({ a, z }: { a: AktionSeite; z: VereinsZeile }) {
-  const v: VereinDerAktion = z.v;
-  const entwurf = a.status === "entwurf";
-  const av = <input type="hidden" name={FELD.aktionJeVerein} value={v.aktion_je_verein_id} />;
-  return (
-    <tr>
-      <td>
-        <Link href={`/betrieb/vereine/${v.verein_id}`} prefetch={false}>
-          {v.name}
-        </Link>
-      </td>
-      <td>
-        {v.kennung}
-        {entwurf && (
-          <Formular aktion={kennungAendernAktion} knopf="Kennung ändern" texte={KENNUNG_GEAENDERT}>
-            {av}
-            <label>
-              Neue Kennung{" "}
-              <input type="text" name={FELD.kennung} required maxLength={60} pattern="[a-z0-9][a-z0-9\-]{1,58}[a-z0-9]" />
-            </label>
-          </Formular>
-        )}
-      </td>
-      <td>{janein(v.zugesagt)}</td>
-      <td>{janein(v.zurueckgezogen)}</td>
-      <td>{janein(v.ansprechperson)}</td>
-      <td>{janein(v.eingeladen)}</td>
-      <td>{v.teilnahmen}</td>
-      <td>{v.teilnahmen_7_tage}</td>
-      <td>{z.tageSeitLetzter == null ? "–" : z.tageSeitLetzter}</td>
-      <td>{janein(z.obergrenzeErreicht)}</td>
-      <td>
-        {entwurf ? (
-          "–"
-        ) : (
-          <Link href={`/betrieb/aktionen/${a.id}/pruefung/${v.aktion_je_verein_id}`} prefetch={false}>
-            {v.auffaellig} prüfen
-          </Link>
-        )}
-      </td>
-      <td>
-        {!v.zurueckgezogen && v.ansprechperson && (
-          <Formular aktion={einladenAktion} knopf={v.eingeladen ? "Erneut einladen" : "Einladen"} texte={EINGELADEN}>
-            <input type="hidden" name={FELD.verein} value={v.verein_id} />
-            {av}
-          </Formular>
-        )}
-        {entwurf && (
-          <Formular aktion={vereinEntfernenAktion} knopf="Entfernen" texte={ENTFERNT}>
-            {av}
-          </Formular>
-        )}
-      </td>
-    </tr>
-  );
-}
 
 const ANFRAGE_TEXT: Record<AnfrageZustand, string> = {
   offen: "offen",
@@ -477,18 +409,6 @@ function Abrechnung({ a, auszahlungOffen, verlosungOffen }: { a: AktionSeite; au
   );
 }
 
-/** Spaltenkopf als Link zum Sortieren, ohne JavaScript (Plan 4b, Abschnitt 3). */
-function Sortierkopf({ a, s, aktiv, children }: { a: AktionSeite; s: Sortierung; aktiv: Sortierung; children: string }) {
-  if (s === aktiv) return <th aria-sort={s === "name" ? "ascending" : "descending"}>{children}</th>;
-  return (
-    <th>
-      <Link href={`/betrieb/aktionen/${a.id}?sortierung=${s}#vereine`} prefetch={false}>
-        {children}
-      </Link>
-    </th>
-  );
-}
-
 /** Kennzahlen im Kopf nach Zustand (BV5). Vor dem Einfrieren aus den zählenden Teilnahmen (Regel 10), danach aus der eingefrorenen Grundlage (Regel 12). */
 function kennzahlen(a: AktionSeite) {
   const jetzt = new Date();
@@ -525,19 +445,18 @@ const FRIST_TEXT: Record<FristArt, string> = { ende: "Ende", nachfrist: "Ende de
 function Bereich({
   a,
   f,
-  sortierung,
+  vereineParameter,
   gueltigTage,
   auszahlungOffen,
   verlosungOffen,
 }: {
   a: AktionSeite;
   f: FreigabenDerAktion;
-  sortierung: Sortierung;
+  vereineParameter: VereineParameter;
   gueltigTage: number | null;
   auszahlungOffen: number;
   verlosungOffen: number | null;
 }) {
-  const aktion = <input type="hidden" name={FELD.aktion} value={a.id} />;
   const fz = freigabeZustand(f);
   const passend = f.freigaben.find((x) => x.passt) ?? f.freigaben[0];
   const schritte = ablauf(
@@ -560,66 +479,7 @@ function Bereich({
       <NaechsterSchritt a={a} f={f} fz={fz} gueltigTage={gueltigTage} produktion={wirksameUmgebung(process.env) === "produktion"} />
       <Abrechnung a={a} auszahlungOffen={auszahlungOffen} verlosungOffen={verlosungOffen} />
 
-      <section aria-labelledby="vereine" className="flex min-w-0 flex-col gap-2.5">
-        <h2 id="vereine" className="m-0 text-[16px] leading-snug font-semibold">
-          Vereine
-        </h2>
-        <p className={`m-0 ${META} text-[14px]`}>
-          {a.vereine_gezaehlt} von höchstens {a.hoechstzahl_vereine}. Im Entwurf zurückgezogene Vereine zählen nicht mit.
-        </p>
-        {a.vereine.length === 0 ? (
-          <p className="m-0 text-[14px]">Noch keine Vereine.</p>
-        ) : (
-          <div className="relative max-w-full overflow-x-auto" role="region" aria-label="Vereine der Aktion" tabIndex={0}>
-            <table>
-              <thead>
-                <tr>
-                  <Sortierkopf a={a} s="name" aktiv={sortierung}>
-                    Verein
-                  </Sortierkopf>
-                  <th>Kennung</th>
-                  <th>Zugesagt</th>
-                  <th>Zurückgezogen</th>
-                  <th>Ansprechperson</th>
-                  <th>Eingeladen</th>
-                  <Sortierkopf a={a} s="teilnahmen" aktiv={sortierung}>
-                    Teilnahmen
-                  </Sortierkopf>
-                  <Sortierkopf a={a} s="sieben_tage" aktiv={sortierung}>
-                    Letzte 7 Tage
-                  </Sortierkopf>
-                  <Sortierkopf a={a} s="letzte" aktiv={sortierung}>
-                    Letzte Teilnahme vor Tagen
-                  </Sortierkopf>
-                  <th>Obergrenze erreicht</th>
-                  <th>Auffälligkeiten</th>
-                  <th>Handlungen</th>
-                </tr>
-              </thead>
-              <tbody>
-                {vereinsZeilen(a, sortierung, new Date()).map((z) => (
-                  <VereinZeile key={z.v.aktion_je_verein_id} a={a} z={z} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {a.zustand !== "beendet" && a.verfuegbar.length > 0 && (
-          <details>
-            <summary className="cursor-pointer font-semibold">Vereine hinzufügen</summary>
-            <Formular aktion={vereineHinzufuegenAktion} knopf="Hinzufügen" texte={HINZUGEFUEGT}>
-              {aktion}
-              {a.verfuegbar.map((v) => (
-                <p key={v.id}>
-                  <label>
-                    <input type="checkbox" name={FELD.verein} value={v.id} /> {v.name}
-                  </label>
-                </p>
-              ))}
-            </Formular>
-          </details>
-        )}
-      </section>
+      <VereineDerAktion a={a} p={vereineParameter} />
 
       {a.status === "freigeschaltet" && <Freigabe a={a} f={f} gueltigTage={gueltigTage} mitAnfrage={false} />}
     </div>
@@ -632,7 +492,13 @@ async function Inhalt({ params, searchParams }: { params: Promise<{ id: string }
   // Zuerst auf die Anfrage warten, damit nichts davor schon beim Bauen feststeht.
   const speicher = await cookies();
   const { id } = await params;
-  const sortierung = sortierungLesen((await searchParams).sortierung);
+  const suche = await searchParams;
+  const vereineParameter: VereineParameter = {
+    sortierung: sortierungLesen(suche.sortierung),
+    filter: filterLesen(suche.filter),
+    kennung: typeof suche.kennung === "string" ? suche.kennung : undefined,
+    hinzufuegen: suche.hinzufuegen === "1",
+  };
   if (istGesperrt(wirksameUmgebung(process.env))) return <p>{LOGIN_TEXT.gesperrt}</p>;
   let seite: AktionSeite | null | "aus";
   let freigaben: FreigabenDerAktion | null = null;
@@ -667,7 +533,7 @@ async function Inhalt({ params, searchParams }: { params: Promise<{ id: string }
     <Bereich
       a={seite}
       f={freigaben}
-      sortierung={sortierung}
+      vereineParameter={vereineParameter}
       gueltigTage={gueltigTage}
       auszahlungOffen={auszahlungOffen}
       verlosungOffen={verlosung ? verlosung.offene_plaetze : null}
