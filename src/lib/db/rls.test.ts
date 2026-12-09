@@ -413,7 +413,6 @@ describe("Mandantentrennung", () => {
       expect(f.proconfig, f.proname).toEqual(['search_path=""']);
     }
     expect(funktionen.filter((f) => f.prosecdef).map((f) => f.proname)).toEqual([
-      "abhaengige_pruefen",
       "abmelden",
       "abschluss_verein",
       "aktionsseite",
@@ -494,7 +493,6 @@ describe("Mandantentrennung", () => {
       "loeschen",
       "mail_versendet",
       "rate_zaehlen",
-      "regeln_nicht_leeren",
       "sponsor_freigeben",
       "sponsor_rate_zaehlen",
       "sponsor_stand",

@@ -16,6 +16,7 @@ import {
   testPruefwert,
   type Texte,
 } from "./testdaten";
+import { fehlendeRegeln, REGELN as REGELN_TS, type Regel } from "@/lib/betrieb/aktionen";
 import { erzeugeTestdatenbank, type Testdatenbank } from "./testdatenbank";
 import { imBetreiberzugang, imVereinszugang } from "./vereinsvorgang";
 
@@ -246,6 +247,63 @@ describe("Kurzer Entwurf", () => {
     await expect(speichern(b, aktionId, { nachfrist_stunden: null })).rejects.toMatchObject({ code: "HTF46" });
     // Ändern mit vollständigen Regeln geht weiter.
     await speichern(b, aktionId, { titel: "Neuer Titel" });
+  });
+
+  it("jede der 13 Regeln einzeln: leer verhindert Verein und Freischalten, fehlendeRegeln meldet genau sie", async () => {
+    const b = await betreiber();
+    for (const spalte of Object.keys(REGELN_TS) as Regel[]) {
+      const aktionId = await entwurf();
+      // Abhängige Werte mitleeren, sonst greifen die bestehenden CHECK-Bedingungen zuerst.
+      const mehr: Record<string, unknown> = { [spalte]: null };
+      if (spalte === "altersabfrage") mehr.mindestalter = null;
+      await speichern(b, aktionId, mehr);
+      const [zeile] = await db.sql`select * from aktion where id = ${aktionId}`;
+      expect(fehlendeRegeln(zeile as never), spalte).toEqual([spalte]);
+      const v = await verein();
+      await expect(hinzufuegen(b, aktionId, v.verein), spalte).rejects.toMatchObject({ code: "HTF45" });
+      await expect(
+        db.sql.begin(async (tx) => {
+          await tx`select set_config('hometurf.freischaltung', 'an', true)`;
+          await tx`update aktion set status = 'freigeschaltet' where id = ${aktionId}`;
+        }),
+        spalte,
+      ).rejects.toThrow(/aktion_frei_nur_vollstaendig/);
+    }
+  });
+
+  it("hängt nur eine Freigabe-Anfrage an der Aktion, lässt sich keine Regel leeren (HTF46)", async () => {
+    const b = await betreiber();
+    const aktionId = await entwurf();
+    await huelle(b, "betreiber_freigabe_anfragen", aktionId, "Erika Beispiel", "erika@sponsor.invalid", testPruefwert());
+    await expect(speichern(b, aktionId, { region: null })).rejects.toMatchObject({ code: "HTF46" });
+  });
+
+  it("gleichzeitig Regel leeren und Verein hinzufügen: genau eins gelingt, kein Deadlock", async () => {
+    const b = await betreiber();
+    for (let i = 0; i < RUNDEN; i++) {
+      const aktionId = await entwurf();
+      const v = await verein();
+      const [leeren, hinzu] = await gleichzeitig(
+        () => speichern(b, aktionId, { nachfrist_stunden: null }),
+        () => hinzufuegen(b, aktionId, v.verein),
+      );
+      expect([leeren.status, hinzu.status].filter((s) => s === "fulfilled")).toHaveLength(1);
+      const [{ n }] = await db.sql`select count(*)::int as n from aktion_je_verein where aktion_id = ${aktionId}`;
+      const [{ nachfrist_stunden }] = await db.sql`select nachfrist_stunden from aktion where id = ${aktionId}`;
+      expect(n === 1 ? nachfrist_stunden !== null : nachfrist_stunden === null).toBe(true);
+    }
+  });
+
+  it("gleichzeitig Regel leeren und Freigabe anfragen: genau eins gelingt, kein Deadlock", async () => {
+    const b = await betreiber();
+    for (let i = 0; i < RUNDEN; i++) {
+      const aktionId = await entwurf();
+      const [leeren, anfrage] = await gleichzeitig(
+        () => speichern(b, aktionId, { werbe_einwilligung: null }),
+        () => huelle(b, "betreiber_freigabe_anfragen", aktionId, "Erika Beispiel", "erika@sponsor.invalid", testPruefwert()),
+      );
+      expect([leeren.status, anfrage.status].filter((s) => s === "fulfilled")).toHaveLength(1);
+    }
   });
 
   it("Freischalten verlangt alle Regeln", async () => {

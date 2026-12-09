@@ -41,29 +41,22 @@ create function intern.regeln_vollstaendig(a public.aktion) returns boolean
 language sql immutable
 set search_path = ''
 as $$
-  select a.region is not null and a.hoechstzahl_vereine is not null
-    and a.frist_freigabe_name_tage is not null and a.nachfrist_stunden is not null
-    and a.frist_unbestaetigt_tage is not null and a.pruef_frist_tage is not null
-    and a.loeschfrist_ohne_werbung_tage is not null and a.werbe_einwilligung is not null
-    and a.altersabfrage is not null and a.verlosung is not null
-    and a.verlosung_an_werbung_gekoppelt is not null and a.text_datenschutz_id is not null
-    and a.text_werbung_id is not null
+  select num_nulls(a.region, a.hoechstzahl_vereine, a.frist_freigabe_name_tage, a.nachfrist_stunden,
+    a.frist_unbestaetigt_tage, a.pruef_frist_tage, a.loeschfrist_ohne_werbung_tage, a.werbe_einwilligung,
+    a.altersabfrage, a.verlosung, a.verlosung_an_werbung_gekoppelt, a.text_datenschutz_id, a.text_werbung_id) = 0
 $$;
 
 -- Dieselbe Bedingung wie intern.regeln_vollstaendig, hier ausgeschrieben: Eine CHECK-Bedingung
--- soll keine Funktion brauchen, deren Recht nur der Eigentümer hat.
+-- soll keine Funktion brauchen, deren Recht nur der Eigentümer hat (num_nulls ist eingebaut).
 alter table public.aktion add constraint aktion_frei_nur_vollstaendig
-  check (status = 'entwurf' or (
-    region is not null and hoechstzahl_vereine is not null
-    and frist_freigabe_name_tage is not null and nachfrist_stunden is not null
-    and frist_unbestaetigt_tage is not null and pruef_frist_tage is not null
-    and loeschfrist_ohne_werbung_tage is not null and werbe_einwilligung is not null
-    and altersabfrage is not null and verlosung is not null
-    and verlosung_an_werbung_gekoppelt is not null and text_datenschutz_id is not null
-    and text_werbung_id is not null));
+  check (status = 'entwurf' or num_nulls(region, hoechstzahl_vereine, frist_freigabe_name_tage, nachfrist_stunden,
+    frist_unbestaetigt_tage, pruef_frist_tage, loeschfrist_ohne_werbung_tage, werbe_einwilligung,
+    altersabfrage, verlosung, verlosung_an_werbung_gekoppelt, text_datenschutz_id, text_werbung_id) = 0);
 
+-- Trigger laufen wie im übrigen Projekt mit den Rechten des Aufrufers; eingefügt und geändert wird
+-- nur über die Hüllen des Betreibers (SECURITY DEFINER).
 create function intern.abhaengige_pruefen() returns trigger
-language plpgsql security definer
+language plpgsql
 set search_path = ''
 as $$
 declare
@@ -86,7 +79,7 @@ create trigger sponsor_freigabe_anfrage_regeln_pruefen
   for each row execute function intern.abhaengige_pruefen();
 
 create function intern.regeln_nicht_leeren() returns trigger
-language plpgsql security definer
+language plpgsql
 set search_path = ''
 as $$
 begin

@@ -12,6 +12,6 @@ export function naechsterSchritt(
 ): string | null {
   if (a.zustand === "entwurf") return NAECHSTER_SCHRITT[freigabe ?? "keine"];
   if (a.zustand !== "beendet") return null;
-  if (!a.abgerechnet) return jetzt.getTime() >= new Date(a.einfrieren_ab).getTime() ? "Abrechnung einfrieren" : null;
+  if (!a.abgerechnet) return a.einfrieren_ab && jetzt.getTime() >= new Date(a.einfrieren_ab).getTime() ? "Abrechnung einfrieren" : null;
   return a.offene_auszahlungen > 0 ? `Auszahlung: ${a.offene_auszahlungen} offen` : null;
 }

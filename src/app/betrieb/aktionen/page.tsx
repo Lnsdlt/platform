@@ -84,7 +84,7 @@ function Liste({ aktionen, freigaben }: { aktionen: AktionInListe[]; freigaben: 
                   <Schritt a={a} freigabe={freigaben.get(a.id)} jetzt={jetzt} />
                 </td>
                 <td className={ZELLE}>{a.sponsor}</td>
-                <td className={ZELLE}>{a.region}</td>
+                <td className={ZELLE}>{a.region ?? "–"}</td>
                 <td className={`${ZELLE} whitespace-nowrap`}>{zeitpunkt(new Date(a.beginn))}</td>
                 <td className={`${ZELLE} whitespace-nowrap`}>{zeitpunkt(new Date(a.ende))}</td>
                 <td className={`${ZELLE} ${RECHTS}`}>{a.vereine}</td>
@@ -105,7 +105,7 @@ function Liste({ aktionen, freigaben }: { aktionen: AktionInListe[]; freigaben: 
                 <Chip>{zustand(a)}</Chip>
               </span>
               <span className="text-[14px] [overflow-wrap:anywhere]">
-                {a.sponsor} · {a.region}
+                {[a.sponsor, a.region].filter(Boolean).join(" · ")}
               </span>
               <span className={`${META} text-[14px]`}>
                 {datum(new Date(a.beginn)).slice(0, 6)}–{datum(new Date(a.ende))} · {a.vereine === 1 ? "1 Verein" : `${a.vereine} Vereine`}
