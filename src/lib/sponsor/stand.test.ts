@@ -28,6 +28,7 @@ import { neuesToken } from "@/lib/sicherheit/pruefwerte";
 import { leseBetreiberSchluessel, type Schluessel } from "@/lib/sicherheit/schluessel";
 import type { SponsorAbhaengigkeiten } from "./freigabe";
 import { vorschauLaden } from "./freigabe";
+import { anteilProzent } from "./bericht";
 import { standLaden } from "./stand";
 
 // Sponsor-Link mit Zwischenstand und Abschlussbericht (Plan 4b, Abschnitt 10, Zeile F) gegen eine
@@ -363,6 +364,114 @@ describe("Seite für den Sponsor", () => {
       ["gestrichen", "gezaehlt", "grundbetrag_cent", "korrekturen_cent", "name", "zurueckgezogen"].sort(),
     );
     expect(Object.keys(b.kopf).sort()).toEqual(["beginn", "ende", "sponsor", "titel", "zaehlt_bis"]);
+    expect(Object.keys(b.werbung).sort()).toEqual(["einwilligungen", "pflicht", "teilnahmen"]);
+  });
+});
+
+describe("Werbe-Einwilligungen im Bericht (docs/plan-pilot.md, Entscheidung 4)", () => {
+  /** Werbe-Einwilligung zu einer Teilnahme, nur erteilt oder auch bestätigt. */
+  async function werbung(teilnahme: string, bestaetigt = true) {
+    const [t] = await db.sql`select verein_id, fan_id from teilnahme where id = ${teilnahme}`;
+    for (const art of bestaetigt ? ["erteilt", "bestaetigt"] : ["erteilt"]) {
+      await db.sql`
+        insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art, adress_pruefwert)
+        values (${t.verein_id}, ${t.fan_id}, ${teilnahme}, ${texte.werbung}, ${art}, ${testPruefwert()})`;
+    }
+  }
+  const teilnahmen = async (av: string) =>
+    (await db.sql`select id from teilnahme where aktion_je_verein_id = ${av} order by id`).map((x) => x.id as string);
+
+  it("zählt nur bestätigte Einwilligungen gezählter Teilnahmen, über alle Vereine, mit dem Stichtag fest", async () => {
+    const { aktion, a, b } = await laufend({ beendet: true });
+    const [a1] = await teilnahmen(a.av);
+    const [b1, b2, b3] = await teilnahmen(b.av);
+    await werbung(a1);
+    await werbung(b1);
+    await werbung(b2);
+    await werbung(b3, false); // nur erteilt, nie bestätigt
+    // Im Entwurf zurückgezogener Verein und unbestätigte Teilnahme zählen nicht.
+    const entwurf = await verein(aktion, "SV Entwurf");
+    await rueckzug(entwurf.av, false);
+    await bestaetigte(entwurf.av, entwurf.v, 1, 5);
+    await werbung((await teilnahmen(entwurf.av))[0]);
+    const offen = await legeTeilnahmeAn(db.sql, a.av, await legeFanAn(db.sql, a.v), false);
+    await werbung(offen);
+
+    const token = await erzeugen(aktion);
+    const vorher = (await bericht(token)).bericht;
+    if (vorher.art !== "zwischenstand") throw new Error(vorher.art);
+    expect(vorher.werbung).toEqual({ pflicht: false, teilnahmen: 7, einwilligungen: 3 });
+    expect(vorher.werbung.teilnahmen).toBe(vorher.summe.bestaetigt);
+
+    // Eine Teilnahme mit Einwilligung wird gestrichen, eine Einwilligung später widerrufen.
+    expect(
+      await streichen(B.d, { ...B.g, aktionJeVereinId: b.av, teilnahmen: [b1], grund: "wegwerf" }),
+    ).toMatchObject({ art: "erledigt" });
+    const [t2] = await db.sql`select verein_id, fan_id from teilnahme where id = ${b2}`;
+    expect(await abrechnungEinfrieren(B.d, { ...B.g, aktionId: aktion })).toMatchObject({ art: "erledigt" });
+    await db.sql`
+      insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art, adress_pruefwert)
+      values (${t2.verein_id}, ${t2.fan_id}, ${b2}, ${texte.werbung}, 'widerrufen', ${testPruefwert()})`;
+    const nachher = (await bericht(token)).bericht;
+    if (nachher.art !== "abschluss") throw new Error(nachher.art);
+    expect(nachher.werbung).toEqual({ pflicht: false, teilnahmen: 6, einwilligungen: 2 });
+    expect(nachher.werbung.teilnahmen).toBe(nachher.summe.gezaehlt);
+
+    // Fest nach dem Stichtag: Auch wenn der Lauf zur Prüffrist die Ereignisse gelöschter Fans
+    // entfernt (hier nachgestellt), bleibt die Zahl.
+    await db.sql`
+      delete from einwilligung_ereignis where teilnahme_id in (select id from teilnahme where aktion_id = ${aktion})`;
+    expect((await bericht(token)).bericht.werbung).toEqual({ pflicht: false, teilnahmen: 6, einwilligungen: 2 });
+  });
+
+  it("zählt Datenschutz und Verlosung nicht und keine Einwilligung, die vor der Bestätigung abgemeldet wurde", async () => {
+    const { aktion, a } = await laufend({ verlosung: true });
+    const [a1, a2] = await teilnahmen(a.av);
+    // a1: erteilt, über den Abmeldelink widerrufen, danach bestätigt (alles am selben Link).
+    const [t] = await db.sql`select verein_id, fan_id from teilnahme where id = ${a1}`;
+    const [l] = await db.sql`
+      insert into link_token (pruefwert, zweck, verein_id, teilnahme_id, fan_id, ablauf)
+      values (${testPruefwert()}, 'bestaetigen', ${t.verein_id}, ${a1}, ${t.fan_id}, now() + interval '1 day')
+      returning id`;
+    for (const art of ["erteilt", "widerrufen", "bestaetigt"]) {
+      await db.sql`
+        insert into einwilligung_ereignis (verein_id, fan_id, teilnahme_id, einwilligungstext_id, art, adress_pruefwert, link_token_id)
+        values (${t.verein_id}, ${t.fan_id}, ${a1}, ${texte.werbung}, ${art}, ${testPruefwert()}, ${l.id})`;
+    }
+    await werbung(a2);
+    // Auch wenn der Fan danach gelöscht wird und der Link mit ihm wegfällt.
+    await db.sql`select intern.fan_entfernen(${t.fan_id})`;
+    const b = (await bericht(await erzeugen(aktion))).bericht;
+    // 7 Teilnahmen mit bestätigter Verlosungs-Einwilligung; zählt nur a2.
+    expect(b.werbung).toEqual({ pflicht: false, teilnahmen: 7, einwilligungen: 1 });
+  });
+
+  it("sagt, wenn die Einwilligung Pflicht war", async () => {
+    const { aktion } = await laufend();
+    await db.sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update aktion set werbe_einwilligung = 'pflicht' where id = ${aktion}`;
+    });
+    expect((await bericht(await erzeugen(aktion))).bericht.werbung.pflicht).toBe(true);
+  });
+
+  it("nennt keine Zahl je Verein", async () => {
+    const { aktion } = await laufend();
+    const b = (await bericht(await erzeugen(aktion))).bericht;
+    for (const v of b.vereine) expect(Object.keys(v).join(",")).not.toMatch(/werb|einwillig/i);
+  });
+
+  it("rechnet den Anteil in ganzen Prozent, kaufmännisch gerundet, ohne Teilnahmen keinen", () => {
+    const w = (einwilligungen: number, teilnahmen: number) => anteilProzent({ pflicht: false, einwilligungen, teilnahmen });
+    expect(w(0, 0)).toBeNull();
+    expect(w(0, 7)).toBe(0);
+    expect(w(3, 7)).toBe(43);
+    expect(w(1, 8)).toBe(13); // 12,5 → 13
+    expect(w(1, 3)).toBe(33);
+    expect(w(2, 3)).toBe(67);
+    expect(w(5, 5)).toBe(100);
+    expect(w(199, 200)).toBe(99);
+    expect(w(1, 300)).toBe(1);
   });
 });
 

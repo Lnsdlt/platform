@@ -37,12 +37,37 @@ export interface VerlosungImBericht {
   uebergeben_am: string[];
 }
 
+/**
+ * Werbe-Einwilligungen über alle Vereine zusammen (docs/plan-pilot.md, Entscheidung 4): wie viele
+ * der gezählten Teilnahmen eine Werbe-Einwilligung bei der Teilnahme bestätigt haben. Keine
+ * Aufteilung je Verein (Regel 7).
+ */
+export interface WerbungImBericht {
+  /** Die Einwilligung war in dieser Aktion Voraussetzung. */
+  pflicht: boolean;
+  teilnahmen: number;
+  einwilligungen: number;
+}
+
+/**
+ * Anteil in ganzen Prozent, kaufmännisch gerundet, null ohne Teilnahmen. 100 % nur, wenn alle
+ * eingewilligt haben, 0 % nur, wenn keiner. Nur Ganzzahlen.
+ */
+export function anteilProzent(w: WerbungImBericht): number | null {
+  if (w.teilnahmen === 0) return null;
+  const p = Math.floor((w.einwilligungen * 200 + w.teilnahmen) / (w.teilnahmen * 2));
+  if (w.einwilligungen > 0 && p === 0) return 1;
+  if (w.einwilligungen < w.teilnahmen && p === 100) return 99;
+  return p;
+}
+
 export type Bericht =
   | {
       art: "zwischenstand";
       kopf: BerichtKopf;
       vereine: ZwischenstandZeile[];
       summe: { bestaetigt: number; betrag_cent: number };
+      werbung: WerbungImBericht;
     }
   | {
       art: "abschluss";
@@ -52,6 +77,7 @@ export type Bericht =
       summe: { gezaehlt: number; gestrichen: number; grundbetrag_cent: number; korrekturen_cent: number };
       /** Null ohne Verlosung. */
       verlosung: VerlosungImBericht | null;
+      werbung: WerbungImBericht;
     };
 
 /** Rohform aus intern.aktion_bericht. */
@@ -59,6 +85,7 @@ export interface BerichtRoh extends BerichtKopf {
   stichtag: string | null;
   vereine: (ZwischenstandZeile | AbschlussZeile)[];
   verlosung: VerlosungImBericht | null;
+  werbung: WerbungImBericht;
 }
 
 function zahl(roh: unknown): number {
@@ -78,6 +105,12 @@ export function berichtAufbereiten(roh: BerichtRoh): Bericht {
     ende: roh.ende,
     zaehlt_bis: roh.zaehlt_bis,
   };
+  const werbung: WerbungImBericht = {
+    pflicht: roh.werbung.pflicht === true,
+    teilnahmen: zahl(roh.werbung.teilnahmen),
+    einwilligungen: zahl(roh.werbung.einwilligungen),
+  };
+  if (werbung.einwilligungen > werbung.teilnahmen) throw new KonfigurationsFehler("Mehr Einwilligungen als Teilnahmen im Bericht.");
   if (roh.stichtag === null) {
     const vereine = roh.vereine as ZwischenstandZeile[];
     return {
@@ -85,6 +118,7 @@ export function berichtAufbereiten(roh: BerichtRoh): Bericht {
       kopf,
       vereine,
       summe: { bestaetigt: summe(vereine, (z) => z.bestaetigt), betrag_cent: summe(vereine, (z) => z.betrag_cent) },
+      werbung,
     };
   }
   const vereine = roh.vereine as AbschlussZeile[];
@@ -100,5 +134,6 @@ export function berichtAufbereiten(roh: BerichtRoh): Bericht {
       korrekturen_cent: summe(vereine, (z) => z.korrekturen_cent),
     },
     verlosung: roh.verlosung,
+    werbung,
   };
 }
