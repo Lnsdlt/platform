@@ -8,21 +8,191 @@ import { KAMPAGNENTYP_TEXT } from "./texte";
 // Abschnitte, damit das lange Formular lesbar bleibt; alle Felder bleiben sichtbar, weil auch ohne
 // Verlosung die Kopplung ausdrücklich mit „nein“ gesetzt wird.
 
-/**
- * Erklärung zu einem Feld: ein „?“ rechts über dem Feld, Antippen oder Klicken klappt den Text
- * unter dem Feld auf. Kein Hover, weil es das auf dem Handy nicht gibt; ohne JavaScript bedienbar.
- */
-function Info({ feld, children }: { feld: string; children: React.ReactNode }) {
+/** Das „i“ hinter einem Feldnamen. Antippen klappt die Erklärung auf (details/summary, ohne JavaScript). */
+function InfoKnopf({ feld }: { feld: string }) {
   return (
-    <details className="group">
+    <details className="[&[open]_span]:border-schwarz [&[open]_span]:bg-schwarz [&[open]_span]:text-weiss">
       <summary
-        aria-label={`Erklärung: ${feld}`}
-        className="absolute -top-1 right-0 flex size-7 cursor-pointer list-none items-center justify-center rounded-full text-[13px] font-semibold text-grau shadow-[inset_0_0_0_1.5px_var(--color-grau)] group-open:bg-schwarz group-open:text-weiss group-open:shadow-none [&::-webkit-details-marker]:hidden"
+        aria-label={`Erklärung zu ${feld}`}
+        className="flex size-6 cursor-pointer list-none items-center justify-center rounded-full [&::-webkit-details-marker]:hidden"
       >
-        ?
+        <span
+          aria-hidden="true"
+          className="flex size-[18px] items-center justify-center rounded-full border-[1.5px] border-grau text-[11px] leading-none font-bold text-grau"
+        >
+          i
+        </span>
       </summary>
-      <p className="m-0! mt-1.5! rounded-lg bg-creme px-3 py-2 text-[13px] leading-snug">{children}</p>
     </details>
+  );
+}
+
+/** Die Erklärung selbst, zwischen Feldname und Feld; sichtbar, solange das „i“ offen ist. */
+function InfoText({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <p id={id} data-info="" className="m-0! mb-1! hidden border-l-2 border-schwarz py-0.5 pl-2.5 text-[13px] leading-snug font-normal">
+      {children}
+    </p>
+  );
+}
+
+// Zeigt den InfoText, sobald das „i“ im selben Feld offen ist.
+const MIT_INFO = "[&:has(details[open])_[data-info]]:block";
+
+/**
+ * Ein Feld mit Namen. Ohne Erklärung umschließt das label das Eingabefeld wie bisher. Mit
+ * Erklärung stehen Name und „i“ in einer Zeile, die Erklärung darunter und dann das Feld; das Feld
+ * ist über `aria-describedby` immer mit der Erklärung verbunden, auch wenn sie zugeklappt ist.
+ */
+function Feld({ id, text, info, children }: { id: string; text: string; info?: React.ReactNode; children: React.ReactNode }) {
+  if (!info)
+    return (
+      <div>
+        <label>
+          {text} {children}
+        </label>
+      </div>
+    );
+  return (
+    <div className={`flex min-w-0 flex-col gap-1 ${MIT_INFO}`}>
+      <div className="flex items-center gap-0.5">
+        <label htmlFor={id}>{text}</label>
+        <InfoKnopf feld={text} />
+      </div>
+      <InfoText id={`${id}-info`}>{info}</InfoText>
+      {children}
+    </div>
+  );
+}
+
+const feldId = (name: string) => `feld-${name}`;
+const beschrieben = (name: string, info: React.ReactNode, weitere?: string) =>
+  [info ? `${feldId(name)}-info` : null, weitere].filter(Boolean).join(" ") || undefined;
+
+/** Gruppe aus Optionsfeldern (ja/nein, Pflicht/Kür), Name als legend, „i“ dahinter. */
+function Auswahlgruppe({
+  name,
+  text,
+  info,
+  optionen,
+  wert,
+}: {
+  name: string;
+  text: string;
+  info?: React.ReactNode;
+  optionen: { wert: string; text: string }[];
+  wert?: string;
+}) {
+  return (
+    <fieldset className={info ? MIT_INFO : undefined}>
+      <legend className={info ? "float-left leading-6" : undefined}>{text}</legend>
+      {info && (
+        <div className="float-left ml-0.5">
+          <InfoKnopf feld={text} />
+        </div>
+      )}
+      {info && (
+        <div className="clear-left pt-1 [&>p]:mb-0!">
+          <InfoText id={`${feldId(name)}-info`}>{info}</InfoText>
+        </div>
+      )}
+      <div className="clear-left" aria-describedby={beschrieben(name, info)}>
+        {optionen.map((o) => (
+          <label key={o.wert}>
+            <input type="radio" name={name} value={o.wert} required defaultChecked={wert === o.wert} /> {o.text}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function JaNein({ name, wert, text, info }: { name: string; wert?: boolean; text: string; info?: React.ReactNode }) {
+  return (
+    <Auswahlgruppe
+      name={name}
+      text={text}
+      info={info}
+      optionen={[
+        { wert: "ja", text: "ja" },
+        { wert: "nein", text: "nein" },
+      ]}
+      wert={wert === undefined ? undefined : wert ? "ja" : "nein"}
+    />
+  );
+}
+
+function Zahl({ name, text, wert, min, max, info }: { name: string; text: string; wert?: number; min: number; max?: number; info?: React.ReactNode }) {
+  return (
+    <Feld id={feldId(name)} text={text} info={info}>
+      <input
+        id={info ? feldId(name) : undefined}
+        aria-describedby={beschrieben(name, info)}
+        type="number"
+        name={name}
+        required
+        min={min}
+        max={max}
+        step={1}
+        defaultValue={wert}
+      />
+    </Feld>
+  );
+}
+
+function Text({ name, text, wert, max }: { name: string; text: string; wert?: string; max: number }) {
+  return (
+    <Feld id={feldId(name)} text={text}>
+      <input type="text" name={name} required maxLength={max} defaultValue={wert} />
+    </Feld>
+  );
+}
+
+/** Zahl, die nur in einem Fall Pflicht ist; leer bleibt leer. */
+function Optional({ name, text, wert, min, max, info }: { name: string; text: string; wert?: number | null; min: number; max?: number; info?: React.ReactNode }) {
+  return (
+    <Feld id={feldId(name)} text={text} info={info}>
+      <input
+        id={info ? feldId(name) : undefined}
+        aria-describedby={beschrieben(name, info)}
+        type="number"
+        name={name}
+        min={min}
+        max={max}
+        step={1}
+        defaultValue={wert ?? undefined}
+      />
+    </Feld>
+  );
+}
+
+function Zeit({ name, text, wert }: { name: string; text: string; wert?: string }) {
+  return (
+    <Feld id={feldId(name)} text={text}>
+      <input type="datetime-local" name={name} required defaultValue={wert && berlinAnzeige(new Date(wert))} />
+    </Feld>
+  );
+}
+
+function Euro({ name, text, wert, info }: { name: string; text: string; wert?: number | null; info?: React.ReactNode }) {
+  return (
+    <div>
+      <Feld id={feldId(name)} text={text} info={info}>
+        <input
+          id={info ? feldId(name) : undefined}
+          type="text"
+          name={name}
+          required
+          inputMode="decimal"
+          aria-describedby={beschrieben(name, info, `${name}-hinweis`)}
+          pattern="\d{1,8}(,\d{1,2})?"
+          defaultValue={wert == null ? undefined : centAlsEingabe(wert)}
+        />
+      </Feld>
+      <span id={`${name}-hinweis`} className="text-[13px] text-grau">
+        Euro, etwa 3 oder 3,50
+      </span>
+    </div>
   );
 }
 
@@ -30,91 +200,12 @@ function Info({ feld, children }: { feld: string; children: React.ReactNode }) {
 function Abschnitt({ titel, hinweis, children }: { titel: string; hinweis?: string; children: React.ReactNode }) {
   return (
     <fieldset className="m-0! flex min-w-0 flex-col gap-2 border-0! border-t! border-linie-stark! p-0! pt-5!">
-      <legend className="mb-1! p-0 text-[16px]! leading-snug font-semibold">{titel}</legend>
-      {hinweis && <p className="m-0! text-[13px] text-grau">{hinweis}</p>}
-      <div className="grid gap-x-4 sm:grid-cols-2 [&>div]:my-1.5 [&>fieldset]:my-1.5! [&>p]:my-1.5! [&>p>label]:mr-0! [&>div>label]:mr-0! [&>div>label]:flex [&>div>label]:flex-col [&>div>label]:gap-1">{children}</div>
+      <legend className="float-left mb-1! w-full p-0 text-[16px]! leading-snug font-semibold">{titel}</legend>
+      {hinweis && <p className="clear-left m-0! text-[13px] text-grau">{hinweis}</p>}
+      <div className="clear-left grid gap-x-4 sm:grid-cols-2 [&>div]:my-1.5 [&>fieldset]:my-1.5! [&>p]:my-1.5! [&_label:not(:has(input[type=radio]))]:mr-0! [&>div>label]:flex [&>div>label]:flex-col [&>div>label]:gap-1 [&>div>div>label]:flex [&>div>div>label]:flex-col [&>div>div>label]:gap-1">
+        {children}
+      </div>
     </fieldset>
-  );
-}
-
-function JaNein({ name, wert, text, info }: { name: string; wert?: boolean; text: string; info?: React.ReactNode }) {
-  return (
-    <fieldset className={info ? "relative" : undefined}>
-      <legend className={info ? "float-left w-full pr-9" : undefined}>{text}</legend>
-      <label>
-        <input type="radio" name={name} value="ja" required defaultChecked={wert === true} /> ja
-      </label>{" "}
-      <label>
-        <input type="radio" name={name} value="nein" required defaultChecked={wert === false} /> nein
-      </label>
-      {info && <Info feld={text}>{info}</Info>}
-    </fieldset>
-  );
-}
-
-function Zahl({ name, text, wert, min, max, info }: { name: string; text: string; wert?: number; min: number; max?: number; info?: React.ReactNode }) {
-  return (
-    <div className={info ? "relative" : undefined}>
-      <label>
-        {info ? <span className="pr-9">{text}</span> : text} <input type="number" name={name} required min={min} max={max} step={1} defaultValue={wert} />
-      </label>
-      {info && <Info feld={text}>{info}</Info>}
-    </div>
-  );
-}
-
-function Text({ name, text, wert, max, info }: { name: string; text: string; wert?: string; max: number; info?: React.ReactNode }) {
-  return (
-    <div className={info ? "relative" : undefined}>
-      <label>
-        {info ? <span className="pr-9">{text}</span> : text} <input type="text" name={name} required maxLength={max} defaultValue={wert} />
-      </label>
-      {info && <Info feld={text}>{info}</Info>}
-    </div>
-  );
-}
-
-/** Zahl, die nur in einem Fall Pflicht ist; leer bleibt leer. */
-function Optional({ name, text, wert, min, max, info }: { name: string; text: string; wert?: number | null; min: number; max?: number; info?: React.ReactNode }) {
-  return (
-    <div className={info ? "relative" : undefined}>
-      <label>
-        {info ? <span className="pr-9">{text}</span> : text} <input type="number" name={name} min={min} max={max} step={1} defaultValue={wert ?? undefined} />
-      </label>
-      {info && <Info feld={text}>{info}</Info>}
-    </div>
-  );
-}
-
-function Zeit({ name, text, wert, info }: { name: string; text: string; wert?: string; info?: React.ReactNode }) {
-  return (
-    <div className={info ? "relative" : undefined}>
-      <label>
-        {info ? <span className="pr-9">{text}</span> : text} <input type="datetime-local" name={name} required defaultValue={wert && berlinAnzeige(new Date(wert))} />
-      </label>
-      {info && <Info feld={text}>{info}</Info>}
-    </div>
-  );
-}
-
-function Euro({ name, text, wert, info }: { name: string; text: string; wert?: number | null; info?: React.ReactNode }) {
-  return (
-    <div className={info ? "relative" : undefined}>
-      <label>
-        {info ? <span className="pr-9">{text}</span> : text}{" "}
-        <input
-          type="text"
-          name={name}
-          required
-          inputMode="decimal"
-          aria-describedby={`${name}-hinweis`}
-          pattern="\d{1,8}(,\d{1,2})?"
-          defaultValue={wert == null ? undefined : centAlsEingabe(wert)}
-        />
-      </label>
-      <span id={`${name}-hinweis`} className="text-[13px] text-grau">Euro, etwa 3 oder 3,50</span>
-      {info && <Info feld={text}>{info}</Info>}
-    </div>
   );
 }
 
@@ -241,20 +332,16 @@ export function AktionFelder({ auswahl, a }: { auswahl: Auswahl; a?: AktionSeite
       </Abschnitt>
 
       <Abschnitt titel="Einwilligung und Datenschutz">
-        <fieldset className="relative">
-          <legend className="float-left w-full pr-9">Werbe-Einwilligung</legend>
-          <label>
-            <input type="radio" name="werbeEinwilligung" value="pflicht" required defaultChecked={a?.werbe_einwilligung === "pflicht"} />{" "}
-            Pflicht
-          </label>{" "}
-          <label>
-            <input type="radio" name="werbeEinwilligung" value="kuer" required defaultChecked={a?.werbe_einwilligung === "kuer"} />{" "}
-            Kür
-          </label>
-          <Info feld="Werbe-Einwilligung">
-            Pflicht: Nur wer Werbung zustimmt, kann mitmachen. Kür: Zustimmen ist freiwillig.
-          </Info>
-        </fieldset>
+        <Auswahlgruppe
+          name="werbeEinwilligung"
+          text="Werbe-Einwilligung"
+          info="Pflicht: Nur wer Werbung zustimmt, kann mitmachen. Kür: Zustimmen ist freiwillig."
+          optionen={[
+            { wert: "pflicht", text: "Pflicht" },
+            { wert: "kuer", text: "Kür" },
+          ]}
+          wert={a?.werbe_einwilligung}
+        />
         <Textwahl name="textWerbung" text="Text der Werbe-Einwilligung" versionen={auswahl.texte.werbung} wert={a?.text_werbung_id} />
         <Textwahl name="textDatenschutz" text="Datenschutzhinweis" versionen={auswahl.texte.datenschutz} wert={a?.text_datenschutz_id} />
         <JaNein
